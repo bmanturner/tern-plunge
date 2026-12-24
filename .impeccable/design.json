@@ -1,0 +1,592 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T22:19:25+00:00",
+  "title": "Design System: Plunge",
+  "extensions": {
+    "colorMeta": {
+      "pane-void": {
+        "role": "neutral",
+        "displayName": "Pane Void",
+        "canonical": "#0b0b10",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#232329",
+          "#3f3f44",
+          "#5d5d62",
+          "#7d7d81",
+          "#9e9ea2",
+          "#c4c4c7",
+          "#eeeef0"
+        ]
+      },
+      "hud-ink": {
+        "role": "neutral",
+        "displayName": "HUD Ink",
+        "canonical": "rgb(10 8 16 / 55%)",
+        "tonalRamp": [
+          "#0b0a0f",
+          "#25232b",
+          "#403e47",
+          "#5e5c64",
+          "#7e7c83",
+          "#9f9da3",
+          "#c4c3c8",
+          "#eeeef0"
+        ]
+      },
+      "hud-ink-logo": {
+        "role": "neutral",
+        "displayName": "HUD Ink (logo, 72%)",
+        "canonical": "rgb(10 8 16 / 72%)",
+        "tonalRamp": [
+          "#0b0a0f",
+          "#25232b",
+          "#403e47",
+          "#5e5c64",
+          "#7e7c83",
+          "#9f9da3",
+          "#c4c3c8",
+          "#eeeef0"
+        ]
+      },
+      "hud-ink-hint": {
+        "role": "neutral",
+        "displayName": "HUD Ink (hint, 78%)",
+        "canonical": "rgb(10 8 16 / 78%)",
+        "tonalRamp": [
+          "#0b0a0f",
+          "#25232b",
+          "#403e47",
+          "#5e5c64",
+          "#7e7c83",
+          "#9f9da3",
+          "#c4c3c8",
+          "#eeeef0"
+        ]
+      },
+      "hud-ink-panel": {
+        "role": "neutral",
+        "displayName": "HUD Ink (panel, 82%)",
+        "canonical": "rgb(10 8 16 / 82%)",
+        "tonalRamp": [
+          "#0b0a0f",
+          "#25232b",
+          "#403e47",
+          "#5e5c64",
+          "#7e7c83",
+          "#9f9da3",
+          "#c4c3c8",
+          "#eeeef0"
+        ]
+      },
+      "panel-edge": {
+        "role": "neutral",
+        "displayName": "Panel Edge",
+        "canonical": "rgb(255 255 255 / 14%)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "canonical": "rgb(255 255 255 / 10%)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "badge-off": {
+        "role": "neutral",
+        "displayName": "Badge Off",
+        "canonical": "rgb(255 255 255 / 12%)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "text-white": {
+        "role": "neutral",
+        "displayName": "Text White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "menu-lavender": {
+        "role": "neutral",
+        "displayName": "Menu Lavender",
+        "canonical": "#d8d4e8",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242329",
+          "#403e47",
+          "#5e5c67",
+          "#7e7b88",
+          "#9f9cac",
+          "#c5c1d4",
+          "#efedf8"
+        ]
+      },
+      "coin-gold": {
+        "role": "primary",
+        "displayName": "Coin Gold",
+        "canonical": "#f4d35e",
+        "tonalRamp": [
+          "#0f0b00",
+          "#2e2300",
+          "#4d3e00",
+          "#6f5c13",
+          "#927b28",
+          "#b79c3d",
+          "#e1c254",
+          "#ffeeb3"
+        ]
+      },
+      "selected-ink": {
+        "role": "neutral",
+        "displayName": "Selected Ink",
+        "canonical": "#1b1424",
+        "tonalRamp": [
+          "#0d0912",
+          "#272030",
+          "#433c4c",
+          "#605a69",
+          "#807a88",
+          "#a19ca8",
+          "#c6c2cc",
+          "#efedf2"
+        ]
+      },
+      "emboss-brown": {
+        "role": "signal",
+        "displayName": "Emboss Brown",
+        "canonical": "#5a3a14",
+        "tonalRamp": [
+          "#140800",
+          "#371d00",
+          "#573812",
+          "#755736",
+          "#947759",
+          "#b4997e",
+          "#d7c0a8",
+          "#f8ece1"
+        ]
+      },
+      "heart-red": {
+        "role": "signal",
+        "displayName": "Heart Red",
+        "canonical": "#e4533d",
+        "tonalRamp": [
+          "#1f0000",
+          "#4c0000",
+          "#790f02",
+          "#a42d1c",
+          "#d14833",
+          "#f76e57",
+          "#ffa997",
+          "#ffe6df"
+        ]
+      },
+      "toggle-green": {
+        "role": "signal",
+        "displayName": "Toggle Green",
+        "canonical": "#3fa34d",
+        "tonalRamp": [
+          "#001001",
+          "#002f02",
+          "#004f11",
+          "#19702a",
+          "#349442",
+          "#5bb664",
+          "#8bdb91",
+          "#d3fbd4"
+        ]
+      },
+      "replay-red": {
+        "role": "signal",
+        "displayName": "Replay Red",
+        "canonical": "#b3362b",
+        "tonalRamp": [
+          "#200000",
+          "#4d0000",
+          "#790d09",
+          "#a42c23",
+          "#c85245",
+          "#e77b6c",
+          "#ffaa9c",
+          "#ffe5e0"
+        ]
+      },
+      "replay-red-glass": {
+        "role": "signal",
+        "displayName": "Replay Red Glass",
+        "canonical": "rgb(196 52 52 / 85%)",
+        "tonalRamp": [
+          "#210000",
+          "#500000",
+          "#7d000d",
+          "#a92225",
+          "#d14744",
+          "#f0736b",
+          "#ffa89f",
+          "#ffe6e2"
+        ]
+      },
+      "hint-lilac": {
+        "role": "neutral",
+        "displayName": "Hint Lilac",
+        "canonical": "#d8c8e8",
+        "tonalRamp": [
+          "#0c0a0f",
+          "#27212c",
+          "#443c4b",
+          "#62596b",
+          "#83788e",
+          "#a598b2",
+          "#ccbddb",
+          "#f3eafc"
+        ]
+      },
+      "hint-pale": {
+        "role": "neutral",
+        "displayName": "Hint Pale",
+        "canonical": "#e8e4f0",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242327",
+          "#403f44",
+          "#5e5c62",
+          "#7e7c83",
+          "#a09da6",
+          "#c5c2cd",
+          "#efedf4"
+        ]
+      },
+      "dim-lilac": {
+        "role": "neutral",
+        "displayName": "Dim Lilac",
+        "canonical": "#b8b0c8",
+        "tonalRamp": [
+          "#0c0a0e",
+          "#25222c",
+          "#413d4a",
+          "#605a6a",
+          "#807a8c",
+          "#a19ab0",
+          "#c7c0d7",
+          "#f0ecf9"
+        ]
+      },
+      "loading-grey": {
+        "role": "neutral",
+        "displayName": "Loading Grey",
+        "canonical": "#8a8698",
+        "tonalRamp": [
+          "#0b0a0f",
+          "#25222c",
+          "#403e4a",
+          "#5e5b6a",
+          "#7e7a8b",
+          "#9f9cad",
+          "#c5c1d1",
+          "#efedf6"
+        ]
+      },
+      "debug-mint": {
+        "role": "signal",
+        "displayName": "Debug Mint",
+        "canonical": "#b8f5c0",
+        "tonalRamp": [
+          "#060d07",
+          "#162919",
+          "#2e4731",
+          "#47674b",
+          "#628967",
+          "#7eac84",
+          "#9ed4a5",
+          "#d6f9da"
+        ]
+      },
+      "debug-ink": {
+        "role": "neutral",
+        "displayName": "Debug Ink",
+        "canonical": "rgb(0 0 0 / 60%)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "dungeon-void": {
+        "role": "scene",
+        "displayName": "Dungeon Void",
+        "canonical": "#472d3c",
+        "tonalRamp": [
+          "#12070d",
+          "#321c29",
+          "#503745",
+          "#6e5563",
+          "#8d7582",
+          "#ad97a3",
+          "#d1bec8",
+          "#f5ebf0"
+        ]
+      },
+      "dungeon-title-clear": {
+        "role": "scene",
+        "displayName": "Dungeon Title Clear",
+        "canonical": "#0b0810",
+        "tonalRamp": [
+          "#0c0a0f",
+          "#25222b",
+          "#413e46",
+          "#5f5c64",
+          "#7e7c83",
+          "#9f9da3",
+          "#c5c3c8",
+          "#efeef0"
+        ]
+      },
+      "platformer-sky": {
+        "role": "scene",
+        "displayName": "Platformer Sky",
+        "canonical": "#dff6f5",
+        "tonalRamp": [
+          "#090c0c",
+          "#1f2525",
+          "#394241",
+          "#556060",
+          "#738080",
+          "#92a2a2",
+          "#b5c9c8",
+          "#e4f2f1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Dungeon logo on the title screen."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Platformer logo, gold with a 1px emboss drop."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel titles, gold, centred."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Counters beside icons inside a HUD group."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default: pill text, menu rows, banners."
+      },
+      "body-quiet": {
+        "displayName": "Body Quiet",
+        "purpose": "Subtitles, key hints, dim lines."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Toggle ON/OFF badge."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Debug counters pill."
+      },
+      "loading": {
+        "displayName": "Loading",
+        "purpose": "Unscaled staged-loading line before the engine mounts."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pixel-drop",
+        "value": "0 calc(1px * var(--s, 1)) 0 #000",
+        "purpose": "Text drop on light HUD and menu text over the canvas."
+      },
+      {
+        "name": "emboss-drop",
+        "value": "0 calc(1px * var(--s, 1)) 0 #5a3a14",
+        "purpose": "Drop under the platformer's gold title."
+      },
+      {
+        "name": "crt-filter",
+        "value": "retro(calc(1px * s) 12 .3) crt(.25 .3 .3)",
+        "purpose": "Default whole-game-box filter (engine/src/post.luau preset crt); retro(4px 12 .3) crt(.25 .3 .3) at scale 4. Not a box-shadow: the system has none."
+      }
+    ],
+    "motion": [
+      {
+        "name": "none-in-css",
+        "value": "none",
+        "purpose": "No CSS transitions or animations; HUD nodes snap to each frame's state."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "virtual-screen",
+        "value": "320x180 virtual px at whole-number scale --s (no CSS breakpoints)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "HUD Pill",
+      "kind": "chip",
+      "refersTo": "hud-pill",
+      "description": "One line of free-standing HUD text in a corner; default for hud:text.",
+      "html": "<span class=\"ds-pill\">BEST 0:24.1</span>",
+      "css": ".ds-pill { display: inline-block; padding: 0 6px; border-radius: 6px; background: rgb(10 8 16 / 55%); font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; color: #fff; text-shadow: 0 2px 0 #000; white-space: pre; }"
+    },
+    {
+      "name": "HUD Group (coin counter)",
+      "kind": "chip",
+      "refersTo": "hud-group",
+      "description": "Icons and numeral counters in one dark pill, top corners.",
+      "html": "<span class=\"ds-group\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"#6b3a2a\" d=\"M4 1h8v2h2v2h1v6h-1v2h-2v2H4v-2H2v-2H1V5h1V3h2z\"/><path fill=\"#f4d35e\" d=\"M5 3h6v2h2v6h-2v2H5v-2H3V5h2z\"/><path fill=\"#c48a1c\" d=\"M7 6h2v4H7z\"/></svg><span class=\"ds-num\">×07</span></span>",
+      "css": ".ds-group { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 6px; background: rgb(10 8 16 / 55%); } .ds-icon { width: 32px; height: 32px; image-rendering: pixelated; } .ds-num { padding: 0 4px 0 2px; font: 700 20px/1 \"SF Mono\", Menlo, monospace; color: #fff; text-shadow: 0 2px 0 #000; }"
+    },
+    {
+      "name": "Meter",
+      "kind": "custom",
+      "refersTo": "meter",
+      "description": "Value bar: dark track filled with heart red.",
+      "html": "<div class=\"ds-bar\"><div class=\"ds-fill\"></div></div>",
+      "css": ".ds-bar { width: 80px; height: 8px; padding: 2px; border-radius: 4px; background: rgb(10 8 16 / 55%); } .ds-fill { width: 60%; height: 100%; border-radius: 2px; background: #e4533d; }"
+    },
+    {
+      "name": "Menu Panel",
+      "kind": "card",
+      "refersTo": "menu-panel",
+      "description": "Centred box for menus and dialogs, gold title first.",
+      "html": "<div class=\"ds-panel\"><span class=\"ds-title\">PAUSED</span><button class=\"ds-row ds-sel\">Resume</button><button class=\"ds-row\">Settings</button><button class=\"ds-row\" disabled>Watch replay</button></div>",
+      "css": ".ds-panel { display: inline-flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 192px; padding: 10px 12px; border: 2px solid rgb(255 255 255 / 14%); border-radius: 8px; background: rgb(10 8 16 / 82%); } .ds-title { margin-bottom: 6px; text-align: center; font: 700 20px/1.4 \"SF Mono\", Menlo, monospace; color: #f4d35e; text-shadow: 0 2px 0 #000; } .ds-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: 4px; background: none; font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; color: #d8d4e8; text-shadow: 0 2px 0 #000; text-align: left; outline: none; cursor: pointer; } .ds-row:hover { background: rgb(255 255 255 / 10%); } .ds-row:focus-visible, .ds-row:active, .ds-sel, .ds-sel:hover { background: #f4d35e; color: #1b1424; text-shadow: none; } .ds-row:disabled { opacity: .45; cursor: default; }"
+    },
+    {
+      "name": "Menu Row (selected)",
+      "kind": "button",
+      "refersTo": "menu-row-selected",
+      "description": "The gold selection fill: keyboard/pad cursor and the only focus treatment.",
+      "html": "<button class=\"ds-rowsel\">Start</button>",
+      "css": ".ds-rowsel { display: block; min-width: 192px; padding: 0 8px; border: 0; border-radius: 4px; background: #f4d35e; font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; color: #1b1424; text-align: left; outline: none; } .ds-rowsel:hover, .ds-rowsel:focus-visible, .ds-rowsel:active { background: #f4d35e; color: #1b1424; }"
+    },
+    {
+      "name": "Toggle Row",
+      "kind": "input",
+      "refersTo": "toggle-badge",
+      "description": "Menu row with an OFF/ON badge; ON turns green.",
+      "html": "<button class=\"ds-tog\">CRT filter<span class=\"ds-badge\">OFF</span></button><button class=\"ds-tog ds-on\">CRT filter<span class=\"ds-badge\">ON</span></button>",
+      "css": ".ds-tog { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 192px; padding: 0 8px; border: 0; border-radius: 4px; background: rgb(10 8 16 / 82%); font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; color: #d8d4e8; text-shadow: 0 2px 0 #000; outline: none; } .ds-tog:hover { background: rgb(255 255 255 / 10%); } .ds-tog:focus-visible, .ds-tog:active { background: #f4d35e; color: #1b1424; text-shadow: none; } .ds-badge { padding: 0 4px; border-radius: 2px; background: rgb(255 255 255 / 12%); font-size: 12px; } .ds-on .ds-badge { background: #3fa34d; color: #fff; }"
+    },
+    {
+      "name": "Slider Row",
+      "kind": "input",
+      "refersTo": "slider-track",
+      "description": "Menu row with Tern's native slider (56 virtual px track); the native control's look is Tern's, not the bundle's.",
+      "html": "<label class=\"ds-sld\">Music<input class=\"ds-track\" type=\"range\" min=\"0\" max=\"1\" step=\"0.05\" value=\"0.7\"></label>",
+      "css": ".ds-sld { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 192px; padding: 0 8px; border-radius: 4px; background: rgb(10 8 16 / 82%); font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; color: #d8d4e8; text-shadow: 0 2px 0 #000; } .ds-sld:hover { background: rgb(255 255 255 / 10%); } .ds-sld:focus-within, .ds-sld:active { background: #f4d35e; color: #1b1424; text-shadow: none; } .ds-track { flex: none; width: 112px; } .ds-track:focus-visible { outline: none; }"
+    },
+    {
+      "name": "Title Logo",
+      "kind": "custom",
+      "refersTo": "title-logo",
+      "description": "Game name in gold at the top of a title screen.",
+      "html": "<span class=\"ds-logo\">PLUNGE DUNGEON</span>",
+      "css": ".ds-logo { display: inline-block; padding: 4px 14px; border-radius: 6px; background: rgb(10 8 16 / 72%); font: 700 32px/1.4 \"SF Mono\", Menlo, monospace; letter-spacing: 2px; color: #f4d35e; text-shadow: 0 2px 0 #000; }"
+    },
+    {
+      "name": "Replay Banner",
+      "kind": "chip",
+      "refersTo": "replay-banner",
+      "description": "REPLAY status pill in white on red while watching a recorded run.",
+      "html": "<span class=\"ds-replay\">REPLAY  0:01.5 / 0:03.5</span>",
+      "css": ".ds-replay { display: inline-block; padding: 0 6px; border-radius: 6px; background: #b3362b; font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; letter-spacing: 2px; color: #fff; white-space: pre; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Cabinet in the Pane",
+    "overview": "A whole-number-scaled pixel screen, letterboxed in near-black, with Kenney's \"Tiny Dungeon\" and \"Pixel Platformer\" art filling it edge to edge. The art is the color; the interface stays out of its way. HUD and menus are Tern's native UI elements laid over the canvas, not canvas drawing: small, see-through dark pills tucked into the corners, and a centred dark panel when the game needs a choice. Text is bold system monospace, white with a one-pixel black drop, so it reads over any tile.\n\nThe CRT filter is on by default in both shipped games and sits over everything, HUD included, so pills and panels are curved and scanlined with the art. One warm gold carries every \"this matters\" signal: titles, the selected menu row, the coin, the hint. Everything else is ink, white and lavender.",
+    "keyCharacteristics": [
+      "320×180 virtual px at whole-number scale, letterboxed in pane void; pixels stay crisp (`image-rendering: pixelated`).",
+      "HUD in nine anchors (corners, edges, centre), padded 3×4 from the game edge; most content in the top corners.",
+      "Small dark pills at 55% ink; one centred panel at 82% ink with a faint white edge.",
+      "Gold selection fill as the single focus and cursor signal.",
+      "CRT filter on by default over the whole game box."
+    ],
+    "rules": [
+      {
+        "name": "The One Gold Rule",
+        "body": "Gold means \"selected\" or \"title\". New surfaces don't add a second accent hue for the same job. The gallery's amber (#e8b04a with #1a1424 text) is an existing local variant, not a system color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Art Owns Color Rule",
+        "body": "Interface surfaces are ink, white veils and text only; saturated color comes from the sprites, the gold, and the three signal colors.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pixel Drop Rule",
+        "body": "Light text over the canvas carries a 1px solid drop (`0 1px 0 #000`) so it reads on any tile. Text on a solid gold or red fill drops it (`text-shadow: none`).",
+        "section": "typography"
+      },
+      {
+        "name": "The CRT Glass Rule",
+        "body": "The CRT filter is the one depth effect, and it covers the whole game box, HUD included: `retro(1px·s 12 .3) crt(.25 .3 .3)` (grid 1 virtual px, 12 levels, .3 scanlines; curvature .25, mask .3, glow .3), exactly `retro(4px 12 .3) crt(.25 .3 .3)` at scale 4. On by default (`crt = true` in both games' save defaults); a Settings toggle turns it off.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** write every length as `calc(Npx * var(--s, 1))` in virtual px, and keep whole-number scaling.",
+      "**Do** put free-standing text in a HUD Pill (rgb(10 8 16 / 55%), 3px radius, 0 3px padding) with a `0 1px 0 #000` drop.",
+      "**Do** put choices in the Menu Panel (82% ink, 1px rgb(255 255 255 / 14%) edge, 4px radius) and mark the current row with the gold fill (#f4d35e on #1b1424).",
+      "**Do** keep the CRT filter on by default (`retro(4px 12 .3) crt(.25 .3 .3)` at scale 4) with a Settings toggle.",
+      "**Do** use bundled Kenney PNG art for imagery and `image-rendering: pixelated` for canvases and icons."
+    ],
+    "donts": [
+      "**Don't** use inline `style` or `url()` in CSS; pass values through custom properties set with `ui.attr`.",
+      "**Don't** add `box-shadow`, gradients, or extra accent hues; depth is translucent ink, color is the art.",
+      "**Don't** use fractional scales or smooth image scaling; pixels stay crisp.",
+      "**Don't** put large opaque surfaces over the play area; HUD lives in the anchors, and only menus take the centre."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "20e0252889a59eef05b5996d3657985df65871f03753f1dc780bb31346c1e940"
+  }
+}
