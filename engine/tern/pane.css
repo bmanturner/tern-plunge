@@ -46,6 +46,7 @@
 	overflow: hidden;
 	background: var(--pl-clear, #000);
 	filter: var(--pl-filter, none);
+	-stencil-time: var(--pl-ftime, 0s);
 }
 
 .pl-stack { position: absolute; inset: 0; }
@@ -84,3 +85,139 @@
 	white-space: pre;
 }
 .pl-node { font: calc(8px * var(--s, 1))/1.4 "SF Mono", Menlo, monospace; color: #fff; }
+
+/* Interactive nodes take the pointer (the HUD layer itself lets it through to the game). */
+.pl-click, .pl-panel, .pl-slider { pointer-events: auto; }
+.pl-click { cursor: pointer; }
+.pl-dis { opacity: .45; cursor: default; }
+
+/* group: a row in one small dark pill (the approved look); bare: no background. */
+.pl-group, .pl-bar.pl-box {
+	display: flex;
+	align-items: center;
+	gap: calc(1px * var(--s, 1));
+	padding: 0 calc(2px * var(--s, 1));
+	border-radius: calc(3px * var(--s, 1));
+	background: rgb(10 8 16 / 55%);
+}
+.pl-bare { background: none; padding: 0; }
+.pl-box > .pl-pill {
+	padding: 0 calc(2px * var(--s, 1)) 0 calc(1px * var(--s, 1));
+	background: none;
+	font-size: calc(10px * var(--s, 1));
+	line-height: 1;
+}
+
+/* icon: one atlas frame in a tiny canvas, --w x --h virtual px. */
+.pl-icon {
+	flex: none;
+	width: calc(var(--w, 16) * 1px * var(--s, 1));
+	height: calc(var(--h, 16) * 1px * var(--s, 1));
+	image-rendering: pixelated;
+}
+
+/* bar (meter): --w virtual px long, filled to --f (0..1). */
+.pl-bar:not(.pl-box) {
+	width: calc(var(--w, 40) * 1px * var(--s, 1));
+	height: calc(4px * var(--s, 1));
+	padding: calc(1px * var(--s, 1));
+	border-radius: calc(2px * var(--s, 1));
+	background: rgb(10 8 16 / 55%);
+}
+.pl-fill {
+	width: calc(var(--f, 0) * 100%);
+	height: 100%;
+	border-radius: calc(1px * var(--s, 1));
+	background: #e4533d;
+}
+
+/* panel: a centred box for menus and dialogs. */
+.pl-panel {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: calc(1px * var(--s, 1));
+	min-width: calc(96px * var(--s, 1));
+	padding: calc(5px * var(--s, 1)) calc(6px * var(--s, 1));
+	border: calc(1px * var(--s, 1)) solid rgb(255 255 255 / 14%);
+	border-radius: calc(4px * var(--s, 1));
+	background: rgb(10 8 16 / 82%);
+}
+.pl-panel > .pl-pill { background: none; text-align: center; }
+.pl-title {
+	margin-bottom: calc(3px * var(--s, 1));
+	font-size: calc(10px * var(--s, 1));
+	color: #f4d35e;
+}
+
+/* button, toggle, slider rows; pl-sel marks the selected menu item. */
+.pl-button, .pl-toggle, .pl-slider {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: calc(6px * var(--s, 1));
+	padding: 0 calc(4px * var(--s, 1));
+	border-radius: calc(2px * var(--s, 1));
+	font-weight: 700;
+	color: #d8d4e8;
+	text-shadow: 0 calc(1px * var(--s, 1)) 0 #000;
+	white-space: pre;
+}
+.pl-button:hover, .pl-toggle:hover { background: rgb(255 255 255 / 10%); }
+.pl-sel, .pl-sel:hover { background: #f4d35e; color: #1b1424; text-shadow: none; }
+.pl-toggle::after {
+	content: "OFF";
+	padding: 0 calc(2px * var(--s, 1));
+	border-radius: calc(1px * var(--s, 1));
+	background: rgb(255 255 255 / 12%);
+	font-size: calc(6px * var(--s, 1));
+}
+.pl-toggle.pl-on::after { content: "ON"; background: #3fa34d; color: #fff; }
+.pl-track { flex: none; width: calc(56px * var(--s, 1)); }
+
+/* Staged loading (tools/plunge_bundle.py): shown until the engine has loaded and the game mounted. */
+.pl-loading {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	min-height: 400px;
+	background: #0b0b10;
+	color: #8a8698;
+	font: 12px Menlo, monospace;
+}
+
+/* bench: the bench game's counters and controls (engine/tern/benchmeter.luau; only with bench = true). */
+.bench-status {
+	position: absolute;
+	left: 4px;
+	bottom: 4px;
+	z-index: 200000;
+	max-width: 70%;
+	padding: 2px 4px;
+	background: rgb(0 0 0 / 70%);
+	color: #e8e8e8;
+	font: 11px/1.35 Menlo, monospace;
+	white-space: pre-wrap;
+	pointer-events: none;
+}
+.bench-bar {
+	position: absolute;
+	right: 4px;
+	bottom: 4px;
+	z-index: 200000;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+	max-width: 28%;
+}
+.bench-btn {
+	padding: 2px 6px;
+	border-radius: 3px;
+	background: rgb(40 36 60 / 90%);
+	color: #fff;
+	font: 11px Menlo, monospace;
+	cursor: pointer;
+	user-select: none;
+}
