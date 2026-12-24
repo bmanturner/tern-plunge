@@ -152,7 +152,13 @@ review before the first live run" (added this cycle after the first review).
 - The same review found adapter issues (outbox could drop helper setup lines, stale input after remount,
   blur after advance, restart snapshot schedule, encode error dropping saves, no idle staleness samples,
   HUD bar value) and an audio resync gap after hot reload. All fixed with tests.
-- The live session is now waiting for an idle window (`tools/live/when_idle.sh`, checks every 60 s).
+- Live session 1 (2026-12-24 12:57, bench, quota 1/20): every gate passed (app pid 671 alive, our local tab
+  only, exactly our two panes, no prompt lines), then it aborted 0.1 s after opening because `.bench-status`
+  was read before the staged bundle finished loading; only `quit` was sent, the window exited, plugin
+  unlinked. Our session stayed parked in the daemon under the closed window's key; I closed our two panes by
+  exact id (verified cwd and ids), nothing else touched; `tern ls` afterwards shows only the user's sessions.
+  Fixes: wait for `data-loaded` + complete status before measuring; abort path closes verified own panes
+  by id after the window exits.
 
 ## Choices made alone
 

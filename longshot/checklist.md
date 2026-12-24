@@ -29,6 +29,9 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 
 - Before the first run of any script that acts on the user's live Tern, have an independent reviewer audit it against the brief's gates, and only then launch it. (Cycle 5: the review of `tools/live/live.py` found it could close panes on an abort path and lacked a session quota; the launcher was stopped before it fired.)
 
+- Before a live measurement reads anything, wait for the block to finish loading (`data-loaded`), with no input sent. (Live session 1 aborted reading the status 0.1 s after opening, before staged loading finished.)
+- After quitting a `tern --control` window, its sessions stay parked in the daemon under that window's key: close your own verified panes by id while the key still resolves. (Live session 1 left our shell and block parked.)
+
 ## Hand-over and repository
 
 - Aim: for any action on the user's machine that repeats during the run, settle when it may happen (user idle, display state) and how often, not only whether. (The fresh reader caught this late.)
