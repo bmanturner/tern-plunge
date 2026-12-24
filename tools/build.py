@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a Plunge game into a Tern plugin folder.
 
-    python3 tools/build.py <game> [--out dist/<game>] [--no-strip] [--quiet]
+    python3 tools/build.py <game> [--out dist/<game>] [--no-strip] [--max-gain G] [--quiet]
     python3 tools/build.py --gen [<game>]      only regenerate games/<game>/gen/ (data JSON, assets section)
 
 See docs/engine/building.md.
@@ -25,6 +25,9 @@ def main(argv=None):
                     help="only generate games/<game>/gen/: data JSON and the assets section's maps, atlases, "
                          "data and manifest (every game when none is named)")
     ap.add_argument("--no-strip", action="store_true", help="keep comments and layout in bundled modules")
+    ap.add_argument("--max-gain", type=float, metavar="G",
+                    help="cap the helper's master gain at G (0..1): lowers every --max-gain in helperArgs "
+                         "above G and adds one when there is none (refused for a helper without the host half)")
     ap.add_argument("--quiet", action="store_true", help="print only warnings and errors")
     args = ap.parse_args(argv)
 
@@ -43,7 +46,7 @@ def main(argv=None):
             return 0
         if not args.game:
             ap.error("name a game (one of: %s)" % ", ".join(plunge_build.games()))
-        report = plunge_build.build(args.game, args.out, strip=not args.no_strip)
+        report = plunge_build.build(args.game, args.out, strip=not args.no_strip, max_gain=args.max_gain)
     except BuildError as e:
         print("error: %s" % e, file=sys.stderr)
         return 1

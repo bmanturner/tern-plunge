@@ -564,6 +564,39 @@ class BuildTest(TempRoot):
         with self.assertRaisesRegex(BuildError, "helperArgs needs helper"):
             plunge_build.Game("demo", self.root)
 
+    def test_max_gain_caps_the_helper_args_and_refuses_a_helper_without_host(self):
+        self.make_project()
+        write(self.root, "engine/tern/host_main.luau", (
+            "--!strict\n"
+            'local BLOCKS: { any } = { { id = "x", kind = "x" } } -- plunge:blocks\n'
+            "local HELPER_ARGS: { string } = {} -- plunge:helper\n"
+            "return BLOCKS\n"
+        ))
+        with open(os.path.join(self.root, "games/demo/game.json")) as f:
+            cfg = json.load(f)
+        out = os.path.join(self.root, "out", "demo")
+
+        def host_line(helper_args):
+            cfg.update({"helper": True, "host": True})
+            cfg.pop("helperArgs", None)
+            if helper_args is not None:
+                cfg["helperArgs"] = helper_args
+            write(self.root, "games/demo/game.json", json.dumps(cfg))
+            plunge_build.build("demo", out, root=self.root, max_gain=0.2)
+            with open(os.path.join(out, "host.luau")) as f:
+                return [l for l in f.read().split("\n") if "plunge:helper" in l][0]
+
+        self.assertIn('{ "--max-gain", "0.2" }', host_line(None))
+        self.assertIn('{ "--max-gain", "0.2", "--fake-pads", "x" }', host_line(["--max-gain", "1", "--fake-pads", "x"]))
+        self.assertIn('{ "--max-gain", "0" }', host_line(["--max-gain", "0"]))  # a lower cap stays
+        with self.assertRaisesRegex(BuildError, "not a number"):
+            host_line(["--max-gain", "loud"])
+        cfg.update({"host": False, "blocks": [{"id": "play", "title": "Demo Play"}]})
+        cfg.pop("helperArgs", None)
+        write(self.root, "games/demo/game.json", json.dumps(cfg))
+        with self.assertRaisesRegex(BuildError, "without the host half"):
+            plunge_build.build("demo", out, root=self.root, max_gain=0.2)
+
     def test_bad_game_json_is_explained(self):
         self.make_project()
         write(self.root, "games/demo/game.json", json.dumps({"id": "Demo", "name": "x", "version": "1"}))

@@ -27,6 +27,8 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 
 - Before writing headless scenarios for a game with hot reload, wait out Tern's one-time package reload in real time (`run "sleep 2; clear" done`). (Cycle 4: demo scenarios flaked under full-suite load.)
 
+- Before the first run of any script that acts on the user's live Tern, have an independent reviewer audit it against the brief's gates, and only then launch it. (Cycle 5: the review of `tools/live/live.py` found it could close panes on an abort path and lacked a session quota; the launcher was stopped before it fired.)
+
 ## Hand-over and repository
 
 - Aim: for any action on the user's machine that repeats during the run, settle when it may happen (user idle, display state) and how often, not only whether. (The fresh reader caught this late.)

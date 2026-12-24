@@ -4,21 +4,25 @@ Run by tools/live/live.py (never directly):
   python3 tools/live/live.py --game bench --block "Plunge Bench" --measure clock
 
 `measure(session)` runs the seven checks of docs/engine/tern-adapter.md ("Live-window check") against
-the open bench block (games/bench) and returns a dict. Every input goes through `session.ctl`, which
-checks that the user is still idle before each input command; inspections pass `input_cmd=False`.
-Timing windows are real time: `perf mark`, 5 s, `perf since`, then the block's `.bench-status` line
-(`key=value` pairs, read with `tree`). Screenshots are only `shot` of our own window (skipped if the
-command is refused).
+the open bench block (games/bench) and returns a dict. Every command goes through `session.ctl`, which
+re-checks that the focused pane is our block and the window log has no prompt line before each, and
+that the user is still idle before each input; any failed command stops the session. A missing or
+unreadable `.bench-status` stops it too (`session.abort`). Timing windows are real time: `perf mark`,
+5 s, `perf since`, then the block's `.bench-status` line (`key=value` pairs, read with `tree`).
+Screenshots are only `shot` of our own window (recorded as skipped if the command is refused).
 
+Bench only, and silent: it refuses any game but `bench` and sends only the bench keys below, none of
+which plays a sound (4 is a timed `ping` to the helper, never a `play` line).
 Bench keys: 1 idle, 2 2000 sprites, 3 busy host 300 ms, 4 a timed silent `ping` per step, 5 heartbeat
-16 ms, 6 heartbeat 8 ms, r reset counters.
+16 ms, 6 heartbeat 8 ms, r reset counters, x a counted test key.
 """
 import json
-import re
 import time
 
 WINDOW_S = 5.0
 SIZES = ((1000, 640), (1480, 900), (2000, 1200))
+BENCH_KEYS = frozenset(("1", "2", "3", "4", "5", "6", "r", "x"))
+REQUIRED = ("tick", "every", "upd", "sim", "host", "stale-n")
 
 
 def _json(out):
@@ -43,17 +47,19 @@ def _find_text(obj):
 
 
 def status(session):
-    """The bench status as a dict of strings ({} if it could not be read)."""
-    code, out = session.ctl("tree", ".bench-status", input_cmd=False)
-    text = _find_text(_json(out)) if code == 0 else None
+    """The bench status as a dict of strings; stops the session when it cannot be read."""
+    _, out = session.ctl("tree", ".bench-status")
+    text = _find_text(_json(out))
     if text is None:
-        m = re.search(r"(tick=\S+(?:\s+[\w-]+=\S+)+)", out or "")
-        text = m.group(1) if m else ""
+        session.abort("no .bench-status line in the focused block")
     values = {}
     for part in text.split():
         if "=" in part:
             k, v = part.split("=", 1)
             values[k] = v
+    missing = [k for k in REQUIRED if k not in values]
+    if missing:
+        session.abort(".bench-status lacks %s" % ", ".join(missing))
     return values
 
 
@@ -87,18 +93,24 @@ def _perf_summary(d):
     return out
 
 
+def _bench_key(session, k):
+    if k not in BENCH_KEYS:
+        session.abort("key %r is not a bench key" % k)
+    return k
+
+
 def key(session, k, pause=0.05):
-    session.ctl("key", k)
+    session.ctl("key", _bench_key(session, k))
     time.sleep(pause)
 
 
 def window(session, name, seconds=WINDOW_S):
     """Reset the counters, measure `seconds` of real time, return perf + status + derived rates."""
     key(session, "r", 0.4)
-    session.ctl("perf", "mark", input_cmd=False)
+    session.ctl("perf", "mark")
     time.sleep(seconds)
-    code, out = session.ctl("perf", "since", input_cmd=False)
-    perf = _perf_summary(_json(out)) if code == 0 else None
+    _, out = session.ctl("perf", "since")
+    perf = _perf_summary(_json(out))
     st = status(session)
     host = _num(st, "host") or 0.0
     secs = host / 1000.0 if host > 0 else seconds
@@ -124,13 +136,16 @@ def window(session, name, seconds=WINDOW_S):
 
 def shot(session, name):
     """A shot of our own window, if the window accepts it; else recorded as skipped."""
-    code, out = session.ctl("shot", name, input_cmd=False)
+    code, out = session.ctl("shot", name, allow_fail=True)
     return {"ok": code == 0, "reply": (out or "").strip()[:300]}
 
 
 def measure(session):
+    if getattr(session.args, "game", None) != "bench":
+        session.abort("the clock measure runs on the bench game only (got %r)" % getattr(session.args, "game", None))
     r = {}
-    session.ctl("perf", "on", input_cmd=False)
+    status(session)  # the bench block answers before any input
+    session.ctl("perf", "on")
     # focus the game box (a click inside the block), then start idle at P=16
     session.ctl("click", ".pl-game")
     time.sleep(0.3)
@@ -146,6 +161,9 @@ def measure(session):
         st = r[name]["status"]
         r[name]["dt_ms"] = _triple(st, "dt")
         r[name]["stale_ms"] = _triple(st, "stale-ms")
+        n = _num(st, "stale-n")  # `-` or 0: no staleness samples, so the check fails
+        r[name]["stale_n"] = n
+        r[name]["pass_stale"] = n is not None and n > 0 and r[name]["stale_ms"] is not None
         sh = r[name]["sim/host"]
         r[name]["pass_simhost"] = sh is not None and abs(sh - 1.0) <= 0.01
 
@@ -162,12 +180,12 @@ def measure(session):
     # 4. keys during relays: 30 presses 16 ms apart and one 500 ms hold, a shot during relays
     key(session, "r", 0.4)
     for _ in range(30):
-        session.ctl("key", "x")
+        session.ctl("key", _bench_key(session, "x"))
         time.sleep(0.016)
-    session.ctl("keydown", "x")
+    session.ctl("keydown", _bench_key(session, "x"))
     r["keys_shot"] = shot(session, "bench-relays")
     time.sleep(0.5)
-    session.ctl("keyup", "x")
+    session.ctl("keyup", _bench_key(session, "x"))
     time.sleep(0.5)
     st = status(session)
     r["keys"] = {"kdx": st.get("kdx"), "kux": st.get("kux"), "relay-fired": st.get("relay-fired"),
@@ -209,6 +227,8 @@ def measure(session):
     r["pass"] = {
         "simhost_p16": r["idle_p16"]["pass_simhost"],
         "simhost_p8": r["idle_p8"]["pass_simhost"],
+        "stale_samples_p16": r["idle_p16"]["pass_stale"],
+        "stale_samples_p8": r["idle_p8"]["pass_stale"],
         "relay_p95_under_33ms": r["sound"]["pass_relay_p95"],
         "keys_31": r["keys"]["pass"],
         "fit_changes": len({f["fit"] for f in fits}) == len(fits),

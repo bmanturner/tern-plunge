@@ -12,7 +12,9 @@ python3 tools/test.py                     # everything
 ```
 
 `--no-strip` keeps comments and layout in the bundled modules (for reading runtime errors); `--quiet`
-prints only warnings and errors.
+prints only warnings and errors. `--max-gain G` caps the helper's master gain at G (0..1) in this build:
+every `--max-gain` in `helperArgs` above G is lowered and one is added when there is none; a game whose
+helper has no host half is refused. `tools/live/live.py` builds its frozen copy with `--max-gain 0.2`.
 
 ## `game.json`
 

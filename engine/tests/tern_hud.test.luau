@@ -191,6 +191,7 @@ local model = { kind = "hello", t = 5000, hb = 0, boot = "vm1", q = {}, qn = 0 }
 adapter.mount(ui, model)
 
 local vol = 0.6
+local hp, hpMax = 3, 5
 local crtOn = true
 local playOff = false
 
@@ -207,7 +208,7 @@ draw = function(h: any)
 		g:icon("coin", "ui/coin")
 		g:text("count", "x12")
 	end)
-	h:bar("hp", 3, 5, { at = "bottom-right", w = 30 })
+	h:bar("hp", hp, hpMax, { at = "bottom-right", w = 30 })
 	controls(h)
 end
 
@@ -271,6 +272,21 @@ t.test("an unchanged frame makes no HUD calls; a new scale redraws icons", funct
 	adapter.event(ui, ev("pl-ss", "scroll", { clientWidth = 796, clientHeight = 959 }))
 	t.eq(hudOps(ui, n), { "canvas hud/coin" })
 	t.eq(ui.canvases["hud/coin"][1][2], { 2, 0, 0, 2, 0, 0 })
+end)
+
+t.test("a bar mirrors its raw value even when the fill fraction stays", function()
+	hp, hpMax = 6, 10
+	local n = #ui.log
+	steps(ui, model, 1)
+	t.eq(ui.attrs["hud/hp data-value"], "6")
+	t.eq(ui.attrs["hud/hp/~f --f"], "0.6000")
+	t.eq(hudOps(ui, n), { "attr hud/hp data-value" }, "the fill is not rewritten")
+	hp = 5
+	n = #ui.log
+	steps(ui, model, 1)
+	t.eq(ui.attrs["hud/hp data-value"], "5")
+	t.eq(ui.attrs["hud/hp/~f --f"], "0.5000")
+	t.eq(#hudOps(ui, n), 2)
 end)
 
 t.test("clicks and slider changes become {type = 'hud'} input events", function()

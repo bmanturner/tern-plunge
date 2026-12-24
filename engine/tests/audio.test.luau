@@ -386,4 +386,32 @@ t.test("a restarted helper gets the volumes, the music and every sound again", f
 	t.eq(lines(game), { "volume music 0.5", "load theme music/theme.ogg", "music theme vol=0.7" })
 end)
 
+t.test("after a hot reload the restored game resyncs the new helper on its first ready", function()
+	local a = newGame()
+	a:receive({ kind = "helper", line = "ready 0.1.0" })
+	a.audio:volume("music", 0.5)
+	a.audio:music("theme", { vol = 0.7 })
+	a.audio:play("jump")
+	local snap = a:snapshot()
+	local b = newGame()
+	b:restore(snap)
+	lines(b)
+	b:receive({ kind = "helper", line = "ready 0.1.0" })
+	t.eq(lines(b), {
+		"volume music 0.5",
+		"load theme music/theme.ogg",
+		"music theme vol=0.7",
+	}, "first ready after restore")
+	b:step()
+	b.audio:play("jump")
+	t.eq(lines(b), { "load jump sounds/jump.ogg", "play jump" }, "effects load again")
+	b:receive({ kind = "helper", line = "pong 1" })
+	t.eq(lines(b), {})
+	-- A replay restore in the same process (helper already ready, no new ready) does not restart music.
+	b:restore(snap)
+	t.eq(lines(b), {}, "no music line at a replay restore")
+	t.eq(b.audio:music("theme"), false, "same track still deduplicated")
+	t.eq(lines(b), {})
+end)
+
 t.done()

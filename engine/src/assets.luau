@@ -14,6 +14,7 @@ export type Assets = {
 	get: (self: Assets, kind: string, name: string) -> any,
 	add: (self: Assets, kind: string, name: string, source: any) -> (),
 	has: (self: Assets, kind: string, name: string) -> boolean,
+	loaded: (self: Assets, kind: string, name: string) -> boolean,
 	names: (self: Assets, kind: string) -> { string },
 	preload: (self: Assets, list: { [string]: any }?, opts: { [string]: any }?) -> (),
 	progress: (self: Assets) -> (number, number),
@@ -116,6 +117,14 @@ end
 function Methods.has(self: any, kind: string, name: string): boolean
 	checkKind(kind, "assets:has")
 	return self._entries[kind][name] ~= nil
+end
+
+-- Whether `name` of `kind` is loaded (its loader ran; for a sound, its `load` line was sent). False for
+-- unknown names.
+function Methods.loaded(self: any, kind: string, name: string): boolean
+	checkKind(kind, "assets:loaded")
+	local e = self._entries[kind][name]
+	return e ~= nil and e.loaded
 end
 
 local function addEntry(self: any, kind: string, name: string, source: any)

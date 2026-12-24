@@ -13,6 +13,8 @@ expect-node ".bench-status[data-fit$='@1']"
 key r
 wait 1000
 expect-node ".bench-status[data-simhost^='0.99'], .bench-status[data-simhost^='1.00'], .bench-status[data-simhost^='1.01']"
+# Idle (nothing queued): the timestamp echoes still give the host staleness samples.
+expect-node ".bench-status[data-stale-n^='1'], .bench-status[data-stale-n^='2'], .bench-status[data-stale-n^='3'], .bench-status[data-stale-n^='4'], .bench-status[data-stale-n^='5'], .bench-status[data-stale-n^='6'], .bench-status[data-stale-n^='7'], .bench-status[data-stale-n^='8'], .bench-status[data-stale-n^='9']"
 key 4
 wait 500
 expect-node ".bench-status[data-relay-fired^='1'], .bench-status[data-relay-fired^='2'], .bench-status[data-relay-fired^='3'], .bench-status[data-relay-fired^='4'], .bench-status[data-relay-fired^='5'], .bench-status[data-relay-fired^='6'], .bench-status[data-relay-fired^='7'], .bench-status[data-relay-fired^='8'], .bench-status[data-relay-fired^='9']"

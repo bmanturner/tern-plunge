@@ -159,9 +159,23 @@ t.test("keys reach the game; a real blur releases them", function()
 	beats(ui, model, 10)
 	t.near(xOf(ui), 180, 1)
 	adapter.event(ui, ev("pl-ra", "blur")) -- no relay in flight: focus really left
+	local x0 = xOf(ui)
 	beats(ui, model, 10)
-	t.near(xOf(ui), 182, 1, "released at the next step")
+	t.eq(xOf(ui), x0, "released before the next step: no step ran with the key held")
 	adapter.event(ui, ev("stage", "keyup", { value = "ArrowRight" }))
+end)
+
+t.test("a blur followed by a focus inside the instance is no blur", function()
+	adapter.event(ui, ev("stage", "focus"))
+	adapter.event(ui, ev("stage", "keydown", { value = "ArrowRight" }))
+	beats(ui, model, 1)
+	adapter.event(ui, ev("stage", "blur"))
+	adapter.event(ui, ev("hud/x", "focus")) -- focus moved to another element of the instance
+	local x0 = xOf(ui)
+	beats(ui, model, 3)
+	t.near(xOf(ui), x0 + 6, 1, "still held")
+	adapter.event(ui, ev("stage", "keyup", { value = "ArrowRight" }))
+	beats(ui, model, 1)
 end)
 
 t.test("a save from a step is relayed through the other span in one ui.send", function()
@@ -229,6 +243,64 @@ t.test("a host reload (new boot) restarts the clock and the queue cursor", funct
 	t.eq(hudText(ui, "loaded"), "loaded=7", "entry 1 of the new VM is delivered")
 	beats(ui, reloaded, 3)
 	t.near(game.tick - tick0, 3, 1)
+end)
+
+-- A fresh instance (a remount) with its own fake ui and host model; the game keeps its state.
+local function remount(boot: string, extra: { [string]: any }?): (Fake, any)
+	local u = fakeUI()
+	local m = host()
+	m.boot = boot
+	if extra then
+		for k, v in extra do
+			m[k] = v
+		end
+	end
+	adapter.mount(u, m)
+	return u, m
+end
+
+t.test("a message that cannot be encoded is dropped alone; the save and load beside it are sent", function()
+	local u, m = remount("vm3")
+	beats(u, m, 1)
+	answer(u) -- the mount's first relay
+	local sent = #u.sends
+	game:send({ kind = "save", slot = "a", data = { x = 1 } })
+	game:send({ kind = "text", f = function() end }) -- not plain data
+	game:send({ kind = "load", slot = "a" })
+	beats(u, m, 1)
+	answer(u)
+	t.eq(#u.sends, sent + 1)
+	t.eq(codec.decode(u.sends[#u.sends]).m, { { kind = "save", slot = "a", data = { x = 1 } }, { kind = "load", slot = "a" } })
+	t.truthy(u.attrs["stage data-send-error"] ~= nil, "the error shows")
+end)
+
+t.test("a live remount restores the snapshot but not the keys held in it", function()
+	local u, m = remount("vm4")
+	beats(u, m, 1)
+	adapter.event(u, ev("stage", "focus"))
+	adapter.event(u, ev("stage", "keydown", { value = "ArrowRight" }))
+	beats(u, m, 3)
+	local snap = codec.encode(game:snapshot()) -- the key is down in it; its keyup goes to the old instance
+	local x0 = xOf(u)
+	local u2, m2 = remount("vm5", { snap = snap, snapId = 1 })
+	t.eq(xOf(u2), x0, "restored")
+	beats(u2, m2, 5)
+	t.eq(xOf(u2), x0, "ArrowRight is not held after the remount")
+	adapter.event(u2, ev("stage", "focus"))
+	t.eq(codec.decode(u2.sends[#u2.sends]).rs, 1, "the host hears the snapshot was taken")
+end)
+
+t.test("a restart drops the old run's pending snapshot and snapshots the new run", function()
+	local u, m = remount("vm6")
+	beats(u, m, game.rate + 10) -- the relay goes unanswered (focus away); a snapshot waits
+	game:restart()
+	beats(u, m, 2)
+	local sent = #u.sends
+	adapter.event(u, ev("stage", "focus")) -- focus back: the waiting relay goes
+	t.eq(#u.sends, sent + 1)
+	local payload = codec.decode(u.sends[#u.sends])
+	t.truthy(type(payload.s) == "string", "a snapshot rides on the relay")
+	t.truthy(codec.decode(payload.s).tick <= 2, "of the new run")
 end)
 
 t.done()

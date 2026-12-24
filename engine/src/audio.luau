@@ -144,7 +144,9 @@ local function resolve(self: any, name: any, where: string): string
 	if type(name) ~= "string" then
 		error(`{where}: sound name must be a string, got {tostring(name)}`, 3)
 	end
-	local snd = self._game.assets:get("sound", name)
+	local assets = self._game.assets
+	local fresh = not assets:loaded("sound", name) -- assets sends `load` itself on first use
+	local snd = assets:get("sound", name)
 	local id = snd.id
 	if not isWord(id) then
 		error(`{where}: sound "{name}" has id {tostring(id)}, expected a word without spaces`, 3)
@@ -152,7 +154,9 @@ local function resolve(self: any, name: any, where: string): string
 	local gen = self._gen
 	if gen > 0 and self._sent[id] ~= gen then
 		self._sent[id] = gen
-		send(self, `load {id} {snd.path}`)
+		if not fresh then
+			send(self, `load {id} {snd.path}`)
+		end
 	end
 	return id
 end
@@ -465,6 +469,7 @@ local function new(game: any): any
 		_music = { vol = 1, loop = true },
 		_scratch = {},
 		_helperSeen = false,
+		_restored = false,
 	}
 	for k, fn in Methods do
 		self[k] = fn
@@ -510,7 +515,10 @@ registry.feature({
 		return svc
 	end,
 	-- The host forwards helper output as { kind = "helper", line }. A `ready` after an earlier `ready`
-	-- or `exit` means a new helper process: send it the current state.
+	-- or `exit` means a new helper process: send it the current state. So does the first `ready` after a
+	-- restore: after a hot reload the restored game talks to a new helper that never heard the track.
+	-- A restore without a later `ready` (a replay in the same process) sends nothing: that helper is
+	-- still playing.
 	receive = function(_game: any, msg: any, svc: any)
 		if msg.kind ~= "helper" then
 			return
@@ -522,10 +530,11 @@ registry.feature({
 		if string.sub(line, 1, 5) == "exit " then
 			svc._helperSeen = true
 		elseif line == "ready" or string.sub(line, 1, 6) == "ready " then
-			if svc._helperSeen then
+			if svc._helperSeen or svc._restored then
 				resync(svc)
 			end
 			svc._helperSeen = true
+			svc._restored = false
 		end
 	end,
 	snapshot = function(game: any, svc: any): any
@@ -553,6 +562,7 @@ registry.feature({
 	-- Back to a snapshot's state. Volumes and mute go through apply, so the helper hears what changes.
 	restore = function(game: any, data: any, svc: any)
 		clearRun(svc)
+		svc._restored = true
 		if data == nil then
 			return
 		end

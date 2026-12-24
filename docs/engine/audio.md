@@ -122,7 +122,9 @@ that seed). Volumes, mute and the music playing are the player's and stay.
 `game:restore(snapshot)` (hot reload, replays) brings back the volumes and mute (through `apply`, so the
 helper gets a `volume` line for each value that differs from the new game's), the track and its
 options, the log, the counters, the rate-limit history and the pitch stream: a restored game then sends
-the same play lines as the original. No `music` line is sent; the helper is still playing the track.
+the same play lines as the original. No `music` line is sent at the restore itself: in a replay within
+one process the helper is still playing the track. The next helper `ready` after a restore resyncs it
+(see below), so after a hot reload the new helper starts the restored track.
 
 ## Messages
 
@@ -131,7 +133,8 @@ the same play lines as the original. No `music` line is sent; the helper is stil
 | to the host | `{ kind = "audio", line = "load …" \| "play …" \| "stop …" \| "music …" \| "music-stop …" \| "volume …" }` |
 | from the host | `{ kind = "helper", line }`: every helper output line the host does not turn into input |
 
-A helper `ready` after an earlier `ready` or `exit` means a new helper process (the old one ended), which
+A helper `ready` after an earlier `ready` or `exit`, or the first `ready` after a `game:restore`, means a
+new helper process (the old one ended, or the game was hot reloaded), which
 has nothing loaded: the audio feature sends it the volumes that are not 1 (master 0 when muted) and the
 current track (`load` + `music`, no fade), and each effect sends its `load` line again before its next
 `play`.
@@ -180,7 +183,7 @@ t.eq(run:snapshot().features.audio.recent[1].name, "jump")
 ## What the Tern side does
 
 The UI bundle relays `game:drain()` messages to the host half; for `kind = "audio"` the host writes the
-line to the helper's stdin (dropped while no helper runs; the bundle's outbox drops the oldest `audio`
-messages first when it overflows). Helper output comes back as `{ kind = "helper", line }` through
+line to the helper's stdin (dropped while no helper runs; the bundle's outbox drops the oldest `play`
+lines first when it overflows and never drops setup or state lines). Helper output comes back as `{ kind = "helper", line }` through
 `game:receive`. Without the helper binary (`helper` off in `game.json`, or an unsupported platform)
 games run silently and `audio.log` still records every sound.

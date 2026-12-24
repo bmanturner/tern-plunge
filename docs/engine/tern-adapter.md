@@ -81,12 +81,14 @@ Every other event (keys, pointer, wheel, focus, blur, scroll) sends what is queu
 
 - One relay in flight at a time.
 - A `blur` (on a span or the stage) while a relay is in flight is the relay's own hop; any other blur
-  is real. A real blur waits for the next callback and becomes `game:input{type="blur"}` unless a focus
-  inside the instance comes first (a click on the game moves focus from the span to the stage).
+  is real. A real blur waits for the next callback and becomes `game:input{type="blur"}` before that
+  callback advances the game, unless a focus inside the instance comes first (a click on the game moves
+  focus from the span to the stage).
 - A relay unanswered for 2 callbacks means focus left the instance: the game gets a blur and relays
   stop until an event shows focus is back.
-- The outbox is bounded (128 droppable messages): the oldest `audio` goes first, then the oldest other
-  message; `save` and `load` are never dropped.
+- The outbox is bounded (128 droppable messages): the oldest disposable `audio` line (`play`, the bench's
+  `ping`) goes first, then the oldest other message. `save`, `load` and the helper's setup and state
+  lines (`load`, `pads on`, `music`, `music-stop`, `volume`, `stop`) are never dropped.
 
 Payload (encoded with the codec):
 
@@ -122,7 +124,8 @@ booleans, numbers (negative, fractional, ±inf, NaN, -0), strings with any bytes
 booleans, numbers or strings, nested. Deterministic: the array part first, then the other keys sorted.
 The output is valid UTF-8 with no control bytes: `"`, `\`, control bytes and (in strings that are not
 valid UTF-8) bytes ≥ 0x80 are written `\hh`. Cycles and functions raise `codec: …`; so does malformed
-input. A message the codec refuses drops its batch (the stage shows `data-send-error`).
+input. A message the codec refuses is dropped alone; the rest of its batch is sent (the stage shows
+`data-send-error`).
 
 Both halves require the same module: the bundle includes it, and the build copies it beside `host.luau`
 (see [building](building.md), "Adapters").
@@ -164,7 +167,8 @@ mirrors `data-fit="WxH@s"`. The host `resize` hook is not used (it reports cells
   `--hx`/`--hy`, text) and removed. Text nodes get class `pl-pill`, other kinds `pl-node pl-<kind>`, plus
   the node's `class`. Each node mirrors its text into `data-text`.
 - The stage mirrors `data-tick` (game tick), `data-scene`, `data-fit`, `data-kind`, and once a second
-  `data-relay="<requested>/<fired>/<unanswered> dropped=<n> qlost=<n>"`.
+  `data-relay="<requested>/<fired>/<unanswered> dropped=<n> rejected=<n> qlost=<n>"` (`rejected`: messages
+  the codec refused).
 
 ## Input
 
@@ -215,17 +219,20 @@ A game whose config has `bench = true` (games/bench) gets the adapter's instrume
 (`engine/tern/benchmeter.luau` in the bundle, the `Bench` part of `host_main.luau`); other games pay
 nothing. The bundle counts callbacks, beats, merged beats, `t` deltas, simulated ms, relays and `x` keys;
 it tags each relay payload with `bh` (the heartbeat whose callback queued the batch's first message) and
-`bs` (the latest heartbeat it saw). The host keeps the time of each heartbeat and measures, in
+`bs` (the latest heartbeat it saw); every 100 ms of host time it also relays a timestamp echo (a payload
+with nothing queued, just `bs`), so idle windows have staleness samples too. The host keeps the time of
+each heartbeat and measures, in
 `tern.now()` ms, `relay` (beat `bh` → its `event`), `relayBeats`, `stale` (beat `bs` → `event`) and `rtt`
 (a `ping <n>` written to the helper → its `pong <n>`, which bench mode does not queue), and returns them
-with `beats`, `period`, `skipped` and `busy` in `model.bench`. It also obeys
+with `staleN` (the staleness sample count), `beats`, `period`, `skipped` and `busy` in `model.bench`. It
+also obeys
 `{kind="bench", op="reset"|"period", ms|"busy", ms}` (period 4–1000 ms; busy spins the host thread for
 up to 1500 ms of wall time).
 
 Everything is mirrored into one `.bench-status` element: its text is `key=value` pairs (read it with
 `tern ctl tree .bench-status`), and each value is also a `data-<key>` attribute, refreshed every 250 ms
 of host time: `tick every upd beats gaps dt sim host simhost count steps relay-req relay-fired relay-ms
-relay-beats stale-ms rtt-ms hbeats period skips busy kdx kux fit fitn` (`count` = `every` × 16.67 ms,
+relay-beats stale-ms stale-n rtt-ms hbeats period skips busy kdx kux fit fitn` (`count` = `every` × 16.67 ms,
 what counting callbacks would give; triples are `p50/p95/max`). `.bench-bar` holds clickable controls
 for the bench keys: 1 idle, 2 2000 sprites (Kenney Tiny Dungeon tiles as clip + image, moving with the
 tick), 3 busy host 300 ms, 4 a silent timed `ping` on every step, 5 heartbeat 16 ms, 6 heartbeat 8 ms,
@@ -252,7 +259,7 @@ runs it, in the user's live window, under live.py's idle gates), with `tern ctl 
 
 Counters/attributes: `data-every`, `data-upd`, `data-beats`, `data-gaps`, `data-dt` (p50/p95/max of `t`
 deltas), `data-sim`, `data-host`, `data-count`, `data-steps`, `data-relay-req`, `data-relay-fired`,
-`data-relay-ms` and `data-stale-ms` (host-computed, fed back in the model), `data-kdx`, `data-kux`,
+`data-relay-ms`, `data-stale-ms` and `data-stale-n` (host-computed, fed back in the model), `data-kdx`, `data-kux`,
 `data-fit`, `data-fitn`, plus a visible tick counter.
 
 Also to look at live: a focus ring or scroll jump on the hidden spans, VoiceOver announcing each hop,

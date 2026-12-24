@@ -95,14 +95,17 @@ plugin: the UI bundle remounts with the new code and the host half restarts, cal
 1. **Bundle → host, while playing.** About once a second of game time (`game.rate` steps), when no relay
    is in flight, the bundle takes `game:snapshot()`, encodes it with the codec and, if it changed and is
    at most 256 KiB, sends it with the next relay (payload field `s`). Only the latest one waits; a
-   snapshot is never queued behind another.
+   snapshot is never queued behind another. When `game.tick` goes back (`game:restart()`), a snapshot
+   still waiting belongs to the old run: it is dropped and the new run is snapshotted at once.
 2. **Host.** Keeps the latest snapshot string in the block's state and calls `cx:save()` at once, so the
    block's `save` result (`{ snap = <string> }`) is current whenever a reload comes.
 3. **After the reload.** `init` finds `saved.snap` and offers it: the model carries `snap` and `snapId`
    until the bundle answers (payload `rs = snapId`).
 4. **Bundle mount.** Before anything steps or draws, the adapter decodes the offered snapshot and calls
    `game:restore(snap)`; if that errors, `game:restart()` (a fresh start). Scenes' `restored` hooks run
-   as described above.
+   as described above. Then the adapter gives the game a `blur`: keys and buttons held in the snapshot
+   were released (or not) in the old instance, whose events never reach this one, so the first step
+   starts with nothing held. (`game:restore` itself keeps the held input, so replays stay exact.)
 
 So the state that comes back is at most about a second old. Opt out per game with
 `config.hotReload = false` (the bench does, so its measurements start clean): no snapshots are taken and

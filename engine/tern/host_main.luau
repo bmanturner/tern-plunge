@@ -155,6 +155,7 @@ local function benchModel(state: State, b: Bench): { [string]: any }
 		relay = benchStats(b, "relay"), -- heartbeat whose update queued a message -> host event
 		relayBeats = benchStats(b, "relayBeats"), -- the same in heartbeats
 		stale = benchStats(b, "stale"), -- latest heartbeat the bundle saw -> host event
+		staleN = b.counts.stale or 0, -- staleness samples taken since the reset
 		rtt = benchStats(b, "rtt"), -- helper `ping` write -> `pong`
 		beats = state.hb - b.hb0,
 		period = state.period,

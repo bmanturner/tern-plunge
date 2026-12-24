@@ -108,6 +108,7 @@ type HudLive = {
 	y: any,
 	sel: string?,
 	value: number?, -- bar: fill fraction shown
+	bv: string?, -- bar: raw value mirrored into data-value
 	sv: number?, -- slider: step shown
 	steps: number, -- slider: step count shown
 	sdis: boolean, -- slider: disabled as shown
@@ -354,6 +355,7 @@ local function newHud(ui: UI, key: string, id: string, kind: string, box: boolea
 		y = nil,
 		sel = nil,
 		value = nil,
+		bv = nil,
 		sv = nil,
 		steps = 0,
 		sdis = false,
@@ -539,9 +541,13 @@ local function drawHudNode(ui: UI, node: HudNode, parent: string, index: number)
 	elseif kind == "bar" then
 		local max = tonumber(node.max) or 1
 		local f = if max > 0 then math.clamp((tonumber(node.value) or 0) / max, 0, 1) else 0
+		local bv = tostring(node.value)
+		if live.bv ~= bv then -- 3/5 -> 6/10 keeps the fill but not the value
+			live.bv = bv
+			ui.attr(key, "data-value", bv)
+		end
 		if live.value ~= f then
 			live.value = f
-			ui.attr(key, "data-value", tostring(node.value))
 			local subs = live.subs
 			if subs ~= nil then
 				ui.attr(subs[1], "--f", string.format("%.4f", f))
@@ -672,6 +678,19 @@ local function arm(ui: UI)
 	ui.scroll(SENSOR_SHRINK, FAR, FAR)
 end
 
+local function encodes(msg: any): boolean
+	return (pcall(codec.encode, msg))
+end
+
+local function encodeBatch(): (boolean, string)
+	sendBuf.m = if #box.items > 0 then box.items else nil
+	sendBuf.s = snapPending
+	local ok, payload = pcall(codec.encode, sendBuf)
+	sendBuf.m = nil
+	sendBuf.s = nil
+	return ok, payload
+end
+
 -- Sends everything queued for the host half; only valid inside an `event` handler.
 local function flush(ui: UI, key: string)
 	if not outbox.pending(box) then
@@ -680,19 +699,19 @@ local function flush(ui: UI, key: string)
 	sendBuf.b = boot
 	sendBuf.a = qlast or 0
 	sendBuf.p = paused
-	sendBuf.m = if #box.items > 0 then box.items else nil
 	if meter then
 		benchmeter.payload(meter, sendBuf)
 	end
-	sendBuf.s = snapPending
 	sendBuf.rs = restoredId
-	local encoded, payload = pcall(codec.encode, sendBuf)
-	sendBuf.m = nil
-	sendBuf.s = nil
-	if not encoded then -- a message that is not plain data: drop the batch rather than retry it forever
+	local encoded, payload = encodeBatch()
+	if not encoded then -- a message that is not plain data: drop it (and only it) rather than retry it forever
 		mirror(ui, STAGE, "data-send-error", tostring(payload))
-		outbox.clear(box)
-		return
+		outbox.prune(box, encodes)
+		encoded, payload = encodeBatch()
+		if not encoded then -- each message encodes alone but not together: give the batch up
+			outbox.clear(box)
+			return
+		end
 	end
 	if pcall(ui.send, key, "msg", payload) then
 		outbox.clear(box)
@@ -705,7 +724,14 @@ end
 -- About once a second of game time, while no relay is in flight: snapshot the game and, when it changed
 -- and fits, queue it for the host half.
 local function snapshotTick()
-	if not hotReload or snapPending ~= nil or box.inflight ~= nil or game.tick - snapTick < game.rate then
+	if not hotReload then
+		return
+	end
+	if game.tick < snapTick then -- the game restarted: what waits is the old run, and the new one is due now
+		snapPending = nil
+		snapTick = game.tick - game.rate
+	end
+	if snapPending ~= nil or box.inflight ~= nil or game.tick - snapTick < game.rate then
 		return
 	end
 	snapTick = game.tick
@@ -741,6 +767,10 @@ local function restoreFrom(model: Model)
 		if not restored and g.restart ~= nil then
 			(g.restart :: any)(g) -- the new code cannot take the old state: start fresh
 		end
+		-- The snapshot holds the keys and buttons that were down when it was taken; their releases since
+		-- went to the old instance. Release them before the first step (game:restore itself stays exact
+		-- for replays).
+		game:input({ type = "blur" })
 		snapSent = text
 		snapTick = game.tick
 	end
@@ -773,6 +803,15 @@ local function consume(model: Model)
 	end
 end
 
+-- A real blur since the last callback (no focus inside the instance cancelled it): the game gets it
+-- before the callback advances, so no catch-up step runs with keys held after focus left.
+local function settleBlur()
+	if blurPending then
+		blurPending = false
+		game:input({ type = "blur" })
+	end
+end
+
 -- After every update or watchdog callback: draw, collect outgoing messages, relay them.
 local function pump(ui: UI)
 	if game.paused ~= paused then -- paused or resumed without a step: show it
@@ -781,6 +820,9 @@ local function pump(ui: UI)
 	render(ui)
 	snapshotTick()
 	local m = meter
+	if m and benchmeter.echo(m) then -- a bench timestamp echo: the host samples staleness even when idle
+		box.ctl = true
+	end
 	for _, msg in game:drain() do
 		outbox.push(box, msg)
 		if m then
@@ -805,8 +847,7 @@ local function pump(ui: UI)
 		end
 	end
 	local span, left = outbox.request(box)
-	if blurPending or left then
-		blurPending = false
+	if left then
 		game:input({ type = "blur" })
 	end
 	if span then
@@ -820,6 +861,7 @@ local function watchdog(ui: UI)
 	if m then
 		m.every += 1
 	end
+	settleBlur()
 	if ms > 0 then
 		game:advance(ms)
 		if m then
@@ -833,7 +875,7 @@ local function watchdog(ui: UI)
 			ui,
 			STAGE,
 			"data-relay",
-			`{box.requested}/{box.fired}/{box.unanswered} dropped={box.dropped} qlost={qlost}`
+			`{box.requested}/{box.fired}/{box.unanswered} dropped={box.dropped} rejected={box.rejected} qlost={qlost}`
 		)
 	end
 	pump(ui)
@@ -924,6 +966,7 @@ local function update(ui: UI, model: Model)
 		qlast = nil
 	end
 	consume(model)
+	settleBlur()
 	local t = model.t
 	if t ~= nil and t ~= lastT then
 		lastT = t

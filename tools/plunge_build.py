@@ -792,9 +792,45 @@ def _fmt(n):
     return "{:,}".format(n)
 
 
-def build(name, out=None, root=ROOT, strip=True):
-    """Build games/<name>/ into `out` (default dist/<name>). Returns a Report; raises BuildError."""
+def cap_helper_gain(game, cap):
+    """Cap the helper's master gain at `cap` in game.helper_args: each `--max-gain` value above it is lowered
+    and one is appended when there is none. A game without the helper makes no sound and is left alone; a
+    helper without the host half has no way to receive the cap and is refused."""
+    if not 0.0 <= cap <= 1.0:
+        raise BuildError("the gain cap must be within 0..1, got %r" % cap)
+    if not game.helper:
+        return
+    if not game.host:
+        raise BuildError("games/%s: the helper's gain cannot be capped without the host half (host is false)"
+                         % game.name)
+    args = list(game.helper_args)
+    found = False
+    i = 0
+    while i < len(args):
+        if args[i] == "--max-gain":
+            if i + 1 >= len(args):
+                raise BuildError("games/%s: helperArgs ends with --max-gain and no value" % game.name)
+            try:
+                value = float(args[i + 1])
+            except ValueError:
+                raise BuildError("games/%s: helperArgs has --max-gain %r, not a number" % (game.name, args[i + 1]))
+            if not value <= cap:  # also lowers NaN
+                args[i + 1] = "%g" % cap
+            found = True
+            i += 2
+        else:
+            i += 1
+    if not found:
+        args += ["--max-gain", "%g" % cap]
+    game.helper_args = args
+
+
+def build(name, out=None, root=ROOT, strip=True, max_gain=None):
+    """Build games/<name>/ into `out` (default dist/<name>). Returns a Report; raises BuildError.
+    `max_gain`: cap the helper's master gain (see cap_helper_gain)."""
     game = Game(name, root)
+    if max_gain is not None:
+        cap_helper_gain(game, max_gain)
     out = os.path.abspath(out or os.path.join(root, "dist", name))
     report = Report()
     plan = asset_plan(game)

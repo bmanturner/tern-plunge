@@ -33,6 +33,7 @@ export type Meter = {
 	firstHb: number?, -- heartbeat at which the outbox got its first message since the last send
 	host: { [string]: any }, -- the host half's model.bench
 	nextPublish: number,
+	lastEcho: number?, -- host time of the last timestamp echo
 	resetPending: boolean,
 	shown: { [string]: string },
 	text: string,
@@ -43,6 +44,7 @@ local M = {}
 M.STATUS = "bench-status"
 M.BAR = "bench-bar"
 M.PUBLISH_MS = 250 -- host ms between status updates
+M.ECHO_MS = 100 -- host ms between timestamp echoes (a relay carrying only `bs`, so idle windows have staleness samples)
 local RING = 4096
 local STEP_MS = 1000 / 60
 
@@ -77,6 +79,7 @@ function M.new(): Meter
 		firstHb = nil,
 		host = {},
 		nextPublish = -math.huge,
+		lastEcho = nil,
 		resetPending = true,
 		shown = {},
 		text = "",
@@ -124,6 +127,22 @@ function M.update(m: Meter, model: { [string]: any })
 	if type(model.bench) == "table" then
 		m.host = model.bench
 	end
+end
+
+-- True when a timestamp echo is due (every ECHO_MS of host time; at once after the host's clock went
+-- back, as after a host reload): the adapter then relays even with nothing queued, and the payload's
+-- `bs` gives the host a staleness sample.
+function M.echo(m: Meter): boolean
+	local t = m.tLast
+	if t == nil then
+		return false
+	end
+	local last = m.lastEcho
+	if last ~= nil and t >= last and t - last < M.ECHO_MS then
+		return false
+	end
+	m.lastEcho = t
+	return true
 end
 
 -- A message entered the outbox.
@@ -218,6 +237,7 @@ function M.values(m: Meter, tick: number, requested: number, fired: number, fit:
 		{ "relay-ms", hv("relay") },
 		{ "relay-beats", hv("relayBeats") },
 		{ "stale-ms", hv("stale") },
+		{ "stale-n", hv("staleN") },
 		{ "rtt-ms", hv("rtt") },
 		{ "hbeats", hv("beats") },
 		{ "period", hv("period") },

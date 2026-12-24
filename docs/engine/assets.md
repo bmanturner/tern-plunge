@@ -14,6 +14,7 @@ section, see [building](building.md)) converts the source files and generates th
 assets:get(kind, name) -> table           -- kind: "atlas" | "map" | "sound" | "data" | "image"
 assets:add(kind, name, tableOrLoader)     -- a table, or a function returning one (runs on first get)
 assets:has(kind, name) -> boolean         -- known (in the manifest or added); need not be loaded
+assets:loaded(kind, name) -> boolean      -- loaded yet (loader ran; a sound's `load` line sent); false if unknown
 assets:names(kind) -> { string }          -- known names, sorted
 assets:preload(list?, { perStep = n }?)   -- queue loading, n per step (default 1)
 assets:progress() -> (loaded, total)      -- of the current preload batch

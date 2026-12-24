@@ -256,10 +256,14 @@ def step_unit(r, games, pattern):
 
 def step_tools(r):
     t0 = time.time()
-    code, out = _run([sys.executable, "-m", "unittest", "discover", "-s", "tools/tests"], timeout=600)
-    summary = [l for l in out.strip().split("\n") if l.startswith("Ran ")]
+    code, out, summary = 0, "", []
+    for start in ("tools/tests", "tools/live"):
+        c, o = _run([sys.executable, "-m", "unittest", "discover", "-s", start], timeout=600)
+        code = code or c
+        out += o
+        summary += [l for l in o.strip().split("\n") if l.startswith("Ran ")]
     r.record(Result("tools", "PASS" if code == 0 else "FAIL", time.time() - t0,
-                    "python unittest" + (", " + summary[-1] if summary else ""), out if code != 0 else ""))
+                    "python unittest" + (", " + "; ".join(summary) if summary else ""), out if code != 0 else ""))
 
 
 def step_helper(r):
