@@ -5,6 +5,7 @@
     python3 tools/atlas.py init PNG --tile WxH [--spacing N] [--margin N] [-o ATLAS.json]
     python3 tools/atlas.py check ATLAS.json [--png PNG]
     python3 tools/atlas.py crop SRC.png --rect X,Y,W,H -o DST.png
+    python3 tools/atlas.py tint SRC.png --color '#ffffff' --mode multiply|fill -o DST.png [--atlas A.json --name NAME]
 
 Python 3.9 standard library only. PNG decoding covers non-interlaced images of every colour type at
 bit depths 1-16; cropping keeps the colour type, bit depth, palette and transparency of the source.
@@ -261,6 +262,93 @@ def crop_png(png, x, y, w, h):
     else:
         rows = [_pack(_unpack(row, png.depth, png.width)[x:x + w], png.depth) for row in source]
     return Png(w, h, png.depth, png.color, png.palette, png.transparency, rows)
+
+
+TINT_MODES = ("multiply", "fill")
+
+
+def parse_color(text):
+    """(r, g, b) from '#rgb' or '#rrggbb' (the '#' is optional)."""
+    s = text.strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(ch * 2 for ch in s)
+    if len(s) != 6:
+        raise AtlasError(f"--color {text!r}: expected #rgb or #rrggbb")
+    try:
+        return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+    except ValueError:
+        raise AtlasError(f"--color {text!r}: expected #rgb or #rrggbb")
+
+
+def _tint_sample(v, c, mode):
+    return c if mode == "fill" else (v * c + 127) // 255
+
+
+def _rgba_rows(png):
+    """Rows of 8-bit RGBA samples (a bytearray each) for a non-palette PNG; tRNS colour keys become alpha 0."""
+    if png.color == 6 and png.depth == 8:
+        return [bytearray(row) for row in png.rows]
+    w, color, depth = png.width, png.color, png.depth
+    channels = CHANNELS[color]
+    maxv = (1 << depth) - 1
+    key = None
+    trns = png.transparency
+    if trns is not None and color == 0 and len(trns) >= 2:
+        key = struct.unpack(">H", trns[:2])
+    elif trns is not None and color == 2 and len(trns) >= 6:
+        key = struct.unpack(">HHH", trns[:6])
+
+    def scale(v):
+        return v if maxv == 255 else (v * 255 + maxv // 2) // maxv
+
+    out_rows = []
+    for row in png.rows:
+        if depth < 8:
+            samples = _unpack(row, depth, w * channels)
+        elif depth == 8:
+            samples = row
+        else:
+            samples = struct.unpack(">%dH" % (w * channels), row)
+        out = bytearray(w * 4)
+        for i in range(w):
+            px = tuple(samples[i * channels:(i + 1) * channels])
+            if color in (0, 4):
+                r = g = b = scale(px[0])
+                if color == 4:
+                    a = scale(px[1])
+                else:
+                    a = 0 if key is not None and px[:1] == key else 255
+            else:
+                r, g, b = scale(px[0]), scale(px[1]), scale(px[2])
+                if color == 6:
+                    a = scale(px[3])
+                else:
+                    a = 0 if key is not None and px[:3] == key else 255
+            out[i * 4:i * 4 + 4] = bytes((r, g, b, a))
+        out_rows.append(out)
+    return out_rows
+
+
+def tint_png(png, color, mode):
+    """A tinted copy: `multiply` scales each colour by `color`, `fill` replaces it; alpha is kept.
+    Palette images keep their palette (only the PLTE colours change); others become 8-bit RGBA."""
+    if mode not in TINT_MODES:
+        raise AtlasError(f"tint mode {mode!r}: expected one of {', '.join(TINT_MODES)}")
+    if png.color == 3:
+        pal = bytearray(png.palette)
+        for i in range(0, len(pal) - len(pal) % 3, 3):
+            for k in range(3):
+                pal[i + k] = _tint_sample(pal[i + k], color[k], mode)
+        return Png(png.width, png.height, png.depth, 3, bytes(pal), png.transparency, list(png.rows))
+    rows = []
+    cr, cg, cb = color
+    for row in _rgba_rows(png):
+        for i in range(0, len(row), 4):
+            row[i] = _tint_sample(row[i], cr, mode)
+            row[i + 1] = _tint_sample(row[i + 1], cg, mode)
+            row[i + 2] = _tint_sample(row[i + 2], cb, mode)
+        rows.append(bytes(row))
+    return Png(png.width, png.height, 8, 6, None, None, rows)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -537,6 +625,44 @@ def cmd_crop(args):
     return 0
 
 
+def add_tint(atlas_path, name, token, width, height):
+    """Record tints[name] = token in the atlas at `atlas_path` (the tinted image must match its size)."""
+    with open(atlas_path, encoding="utf-8") as f:
+        try:
+            atlas = json.load(f)
+        except ValueError as e:
+            raise AtlasError(f"{atlas_path}: not valid JSON ({e})")
+    if (atlas.get("imageWidth"), atlas.get("imageHeight")) != (width, height):
+        raise AtlasError(f"{atlas_path}: the atlas image is {atlas.get('imageWidth')}x{atlas.get('imageHeight')}, "
+                         f"the tinted image is {width}x{height}")
+    tints = atlas.setdefault("tints", {})
+    if not isinstance(tints, dict):
+        raise AtlasError(f"{atlas_path}: tints must be an object")
+    tints[name] = token
+    write_text(atlas_path, dumps(atlas))
+
+
+def cmd_tint(args):
+    if args.atlas and not args.name:
+        raise AtlasError("--atlas needs --name (the tint's name, e.g. flash)")
+    color = parse_color(args.color)
+    src = read_png(args.src)
+    data = encode_png(tint_png(src, color, args.mode))
+    if len(data) > MAX_IMAGE_BYTES:
+        raise AtlasError(f"the tinted image is {len(data)} bytes, over Tern's per-image limit of {MAX_IMAGE_BYTES}; "
+                         "crop the sheet first")
+    folder = os.path.dirname(os.path.abspath(args.output))
+    os.makedirs(folder, exist_ok=True)
+    with open(args.output, "wb") as f:
+        f.write(data)
+    print(f"atlas: wrote {args.output}: {src.width}x{src.height} {args.mode} #{bytes(color).hex()}, {len(data)} bytes")
+    if args.atlas:
+        token = os.path.splitext(os.path.basename(args.output))[0]
+        add_tint(args.atlas, args.name, token, src.width, src.height)
+        print(f"atlas: {args.atlas}: tint {args.name!r} draws image {token!r} (add {args.output} to the game's images)")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="atlas.py", description="Plunge sprite atlas tool (docs/engine/atlas-format.md).")
     sub = ap.add_subparsers(dest="command")
@@ -565,6 +691,15 @@ def main(argv=None):
     p.add_argument("--rect", required=True, metavar="X,Y,W,H")
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(run=cmd_crop)
+
+    p = sub.add_parser("tint", help="write a tinted copy of a PNG (multiply or fill its colours, keep alpha)")
+    p.add_argument("src")
+    p.add_argument("--color", required=True, metavar="#RRGGBB")
+    p.add_argument("--mode", choices=TINT_MODES, default="multiply")
+    p.add_argument("-o", "--output", required=True)
+    p.add_argument("--atlas", help="atlas .json whose tints get NAME = the output's file stem")
+    p.add_argument("--name", help="the tint's name for --atlas (e.g. flash)")
+    p.set_defaults(run=cmd_tint)
 
     args = ap.parse_args(argv)
     try:

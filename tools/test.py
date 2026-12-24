@@ -170,6 +170,14 @@ def step_analyze(r, games):
             json.dump({"languageMode": "strict", "globals": ["tern"]}, f)
         copy = os.path.join(tern_dir, "host_main.luau")
         shutil.copyfile(HOST_ADAPTER, copy)
+        # the modules it requires sit beside it, as in the package
+        with open(HOST_ADAPTER, "r", encoding="utf-8") as f:
+            mods, errors = plunge_build.host_modules(f.read())
+        for mod, full in mods:
+            shutil.copyfile(full, os.path.join(tern_dir, mod + ".luau"))
+        if errors:
+            failed = True
+            outputs.extend(errors)
         code, out = _run(["luau-analyze", _rel(copy)], timeout=120)
         count += 1
         if code != 0:

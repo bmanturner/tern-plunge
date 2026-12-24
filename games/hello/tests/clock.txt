@@ -1,0 +1,12 @@
+# Clock: the host heartbeat drives the simulation at 60 steps per second of host time. Holding -> for
+# 1000 ms moves the box 2 px per step: 60 +- 1 steps from x=160 gives x=278..282 (277 for float floor).
+size 1200 700
+palette "New Plunge Hello"
+key Enter
+expect-node "[data-text='x=160']"
+keydown ArrowRight
+wait 1000
+keyup ArrowRight
+wait 100
+expect-node "[data-text='x=277'], [data-text='x=278'], [data-text='x=279'], [data-text='x=280'], [data-text='x=281'], [data-text='x=282']"
+shot clock

@@ -1,0 +1,12 @@
+# Save round trip: S sends {kind="save"} from a step (relayed to the host half, stored in tern.kv),
+# L sends {kind="load"}; the host queues {kind="loaded"} in the model and the HUD shows it.
+size 1200 700
+palette "New Plunge Hello"
+key Enter
+expect-node "[data-text='x=160']"
+key s
+wait 100
+key l
+wait 100
+expect-node "[data-text='loaded=160']"
+shot save

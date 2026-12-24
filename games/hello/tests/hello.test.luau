@@ -29,4 +29,26 @@ t.test("the frame draws the box as a rect", function()
 	t.truthy(found, "a 32x32 rect is drawn")
 end)
 
+t.test("S sends a save of x, L asks for it, and the loaded value shows in the HUD", function()
+	local run = plunge.headless(game, { seed = 1 })
+	run:release("right") -- the game object is shared: an earlier test may have left → held
+	run:steps(1)
+	game:drain()
+	run:tap("save")
+	run:steps(1)
+	local x = math.floor(run:scene().box.x)
+	t.eq(game:drain(), { { kind = "save", slot = "hello", data = { x = x } } })
+	run:tap("load")
+	run:steps(1)
+	t.eq(game:drain(), { { kind = "load", slot = "hello" } })
+	game:receive({ kind = "loaded", slot = "hello", data = { x = 123 } })
+	local found = false
+	for _, node in run:frame().hud do
+		if node.key == "loaded" and node.text == "loaded=123" then
+			found = true
+		end
+	end
+	t.truthy(found, "the HUD shows loaded=123")
+end)
+
 t.done()

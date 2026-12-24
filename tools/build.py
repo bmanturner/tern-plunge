@@ -2,7 +2,7 @@
 """Build a Plunge game into a Tern plugin folder.
 
     python3 tools/build.py <game> [--out dist/<game>] [--no-strip] [--quiet]
-    python3 tools/build.py --gen [<game>]      only regenerate games/<game>/gen/*.luau from JSON
+    python3 tools/build.py --gen [<game>]      only regenerate games/<game>/gen/ (data JSON, assets section)
 
 See docs/engine/building.md.
 """
@@ -22,7 +22,8 @@ def main(argv=None):
     ap.add_argument("game", nargs="?", help="folder name under games/")
     ap.add_argument("--out", help="output folder (default dist/<game>)")
     ap.add_argument("--gen", action="store_true",
-                    help="only convert data JSON to games/<game>/gen/*.luau (every game when none is named)")
+                    help="only generate games/<game>/gen/: data JSON and the assets section's maps, atlases, "
+                         "data and manifest (every game when none is named)")
     ap.add_argument("--no-strip", action="store_true", help="keep comments and layout in bundled modules")
     ap.add_argument("--quiet", action="store_true", help="print only warnings and errors")
     args = ap.parse_args(argv)
@@ -31,10 +32,14 @@ def main(argv=None):
         if args.gen:
             names = [args.game] if args.game else plunge_build.games()
             for name in names:
-                written = plunge_build.gen(plunge_build.Game(name))
+                game = plunge_build.Game(name)
+                plan = plunge_build.asset_plan(game)
+                written = plunge_build.gen(game, plan)
                 if not args.quiet:
-                    print("%s: %d data module(s)%s" % (name, len(written), "".join(
+                    print("%s: %d generated module(s)%s" % (name, len(written), "".join(
                         "\n  " + plunge_build.rel(p) for p in written)))
+                for w in plan.warnings:
+                    print("warning: %s" % w, file=sys.stderr)
             return 0
         if not args.game:
             ap.error("name a game (one of: %s)" % ", ".join(plunge_build.games()))

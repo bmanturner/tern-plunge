@@ -1,0 +1,20 @@
+# Pane fit: the game box takes the largest whole scale the pane allows (data-fit is "WxH@s", the pane
+# in CSS px and the scale), at three viewport sizes. Spike measurements: 1200x700 -> 596x659 (s=1),
+# 1600x1000 -> 796x959 (s=2), 2300x1300 -> 1146x1259 (s=3).
+size 1200 700
+palette "New Plunge Hello"
+key Enter
+expect-node "[data-fit$='@1']"
+wait 100
+shot fit-s1
+size 1600 1000
+wait 300
+expect-node "[data-fit$='@2']"
+shot fit-s2
+size 2300 1300
+wait 300
+expect-node "[data-fit$='@3']"
+shot fit-s3
+size 900 560
+wait 300
+expect-node "[data-fit$='@1']"

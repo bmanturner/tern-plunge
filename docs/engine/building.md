@@ -7,7 +7,7 @@ project. Both are Python 3.9 standard library only.
 ```sh
 python3 tools/build.py hello              # build games/hello into dist/hello
 python3 tools/build.py hello --out out/x  # elsewhere
-python3 tools/build.py --gen [hello]      # only regenerate games/<name>/gen/*.luau from JSON
+python3 tools/build.py --gen [hello]      # only regenerate games/<name>/gen/ (data JSON, assets section)
 python3 tools/test.py                     # everything
 ```
 
@@ -30,7 +30,18 @@ prints only warnings and errors.
 	"files": ["LICENSE.txt"],
 	"styles": ["game.css"],
 	"helper": false,
-	"host": true
+	"host": true,
+	"assets": {
+		"atlases": { "hero": "assets/hero.atlas.json" },
+		"maps": {
+			"level1": {
+				"tmx": "assets-src/kenney/tiny-dungeon/Tiled/sampleMap.tmx",
+				"solid": ["1-12"], "collide": ["Dungeon"], "image": { "tilemap": "dungeon" }
+			}
+		},
+		"sounds": { "jump": "assets-src/kenney/interface-sounds/Audio/click_001.ogg" },
+		"data": { "waves": "assets/waves.json" }
+	}
 }
 ```
 
@@ -47,8 +58,45 @@ prints only warnings and errors.
 | `styles` | `[]` | Game CSS appended after the engine's `engine/tern/pane.css` into the package's one `pane.css` |
 | `helper` | `false` | Copy `helper/target/release/plunge-helper` to `bin/plunge-helper` (a warning if it is not built) |
 | `host` | `true` | Ship the host half (`host.luau`, top-level `host` key) |
+| `assets` | none | Named atlases, maps, sounds and data for the [assets feature](assets.md) (below) |
 
-All paths are relative to `games/<name>/` and must stay inside it. Unknown keys are errors.
+All paths are relative to `games/<name>/` and must stay inside it (except in `assets`). Unknown keys are
+errors.
+
+### `assets`
+
+Each kind maps asset names (a letter or `_`, then letters, digits, `_` or `-`; at most 64) to source files.
+Paths are relative to `games/<name>/`, or else to the project root, so `assets-src/…` works; they must
+exist and stay inside the project.
+
+| Kind | Entry | What the build does |
+| --- | --- | --- |
+| `atlases` | `"path.json"` or `{ "atlas": "path.json", "png": "sheet.png" }` | Checks the [atlas](atlas-format.md) (as `tools/atlas.py check`) against its sheet: `png`, else `<image>.png` beside the JSON, else the entry of `images` with that stem. Writes `gen/<name>.luau` |
+| `maps` | `"map.tmx"` or `{ "tmx": "map.tmx", "solid": ["[TILESET:]IDS", …], "collide": ["layer", …], "image": { "old": "new" } }` | Converts with `tools/tmx2json.py` (`solid`, `collide`, `image` are its `--solid`, `--collide-layer`, `--image`) into `gen/<name>.json` and `gen/<name>.luau`; its warnings become build warnings |
+| `sounds` | `"file.ogg"` or `{ "file": "file.ogg", other fields }` | `.ogg` or `.wav`. Copied to `sounds/<name>.<ext>` in the package, with the pack's licence (the nearest `License.txt` in the file's folder or above, below the project root) as `sounds/LICENSE-<folder>.txt`. Other fields (strings, numbers, booleans) pass through to the manifest entry |
+| `data` | `"file.json"` | `gen/<name>.luau` |
+
+Every atlas sheet and every image a map draws (tileset sheets, image layers) joins `[ui.main] images` as
+`images/<token>.png`, where the token is the name canvas items use (the atlas's `image`, the map's
+tileset image stem after `image` renames). Each token is declared once: an asset sheet whose token is
+already the stem of an `images` entry uses that entry, and one token for two different files is an error.
+
+The build then writes `gen/assets.luau`, the manifest the game passes to `plunge.game` as
+`config.assets` (or `config.manifest`):
+
+```luau
+return {
+	atlases = { hero = function() return require("./hero") end },
+	maps = { level1 = function() return require("./level1") end },
+	sounds = { jump = { id = "jump", path = "sounds/jump.ogg" } },
+	data = { waves = function() return require("./waves") end },
+	images = { dungeon = { height = 186, path = "images/dungeon.png", width = 203 } },  -- every declared image
+}
+```
+
+The requires sit inside functions, so the bundler keeps those modules out of startup and they load on first
+`assets:get` (or `preload`). The names of atlases, maps and data share `gen/` and must differ, and none may
+be `assets`.
 
 ## What a build does
 
@@ -56,7 +104,9 @@ All paths are relative to `games/<name>/` and must stay inside it. Unknown keys 
    `games/<name>/gen/<stem>.luau`, a module returning the same table (keys sorted, so output is
    deterministic; `null` object fields are left out, `null` inside an array is an error). Game code
    requires it as `require("./gen/<stem>")`, which works the same under the `luau` CLI and in the bundle.
-   Stale generated modules are removed. `gen/` is gitignored; `tools/test.py` regenerates it first.
+   JSON files the `assets` section names are converted under their asset names instead, along with its
+   maps and the manifest `gen/assets.luau` (see above). Stale generated files are removed. `gen/` is
+   gitignored; `tools/test.py` regenerates it first (`--gen` does all of this, but copies nothing).
 2. **Bundle.** Starting from the UI adapter `engine/tern/ui_main.luau`, the build follows every
    `require("./…")`/`require("../…")` string literal, resolved like the `luau` CLI: against the
    requiring file's folder, trying `x.luau` then `x/init.luau` (inside `x/init.luau`, `./` is relative to
@@ -76,13 +126,20 @@ All paths are relative to `games/<name>/` and must stay inside it. Unknown keys 
    `require(<game entry>)`. With `host`, it writes `engine/tern/host_main.luau` as `host.luau`, replacing
    the line marked `-- plunge:blocks` (`local NAME: TYPE = …`) with the game's blocks as
    `{ { id = "…", kind = "…" }, … }`. Each adapter must keep exactly one such marked line.
+   Every `require("./name")` in the host adapter names `engine/tern/name.luau`, which is copied beside
+   `host.luau` as `name.luau` (Tern resolves a host half's requires against the requiring file; today
+   `codec.luau`). Other require paths, a missing module and a name clashing with a generated file
+   (`host`, `ui`, `plunge_b<N>`) are errors. The `luau` test step analyzes those modules beside its copy
+   of the host adapter.
 4. **Package.** `plugin.toml` (schema 1: identity, `host = "host.luau"`, `[ui.main]` with
    `entry = "ui.luau"`, `styles = ["pane.css"]`, `modules`, `images`, then `[[blocks]]`), the bundle,
-   `pane.css`, images, copied files, the helper, and `games/<name>/tests/*.txt` scenarios into `tests/`.
+   `pane.css`, images (the game's, then asset sheets under `images/`), copied files, asset sounds and their
+   licences under `sounds/`, the helper, and `games/<name>/tests/*.txt` scenarios into `tests/`. Two files
+   bound for the same package path are an error.
    The output folder is replaced only if it is empty or was written by the build (its `plugin.toml`
    starts with `# Generated by tools/build.py`).
 5. **Report.** Modules and bytes per bundle module, UI source total, bytes loaded at startup, images,
-   styles and manifest size.
+   styles, asset counts and manifest size.
 
 ## Limits and how they are checked
 
@@ -93,7 +150,7 @@ Every check runs before anything is written; all failures are reported together.
 | ≤ 32 UI modules per entry | error (the bundler itself stops at 30) |
 | ≤ 1,048,576 bytes of UI source (entry + modules, comments count) | error |
 | Source loaded at startup counts against the 50 ms init budget (≈450 KiB works, 600 KiB faults) | warning above 400 KiB: the bytes of `ui.luau` plus every bundle module holding a module that runs at load time. Require big modules inside functions to defer them |
-| ≤ 32 images, each ≤ 262,144 bytes, ≤ 1,048,576 in all, PNG content, unique stems | error |
+| ≤ 32 images, each ≤ 262,144 bytes, ≤ 1,048,576 in all, PNG content, unique stems (asset sheets included) | error |
 | `plugin.toml` ≤ 64 KiB | error |
 | Styles ≤ 256 KiB in all | error |
 | No `url(` in bundle CSS (comments ignored) | error |
@@ -106,7 +163,7 @@ end; exit status 1 if any step failed.
 
 | Step | What it runs |
 | --- | --- |
-| `gen` | data JSON → `gen/*.luau` for every game (runs whenever `luau`, `unit`, `build` or `tern` does) |
+| `gen` | data JSON and the `assets` section → `gen/` for every game (runs whenever `luau`, `unit`, `build` or `tern` does) |
 | `luau` | `luau-analyze` over `engine/src`, `engine/tern`, `engine/tests` and every game's Luau except `gen/`. The host adapter uses Tern's `tern` global, and `luau-analyze` cannot read Tern's type file (`tern plugin types`, luau-lsp syntax), so a copy of it is analyzed under `out/analyze/` beside a `.luaurc` declaring `tern` |
 | `lint` | lexes every shipped Luau file (`engine/src`, `engine/tern` except `host_main.luau`, each game's sources outside `tests/` and `gen/`) and fails, with file:line, on any bare use of a global the Tern UI bundle lacks: `setmetatable getmetatable rawget rawset rawequal xpcall print unpack newproxy vector _G _VERSION getfenv setfenv loadstring collectgarbage os debug coroutine`. Fields and methods (`table.unpack`, `t:print()`), table keys, strings and comments are fine; a local with one of those names is reported too |
 | `unit` | every `engine/tests/*.test.luau` and `games/*/tests/*.test.luau` under `luau`, from the repo root, in parallel |

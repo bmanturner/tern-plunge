@@ -101,7 +101,16 @@ t.test("hooks run in order around the scene's step", function()
 	end
 	game:step()
 	t.eq(log, { "zeta.scene", "alpha.prestep", "zeta.prestep", "scene.step", "alpha.poststep", "zeta.poststep" })
-	t.eq(registry.list[1].name, "alpha")
+	-- other engine features register too; only the relative order of this file's two matters
+	local ia, iz = 0, 0
+	for i, f in registry.list do
+		if f.name == "alpha" then
+			ia = i
+		elseif f.name == "zeta" then
+			iz = i
+		end
+	end
+	t.truthy(ia > 0 and ia < iz, "alpha (order 50) sorts before zeta")
 end)
 
 t.test("services, spawn fields, methods, draw, hud, frame, receive and snapshot", function()

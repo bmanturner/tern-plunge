@@ -63,7 +63,7 @@ tables). Consequences:
 | `layer` | `"world"` if listed, else the first | default entity layer |
 | `start` | first scene defined | first scene |
 | `clear` | nil | background colour |
-| `assets` | nil | kept as `game.assets` for the assets feature |
+| `assets` | nil | the generated manifest or name lists; the [assets](assets.md) feature replaces `game.assets` with its service (it also reads `config.manifest`) |
 
 Unknown keys stay in `game.config` for features.
 

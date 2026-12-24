@@ -4,14 +4,17 @@ Python 3.9 standard library only. `tools/build.py` is the command line over this
 `docs/engine/building.md` for the `game.json` reference and the limits checked here.
 """
 
+import filecmp
 import glob
 import os
 import re
 import shutil
 import stat
 
+import atlas as atlas_tool
+import tmx2json
 from plunge_bundle import bundle
-from plunge_luau import BuildError, json_to_luau, load_json, lua_string
+from plunge_luau import KEYWORDS, BuildError, json_to_luau, load_json, lua_string
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -36,8 +39,14 @@ HELPER_BIN = "helper/target/release/plunge-helper"
 
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 _GAME_KEYS = {"id", "name", "version", "description", "entry", "blocks", "images", "sounds", "data",
-              "files", "styles", "helper", "host"}
+              "files", "styles", "helper", "host", "assets"}
 _BLOCK_KEYS = {"id", "title", "kind", "icon", "palette", "fullscreen"}
+_ASSET_KINDS = ("atlases", "maps", "sounds", "data")
+_ASSET_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
+_LUAU_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SOUND_EXTS = (".ogg", ".wav")
+_LICENCE_NAMES = ("license.txt", "licence.txt")
+MANIFEST_STEM = "assets"
 
 
 def rel(path, root=ROOT):
@@ -144,15 +153,128 @@ class Game:
             self.blocks.append(block)
         if not self.host and any(b["kind"] != b["id"] for b in self.blocks):
             raise BuildError("%s: a block kind reaches the UI through the host half; set host to true" % where)
+        self.assets = _parse_assets(cfg.get("assets"), where, self)
 
     def path(self, p):
         return os.path.normpath(os.path.join(self.dir, p))
 
+    def asset_path(self, p, where):
+        """A path from the `assets` section: relative to games/<name>/, or else to the project root (so
+        `assets-src/…` works). It must exist and stay inside the project."""
+        if not isinstance(p, str) or not p:
+            raise BuildError("%s: expected a file path" % where)
+        if os.path.isabs(p):
+            raise BuildError("%s: %r must be a relative path" % (where, p))
+        root = os.path.normpath(os.path.abspath(self.root))
+        candidates = [os.path.normpath(os.path.join(self.dir, p)), os.path.normpath(os.path.join(root, p))]
+        for full in candidates:
+            if os.path.commonpath([root, full]) != root:
+                raise BuildError("%s: %r leaves the project" % (where, p))
+        for full in candidates:
+            if os.path.isfile(full):
+                return full
+        raise BuildError("%s: %s is missing (looked in games/%s/ and the project root)" % (where, p, self.name))
+
+
+# --- the `assets` section of game.json ---------------------------------------------------------
+
+def _check_keys(spec, allowed, required, where):
+    bad = sorted(set(spec) - allowed)
+    if bad:
+        raise BuildError("%s: unknown key(s) %s (known: %s)" % (where, ", ".join(bad), ", ".join(sorted(allowed))))
+    missing = sorted(required - set(spec))
+    if missing:
+        raise BuildError("%s: %s is required" % (where, ", ".join(missing)))
+
+
+def _strings(v, where, what):
+    if isinstance(v, str):
+        return [v]
+    if not isinstance(v, list) or not all(isinstance(s, str) for s in v):
+        raise BuildError("%s: %s must be a string or a list of strings" % (where, what))
+    return list(v)
+
+
+def _parse_asset(kind, spec, where, game):
+    if kind == "atlases":
+        if isinstance(spec, str):
+            spec = {"atlas": spec}
+        if not isinstance(spec, dict):
+            raise BuildError('%s: expected a path to the atlas JSON or {"atlas": …, "png": …}' % where)
+        _check_keys(spec, {"atlas", "png"}, {"atlas"}, where)
+        return {"src": game.asset_path(spec["atlas"], where),
+                "png": game.asset_path(spec["png"], where) if "png" in spec else None}
+    if kind == "maps":
+        if isinstance(spec, str):
+            spec = {"tmx": spec}
+        if not isinstance(spec, dict):
+            raise BuildError('%s: expected a path to the .tmx map or {"tmx": …, "solid": […], …}' % where)
+        _check_keys(spec, {"tmx", "solid", "collide", "image"}, {"tmx"}, where)
+        image = spec.get("image", {})
+        if not isinstance(image, dict) or not all(isinstance(k, str) and isinstance(v, str) and k and v
+                                                  for k, v in image.items()):
+            raise BuildError('%s: image must map image file stems to tokens, e.g. {"tilemap_packed": "dungeon"}'
+                             % where)
+        src = game.asset_path(spec["tmx"], where)
+        if not src.lower().endswith(".tmx"):
+            raise BuildError("%s: %s is not a Tiled .tmx map" % (where, spec["tmx"]))
+        return {"src": src, "solid": _strings(spec.get("solid", []), where, "solid"),
+                "collide": _strings(spec["collide"], where, "collide") if "collide" in spec else None,
+                "image": dict(image)}
+    if kind == "sounds":
+        if isinstance(spec, str):
+            spec = {"file": spec}
+        if not isinstance(spec, dict) or "file" not in spec:
+            raise BuildError('%s: expected a path to the sound or {"file": …, other fields}' % where)
+        extra = {}
+        for k, v in spec.items():
+            if k == "file":
+                continue
+            if k in ("id", "path"):
+                raise BuildError("%s: %s is set by the build" % (where, k))
+            if not isinstance(v, (str, int, float, bool)):
+                raise BuildError("%s: %s must be a string, number or boolean" % (where, k))
+            extra[k] = v
+        src = game.asset_path(spec["file"], where)
+        if os.path.splitext(src)[1].lower() not in _SOUND_EXTS:
+            raise BuildError("%s: %s is not an .ogg or .wav file (the helper decodes those)" % (where, spec["file"]))
+        return {"src": src, "extra": extra}
+    if not isinstance(spec, str):
+        raise BuildError("%s: expected a path to a JSON file" % where)
+    src = game.asset_path(spec, where)
+    if not src.endswith(".json"):
+        raise BuildError("%s: %s is not a .json file" % (where, spec))
+    return {"src": src}
+
+
+def _parse_assets(value, where, game):
+    """{kind: {name: spec}} with resolved paths, or None when game.json has no assets section."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise BuildError("%s: assets must be an object with %s" % (where, ", ".join(_ASSET_KINDS)))
+    bad = sorted(set(value) - set(_ASSET_KINDS))
+    if bad:
+        raise BuildError("%s: assets: unknown key(s) %s (known: %s)" % (where, ", ".join(bad), ", ".join(_ASSET_KINDS)))
+    out = {}
+    for kind in _ASSET_KINDS:
+        section = value.get(kind, {})
+        if not isinstance(section, dict):
+            raise BuildError("%s: assets.%s must be an object of name: file" % (where, kind))
+        out[kind] = {}
+        for name in sorted(section):
+            w = "%s: assets.%s.%s" % (where, kind, name)
+            if not _ASSET_NAME.match(name):
+                raise BuildError("%s: a name is a letter or _, then letters, digits, _ or - (at most 64)" % w)
+            out[kind][name] = _parse_asset(kind, section[name], w, game)
+    return out
+
 
 # --- data: JSON -> generated Luau modules -----------------------------------------------------
 
-def data_sources(game):
-    """JSON files to convert: the game's `data` list plus every *.json under games/<game>/assets/."""
+def data_sources(game, exclude=()):
+    """JSON files to convert: the game's `data` list plus every *.json under games/<game>/assets/, except
+    those in `exclude` (the ones the assets section converts under their asset names)."""
     found = [game.path(p) for p in game.data if p.endswith(".json")]
     assets = os.path.join(game.dir, "assets")
     for dirpath, dirnames, filenames in os.walk(assets):
@@ -162,7 +284,7 @@ def data_sources(game):
                 found.append(os.path.join(dirpath, f))
     out = []
     for p in found:
-        if p not in out:
+        if p not in out and p not in exclude:
             out.append(p)
     return out
 
@@ -184,13 +306,230 @@ def _write_if_changed(path, text):
     return True
 
 
-def gen(game):
-    """Write games/<game>/gen/<stem>.luau for every data JSON; remove stale generated modules.
-    Returns the written module paths."""
+class AssetPlan:
+    """What a game's images and `assets` section make: generated modules and the files a package ships."""
+
+    def __init__(self):
+        self.modules = {}  # gen stem -> (Luau module text, source path): atlases, maps, data
+        self.json = {}  # gen stem -> JSON text of a converted map
+        self.manifest = None  # gen/assets.luau text; None without an assets section
+        self.images = []  # (package path, source path): the game's images, then asset sheets by token
+        self.files = []  # (package path, source path): sounds and their packs' licences
+        self.sources = set()  # JSON files the section converts (left out of the plain data conversion)
+        self.counts = {}  # kind -> number of assets
+        self.warnings = []
+
+
+def _same_file(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b)) or \
+        filecmp.cmp(a, b, shallow=False)
+
+
+def tmx_images(path):
+    """[(file stem, PNG path)] of every tileset sheet and image layer a TMX map draws."""
+    found = []
+    root = tmx2json.parse_xml(path)
+    map_dir = os.path.dirname(path)
+    for ts in root.findall("tileset"):
+        source = ts.get("source")
+        if source:
+            tsx = os.path.normpath(os.path.join(map_dir, source))
+            img, base = tmx2json.parse_xml(tsx).find("image"), os.path.dirname(tsx)
+        else:
+            img, base = ts.find("image"), map_dir
+        if img is not None and img.get("source"):
+            found.append((img.get("source"), base))
+    for layer in root.iter("imagelayer"):
+        img = layer.find("image")
+        if img is not None and img.get("source"):
+            found.append((img.get("source"), map_dir))
+    return [(os.path.splitext(os.path.basename(src))[0], os.path.normpath(os.path.join(base, src)))
+            for src, base in found]
+
+
+def find_licence(path, root):
+    """The licence of the pack holding `path`: the nearest License.txt in its folder or above, below the
+    project root; None if there is none."""
+    root = os.path.normpath(os.path.abspath(root))
+    d = os.path.dirname(os.path.normpath(os.path.abspath(path)))
+    while d != root and os.path.commonpath([root, d]) == root:
+        for f in sorted(os.listdir(d)):
+            full = os.path.join(d, f)
+            if f.lower() in _LICENCE_NAMES and os.path.isfile(full):
+                return full
+        d = os.path.dirname(d)
+    return None
+
+
+def _luau_key(name):
+    return name if _LUAU_IDENT.match(name) and name not in KEYWORDS else "[%s]" % lua_string(name)
+
+
+def _png_size(path, where):
+    try:
+        return atlas_tool.png_size(path)
+    except (atlas_tool.AtlasError, OSError) as e:
+        raise BuildError("%s: %s" % (where, e))
+
+
+def manifest_luau(game_name, sections):
+    """gen/assets.luau: `sections` is [(key, [(name, Luau expression)])]."""
+    lines = ["--!nocheck",
+             "-- Generated by tools/build.py from games/%s/game.json (assets). Do not edit." % game_name,
+             "-- Each loader requires its module inside a function, so the bundle loads it on first use.",
+             "return {"]
+    for key, items in sections:
+        if not items:
+            lines.append("\t%s = {}," % key)
+            continue
+        lines.append("\t%s = {" % key)
+        for name, expr in items:
+            lines.append("\t\t%s = %s," % (_luau_key(name), expr))
+        lines.append("\t},")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def asset_plan(game):
+    """Reads and converts what the `assets` section names (atlases, TMX maps, sounds, data) and works out
+    the package's images. Raises BuildError; writes nothing."""
+    plan = AssetPlan()
+    plan.images = [(p, game.path(p)) for p in game.images]
+    a = game.assets
+    if a is None:
+        return plan
+    root = game.root
+    declared = {}  # file stem -> source path of the game's own images
+    for p, src in plan.images:
+        declared.setdefault(os.path.splitext(os.path.basename(p))[0], src)
+    tokens = {}  # image token -> (source path, what uses it)
+
+    def use_image(token, path, what):
+        if not os.path.isfile(path):
+            raise BuildError("%s: image %s is missing" % (what, rel(path, root)))
+        prev = tokens.get(token) or ((declared[token], "images") if token in declared else None)
+        if prev is None:
+            tokens[token] = (path, what)
+        elif not _same_file(prev[0], path):
+            raise BuildError("%s: the image token %r already names %s (%s), a different file than %s; rename one "
+                             "(maps: \"image\": {\"%s\": \"<new token>\"})"
+                             % (what, token, rel(prev[0], root), prev[1], rel(path, root),
+                                os.path.splitext(os.path.basename(path))[0]))
+
+    def add_module(name, value, src, what):
+        if name == MANIFEST_STEM:
+            raise BuildError("%s: gen/%s.luau is the asset manifest; pick another name" % (what, name))
+        if name in plan.modules:
+            raise BuildError("%s: gen/%s.luau is already made from %s; names of atlases, maps and data must differ"
+                             % (what, name, rel(plan.modules[name][1], root)))
+        plan.modules[name] = (gen_module_text(value, rel(src, root)), src)
+
+    def loader(name):
+        return "function() return require(%s) end" % lua_string("./" + name)
+
+    where = "games/%s/game.json" % game.name
+    atlases, maps, sounds, data = [], [], [], []
+
+    for name, spec in sorted(a["atlases"].items()):
+        w = "%s: assets.atlases.%s" % (where, name)
+        src = spec["src"]
+        value = load_json(src)
+        if not isinstance(value, dict) or not isinstance(value.get("image"), str) or not value["image"]:
+            raise BuildError("%s: %s is not a plunge-atlas with an image token" % (w, rel(src, root)))
+        token = value["image"]
+        png = spec["png"]
+        if png is None:
+            beside = os.path.join(os.path.dirname(src), token + ".png")
+            png = beside if os.path.isfile(beside) else declared.get(token)
+            if png is None:
+                raise BuildError('%s: no %s.png beside %s or among images; give its sheet as "png"'
+                                 % (w, token, rel(src, root)))
+        problems = atlas_tool.validate(value, png)
+        if problems:
+            raise BuildError("%s: %s" % (w, "; ".join(problems)))
+        use_image(token, png, w)
+        add_module(name, value, src, w)
+        plan.sources.add(src)
+        atlases.append((name, loader(name)))
+
+    for name, spec in sorted(a["maps"].items()):
+        w = "%s: assets.maps.%s" % (where, name)
+        src = spec["src"]
+        warnings = []
+        try:
+            value = tmx2json.convert(src, solid=spec["solid"], collide_layers=spec["collide"],
+                                     images=spec["image"], warnings=warnings)
+            images = tmx_images(src)
+        except tmx2json.TmxError as e:
+            raise BuildError("%s: %s" % (w, e))
+        plan.warnings += ["%s: %s" % (w, m) for m in warnings]
+        for stem, path in images:
+            use_image(spec["image"].get(stem, stem), path, w)
+        add_module(name, value, src, w)
+        plan.json[name] = tmx2json.dumps(value)
+        maps.append((name, loader(name)))
+
+    licences = {}  # package path -> source
+    for name, spec in sorted(a["sounds"].items()):
+        w = "%s: assets.sounds.%s" % (where, name)
+        src = spec["src"]
+        pkg = "sounds/%s%s" % (name, os.path.splitext(src)[1].lower())
+        plan.files.append((pkg, src))
+        lic = find_licence(src, root)
+        if lic is not None:
+            lpkg = "sounds/LICENSE-%s.txt" % os.path.basename(os.path.dirname(lic))
+            prev = licences.get(lpkg)
+            if prev is None:
+                licences[lpkg] = lic
+                plan.files.append((lpkg, lic))
+            elif not _same_file(prev, lic):
+                raise BuildError("%s: licences %s and %s would both ship as %s"
+                                 % (w, rel(prev, root), rel(lic, root), lpkg))
+        entry = dict(spec["extra"])
+        entry["id"] = name
+        entry["path"] = pkg
+        sounds.append((name, json_to_luau(entry)))
+
+    for name, spec in sorted(a["data"].items()):
+        w = "%s: assets.data.%s" % (where, name)
+        add_module(name, load_json(spec["src"]), spec["src"], w)
+        plan.sources.add(spec["src"])
+        data.append((name, loader(name)))
+
+    for token in sorted(tokens):
+        if token not in declared:
+            plan.images.append(("images/%s.png" % token, tokens[token][0]))
+    images = []
+    for p, src in plan.images:
+        if not os.path.isfile(src):
+            raise BuildError("%s: image %s is missing" % (where, p))
+        width, height = _png_size(src, "%s: image %s" % (where, p))
+        images.append((os.path.splitext(os.path.basename(p))[0],
+                       json_to_luau({"path": p, "width": width, "height": height})))
+    images.sort()
+
+    plan.counts = {"atlases": len(atlases), "maps": len(maps), "sounds": len(sounds), "data": len(data)}
+    plan.manifest = manifest_luau(game.name, [("atlases", atlases), ("maps", maps), ("sounds", sounds),
+                                              ("data", data), ("images", images)])
+    return plan
+
+
+def gen(game, plan=None):
+    """Write games/<game>/gen/: <stem>.luau for every data JSON, and for an assets section a module per
+    atlas, map (plus the converted <name>.json) and data entry and the manifest assets.luau. Removes stale
+    generated files. Returns the written module paths."""
+    if plan is None:
+        plan = asset_plan(game)
     gen_dir = os.path.join(game.dir, "gen")
     stems = {}
     texts = {}
-    for src in data_sources(game):
+    for stem, (text, src) in plan.modules.items():
+        stems[stem] = src
+        texts[stem] = text
+    if plan.manifest is not None:
+        stems[MANIFEST_STEM] = os.path.join(game.dir, "game.json")
+        texts[MANIFEST_STEM] = plan.manifest
+    for src in data_sources(game, plan.sources):
         if not os.path.isfile(src):
             raise BuildError("games/%s/game.json: data file %s is missing" % (game.name, rel(src, game.root)))
         stem = os.path.splitext(os.path.basename(src))[0]
@@ -206,9 +545,11 @@ def gen(game):
         path = os.path.join(gen_dir, stem + ".luau")
         _write_if_changed(path, text)
         out.append(path)
+    for stem, text in sorted(plan.json.items()):
+        _write_if_changed(os.path.join(gen_dir, stem + ".json"), text)
     if os.path.isdir(gen_dir):
         for f in os.listdir(gen_dir):
-            if f.endswith(".luau") and f[:-5] not in texts:
+            if (f.endswith(".luau") and f[:-5] not in texts) or (f.endswith(".json") and f[:-5] not in plan.json):
                 os.remove(os.path.join(gen_dir, f))
     return out
 
@@ -375,6 +716,32 @@ def host_adapter_source(game, root=ROOT):
     return "\n".join(lines)
 
 
+_HOST_REQUIRE = re.compile(r'\brequire\s*\(\s*"([^"]*)"\s*\)')
+
+
+def host_modules(source, root=ROOT):
+    """Modules the host adapter requires: each `require("./name")` in its source names
+    engine/tern/name.luau, shipped beside host.luau as name.luau (Tern resolves a host half's
+    requires against the requiring file). Returns ([(name, full path)], [errors])."""
+    mods, errors = [], []
+    for spec in _HOST_REQUIRE.findall(source):
+        m = re.match(r"^\./([A-Za-z0-9_]+)$", spec)
+        if not m:
+            errors.append('%s: require("%s") must name a sibling module as "./name"' % (HOST_ADAPTER, spec))
+            continue
+        name = m.group(1)
+        if name == "host" or name == "ui" or re.match(r"^plunge_b\d+$", name):
+            errors.append("%s: host module %s.luau would clash with a generated file" % (HOST_ADAPTER, name))
+            continue
+        full = os.path.join(root, os.path.dirname(HOST_ADAPTER), name + ".luau")
+        if not os.path.isfile(full):
+            errors.append("%s: required module %s is missing" % (HOST_ADAPTER, rel(full, root)))
+            continue
+        if name not in [n for n, _ in mods]:
+            mods.append((name, full))
+    return mods, errors
+
+
 # --- build ------------------------------------------------------------------------------------
 
 class Report:
@@ -410,20 +777,23 @@ def build(name, out=None, root=ROOT, strip=True):
     game = Game(name, root)
     out = os.path.abspath(out or os.path.join(root, "dist", name))
     report = Report()
-    gen(game)
+    plan = asset_plan(game)
+    gen(game, plan)
 
     ui_path, ui_source = ui_adapter_source(game, root)
     b = bundle(ui_path, root, overrides={ui_path: ui_source}, strip=strip)
     errors, warnings = check_bundle(b)
+    warnings += plan.warnings
 
     images = []
-    for p in game.images:
-        full = game.path(p)
+    image_sources = []
+    for p, full in plan.images:
         if not os.path.isfile(full):
             errors.append("image %s is missing" % p)
             continue
         with open(full, "rb") as f:
             images.append((p, f.read()))
+        image_sources.append((full, p))
     e, w = check_images(images)
     errors += e
     warnings += w
@@ -448,6 +818,13 @@ def build(name, out=None, root=ROOT, strip=True):
                 errors.append("%s file %s is missing" % (key, p))
             else:
                 copies.append((full, p))
+    copies += [(full, p) for p, full in plan.files]
+    targets = {}
+    for full, p in image_sources + copies:
+        key = os.path.normcase(os.path.normpath(p))
+        if key in targets and targets[key] != full:
+            errors.append("%s and %s would both be copied to %s" % (rel(targets[key], root), rel(full, root), p))
+        targets[key] = full
 
     helper = None
     if game.helper:
@@ -460,6 +837,10 @@ def build(name, out=None, root=ROOT, strip=True):
 
     modules = sorted((f for f in b.files if f != "ui.luau"), key=lambda f: int(f[len("plunge_b"):-5]))
     host = host_adapter_source(game, root) if game.host else None
+    host_mods = []
+    if host is not None:
+        host_mods, e = host_modules(host, root)
+        errors += e
     manifest = manifest_text(game, modules, [p for p, _ in images], host is not None)
     e, w = check_manifest(manifest)
     errors += e
@@ -474,10 +855,12 @@ def build(name, out=None, root=ROOT, strip=True):
     if host is not None:
         with open(os.path.join(out, "host.luau"), "w", encoding="utf-8") as f:
             f.write(host)
+        for mod, full in host_mods:
+            _copy(full, os.path.join(out, mod + ".luau"))
     with open(os.path.join(out, "pane.css"), "w", encoding="utf-8") as f:
         f.write(pane_css)
-    for p, _ in images:
-        _copy(game.path(p), os.path.join(out, p))
+    for full, p in image_sources:
+        _copy(full, os.path.join(out, p))
     for full, p in copies:
         _copy(full, os.path.join(out, p))
     if helper:
@@ -504,6 +887,8 @@ def build(name, out=None, root=ROOT, strip=True):
     img_total = sum(len(d) for _, d in images)
     r.append("  images:    %d of %d, %s B of %s" % (len(images), MAX_IMAGES, _fmt(img_total), _fmt(MAX_IMAGES_TOTAL)))
     r.append("  styles:    %s B of %s" % (_fmt(len(pane_css.encode("utf-8"))), _fmt(MAX_STYLES)))
+    if game.assets is not None:
+        r.append("  assets:    %s" % ", ".join("%d %s" % (plan.counts[k], k) for k in _ASSET_KINDS))
     r.append("  manifest:  %s B; host half: %s; scenarios: %d; helper: %s"
              % (_fmt(len(manifest.encode("utf-8"))), "yes" if host else "no", len(scenarios),
                 "yes" if helper else "no"))

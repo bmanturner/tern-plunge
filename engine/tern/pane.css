@@ -1,10 +1,8 @@
 /* Plunge engine pane sheet (scoped to the UI entry). tools/build.py appends each game's styles after it.
-   The root fills the pane and centres the game box: --w x --h virtual px at whole-number scale --s. */
+   The stage fills the pane; the adapter measures it and places the game box (--vw x --vh virtual px at
+   whole-number scale --s) at --ox, --oy. Custom properties come from ui.attr: inline style is refused. */
 .pl-root {
 	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
 	width: 100%;
 	height: 100%;
 	min-height: 400px;
@@ -12,43 +10,77 @@
 	overflow: hidden;
 	outline: none;
 }
-.pl-game {
-	--s: 1;
-	position: relative;
-	flex: none;
-	width: calc(var(--w, 320px) * var(--s));
-	height: calc(var(--h, 180px) * var(--s));
+.pl-root:focus { outline: none; }
+
+/* Focus relay: two hidden focusable spans (the adapter's bundle -> host path). */
+.pl-relay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
 	overflow: hidden;
-	background: #000;
+	outline: none;
+	pointer-events: none;
 }
-.pl-s1 { --s: 1; } .pl-s2 { --s: 2; } .pl-s3 { --s: 3; } .pl-s4 { --s: 4; }
-.pl-s5 { --s: 5; } .pl-s6 { --s: 6; } .pl-s7 { --s: 7; } .pl-s8 { --s: 8; }
+.pl-relay:focus { outline: none; }
+
+/* Pane size sensors: scrolled to their end, they report `scroll` when the pane grows or shrinks. */
+.pl-probe {
+	position: absolute;
+	inset: 0;
+	overflow: scroll;
+	opacity: 0;
+	pointer-events: none;
+}
+.pl-probe-huge { width: 100000px; height: 100000px; }
+.pl-probe-double { width: 200%; height: 200%; }
+
+.pl-game {
+	position: absolute;
+	left: var(--ox, 0px);
+	top: var(--oy, 0px);
+	width: calc(var(--vw, 320px) * var(--s, 1));
+	height: calc(var(--vh, 180px) * var(--s, 1));
+	overflow: hidden;
+	background: var(--pl-clear, #000);
+	filter: var(--pl-filter, none);
+}
 
 .pl-stack { position: absolute; inset: 0; }
-.cv { position: absolute; inset: 0; image-rendering: pixelated; }
+.cv { position: absolute; inset: 0; z-index: var(--z, 0); image-rendering: pixelated; }
 
-/* HUD: plain elements over the canvas, grouped in corners; lengths in virtual px times --s. */
-.pl-hud { position: absolute; inset: 0; pointer-events: none; }
+/* HUD: plain elements over the canvas, grouped by position; lengths in virtual px times --s. */
+.pl-hud { position: absolute; inset: 0; z-index: 100000; pointer-events: none; }
 .pl-corner {
 	position: absolute;
 	display: flex;
 	flex-direction: column;
-	gap: calc(2px * var(--s));
-	padding: calc(3px * var(--s)) calc(4px * var(--s));
+	gap: calc(2px * var(--s, 1));
+	padding: calc(3px * var(--s, 1)) calc(4px * var(--s, 1));
 }
 .pl-top-left { left: 0; top: 0; align-items: flex-start; }
 .pl-top { left: 0; right: 0; top: 0; align-items: center; }
 .pl-top-right { right: 0; top: 0; align-items: flex-end; }
+.pl-left { left: 0; top: 0; bottom: 0; justify-content: center; align-items: flex-start; }
 .pl-center { inset: 0; align-items: center; justify-content: center; }
+.pl-right { right: 0; top: 0; bottom: 0; justify-content: center; align-items: flex-end; }
 .pl-bottom-left { left: 0; bottom: 0; align-items: flex-start; }
 .pl-bottom { left: 0; right: 0; bottom: 0; align-items: center; }
 .pl-bottom-right { right: 0; bottom: 0; align-items: flex-end; }
+.pl-off {
+	position: relative;
+	left: calc(var(--hx, 0) * var(--s, 1) * 1px);
+	top: calc(var(--hy, 0) * var(--s, 1) * 1px);
+}
 .pl-pill {
-	padding: 0 calc(3px * var(--s));
-	border-radius: calc(3px * var(--s));
+	padding: 0 calc(3px * var(--s, 1));
+	border-radius: calc(3px * var(--s, 1));
 	background: rgb(10 8 16 / 55%);
-	font: 700 calc(8px * var(--s))/1.4 "SF Mono", Menlo, monospace;
+	font: 700 calc(8px * var(--s, 1))/1.4 "SF Mono", Menlo, monospace;
 	color: #fff;
-	text-shadow: 0 calc(1px * var(--s)) 0 #000;
+	text-shadow: 0 calc(1px * var(--s, 1)) 0 #000;
 	white-space: pre;
 }
+.pl-node { font: calc(8px * var(--s, 1))/1.4 "SF Mono", Menlo, monospace; color: #fff; }

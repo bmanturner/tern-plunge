@@ -26,6 +26,12 @@ export type Hud = hud.Hud
 export type Rng = rng.Rng
 
 -- Features (each module calls registry.feature{…} when loaded):
+local assets = require("./assets")
+require("./tween")
+require("./sprite")
+require("./tilemap")
+require("./collide")
+require("./camera")
 
 local plunge = {
 	version = "0.1.0",
@@ -40,6 +46,8 @@ local plunge = {
 	registry = registry,
 	-- plunge.input.new(actions) -> a standalone input state (the game's own is game.controls)
 	input = input,
+	-- plunge.loadingScene(game, { next = "menu" }) -> a scene that preloads assets, then goes on
+	loadingScene = assets.loadingScene,
 }
 
 return plunge

@@ -49,6 +49,13 @@ longshot/          the autonomous run's brief, progress, checklist, spikes (not 
   like the approved sketch `longshot/approved/api-sketch.luau`. Not an entity-component-system.
 - Hot paths allocate nothing per frame when they can reuse tables (4,000 sprites at 50 ms budget per hook).
 - The game entity table is plain data plus function fields: `snapshot()` skips functions.
+- `luau-analyze` traps seen in every cycle-2 module (avoid them up front):
+  - a method table you loop over to copy methods must be typed `{ [string]: any }` (else "Cannot iterate
+    over a table without indexer");
+  - after `if type(x.f) == "function"` call it through a cast, `(x :: any):f()` (else "Cannot call a value
+    of type function in union");
+  - check optional fields on locals copied out of the table, not on the table itself (else `never` fields);
+  - `function scene:step()` gets a generic `self`; game code writes `function scene.step(self: plunge.Scene, dt: number)`.
 
 ## The core API (seams fixed now; details in `docs/engine/core.md`)
 
