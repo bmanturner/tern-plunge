@@ -129,7 +129,8 @@ The user chose to allow linking a dev plugin into their running Tern, knowing it
 - The before/after gate compares sessions, tabs and pane ids from `tern ls`, not titles or sizes (other agents work in the user's sessions and titles change). It fails only if a session, tab or pane you created is still there. On failure: notify the user and list it under "Needs the user".
 - Continue past the first `state` only when the shown, focused tab is your own local tab. On any prompt line in the window's log, or anything unexpected, send only `quit`, then unlink, and park the check.
 - After closing your own tab the user's remote session becomes the shown one: send nothing but `quit` after that.
-- When: only while the screen is unlocked and the user has not touched keyboard or mouse for 5 minutes. Idle seconds: `ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print $NF/1000000000; exit}'`. Locked if `ioreg -n Root -d1 -a | grep -c CGSSessionScreenIsLocked` prints 1. If the display is asleep you may wake it with `caffeinate -u -t 5`; never try to unlock. Otherwise postpone; a postponed check does not count. If no chance comes, the real-window numbers become a planned wait.
+- When: only while the screen is unlocked and the user has not touched keyboard or mouse for 5 minutes. Idle seconds: `ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print $NF/1000000000; exit}'`. Locked if `ioreg -n Root -d1 -a | grep -c CGSSessionScreenIsLocked` prints 1. If the display is asleep, check idle time first, then wake it with `caffeinate -u -t 5` (do not recheck idle time after that, since waking may reset it) and check the lock again; never try to unlock. Otherwise postpone; a postponed check does not count. If no chance comes, the real-window numbers become a planned wait.
+- During a session, check idle time before every command that sends input to the window. If it has dropped under 60 seconds (the user is back) or the screen has locked, send only `quit`, unlink, and count the session.
 - At most 20 live sessions in the whole run. Spend them on open problem 1 first, then one at the end of each tier, then the final numbers. Batch what you need into each one.
 - Always finish unlinked. The final report gives the user the exact `tern plugin link …` command to play the demos themselves.
 
@@ -143,7 +144,7 @@ The user chose to allow linking a dev plugin into their running Tern, knowing it
 | What | Where it lives | Check |
 | --- | --- | --- |
 | Push to the private repo | the user's SSH key, used by git | `git -C ~/Code/Personal/tern-plunge ls-remote origin` exits 0 |
-| GitHub CLI as `bmanturner` (not needed for the work; only if the remote must be inspected) | macOS keyring; the token refreshes itself, the refresh token lasts until 2027-06 | `gh auth status` |
+| GitHub CLI as `bmanturner` (not needed for the work; only if the remote must be inspected) | macOS keyring; the token refreshes itself, the refresh token lasts until 2027-06 | `gh auth status`, and only when needed, not at the start |
 | Rust toolchain | `~/.cargo/bin` (cargo 1.100.1; targets `aarch64-apple-darwin`, `x86_64-apple-darwin`) | `cargo --version` |
 
 No other credentials are needed, and none are created during the run.
@@ -162,7 +163,8 @@ No other credentials are needed, and none are created during the run.
 - `progress.md` does not exist yet; create it in `longshot/`. `checklist.md` is there with aim's lessons.
 - Record `tern --version` at the start of every cycle. Tern may update itself during the run; if the version changes, rerun the tests and recheck the ground facts you rely on before going on.
 - The spike scripts under `longshot/spikes/` still point at `/tmp/tern-engine-spike` and `/tmp/tern-docs`, which do not survive a reboot. Treat them as reference; use `tern docs` for the manual.
-- The first commit takes everything in the folder that `.gitignore` does not exclude (it excludes the pack zips and a Unity sample).
+- The first commit (`a8e10b6`) is pushed. `.gitignore` excludes the pack zips and a Unity sample; commit everything else you write.
+- `longshot/spikes/perf/FINDINGS.md` names the user's remote host and a tab title in its incident record. That is accepted in this private repository; leave it, and keep such details out of new files.
 
 ## Planned waits (nothing blocks on them; list them in the final report)
 
