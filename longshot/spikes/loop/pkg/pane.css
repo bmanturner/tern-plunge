@@ -1,0 +1,26 @@
+/* Scoped sheet: confined to this entry's mounts. */
+.stage {
+	position: relative;
+	width: 320px;
+	height: 200px;
+	background: #10203a;
+	overflow: hidden;
+}
+.stage:focus { outline: 2px solid #ff0; }
+.retro { filter: retro(3px 4 .35) crt(.6 .5 .4); }
+.box {
+	position: absolute;
+	width: 40px;
+	height: 40px;
+	background: #e04040;
+}
+.b1 { left: 20px; top: 20px; transform: rotate(30deg); }
+.b2 { left: 120px; top: 60px; background: #40e070; transform: scale(1.5); }
+.b3 { left: 220px; top: 120px; background: linear-gradient(90deg, #4070ff, #ffd040); }
+.sprite-scoped {
+	position: absolute; left: 20px; top: 140px; width: 32px; height: 32px;
+}
+.spr { position: absolute; top: 80px; }
+.s0 { left: 20px; } .s1 { left: 60px; } .s2 { left: 100px; } .s3 { left: 140px; }
+.cv { position: absolute; left: 180px; top: 10px; width: 130px; height: 60px; image-rendering: pixelated; }
+.st { font: 11px monospace; color: #000; background: #fff; white-space: pre-wrap; }

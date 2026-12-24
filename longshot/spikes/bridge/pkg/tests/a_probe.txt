@@ -1,0 +1,4 @@
+palette "New Bridge block"
+key Enter
+expect-node ".status"
+shot probe

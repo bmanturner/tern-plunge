@@ -1,0 +1,13 @@
+# Dev loop: open the block, wait for the bundle, assert on its text, shoot.
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .stage
+expect-node "[data-v='mod util deep add=5 big=3552']"
+boxes .stage
+boxes .st>div
+shot open
+# r adds the class with filter: retro(3px 4 .35) crt(.6 .5 .4) to the stage
+key r
+expect-node .stage.retro
+shot retro

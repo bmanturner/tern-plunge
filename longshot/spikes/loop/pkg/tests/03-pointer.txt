@@ -1,0 +1,22 @@
+# Pointer: pointerdown/move/up and wheel on the stage (at 703,40 320x200 in this viewport).
+size 1400 1400
+palette "New Game Spike"
+key Enter
+expect-node .tm
+boxes .stage
+move 713 50
+wait 50
+down 753 90
+move 803 140
+move 813 150
+wait 50
+up 823 160
+wait 50
+wheel 0 120
+wait 300
+wheel 30 0 lines
+wait 300
+boxes .st>div
+expect-node "[data-v='#6 pointerdown x=50 y=50 cx=753 cy=90']"
+expect-node "[data-v='#14 pointerup x=120 y=120 cx=823 cy=160']"
+expect-node "[data-v='#18 wheel dx=0 dy=120 x=120 y=120']"

@@ -1,0 +1,24 @@
+# Timers: count ui.every ticks across known spans of virtual time (headless time is virtual).
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+boxes .tm
+wait 1000
+boxes .tm
+expect-node "[data-v='t16=60']"
+expect-node "[data-v='t17=40']"
+expect-node "[data-v='t50=19']"
+wait 10000
+boxes .tm
+expect-node "[data-v='t16=660']"
+advance 1000
+boxes .tm
+expect-node "[data-v='t16=720']"
+expect-node "[data-v='t17=480']"
+# ui.send from a timer callback (m turns on per-tick sends) raises: sends only work inside event()
+thaw
+key m
+wait 100
+expect-node "[data-v^='send from timer: UI send requires an event']"
+shot timers

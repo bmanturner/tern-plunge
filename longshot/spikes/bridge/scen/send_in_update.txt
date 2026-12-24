@@ -1,0 +1,7 @@
+plugins load /tmp/tern-engine-spike/bridge/pkg
+palette "New Bridge block"
+key Enter
+expect-node ".status"
+click ".go-btn"
+wait 1000
+shot send_in_update

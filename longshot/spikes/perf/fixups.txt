@@ -1,0 +1,22 @@
+cv-split-5000                frames=60 real_s=0.557 cpu=5.74/5.92 update=2.865/2.959 style=0.0 layout=0.0 paint=0.112 plan=0.633 frag=2.14 gpu=2.545/2.575 restyled=0.0 laidOut=0.0 draws=82.0 over cpu/gpu=0/0
+    status(cv-split-5000) "text":"method=cv-split n=5000 tick=90 crt=false burn=0 dry=false"
+el-inline-5000-dry           frames=60 real_s=0.129 cpu=1.117/1.64 update=0.779/1.203 style=0.0 layout=0.002 paint=0.189 plan=0.019 frag=0.123 gpu=0.195/0.319 restyled=0.0 laidOut=0.0 draws=11.0 over cpu/gpu=0/0
+    status(el-inline-5000-dry) "text":"method=el-inline n=5000 tick=0 crt=false burn=0 dry=true"
+el-lefttop-5000-dry          frames=60 real_s=0.128 cpu=1.116/1.608 update=0.786/1.155 style=0.0 layout=0.002 paint=0.185 plan=0.019 frag=0.122 gpu=0.197/0.318 restyled=0.0 laidOut=0.0 draws=11.0 over cpu/gpu=0/0
+    status(el-lefttop-5000-dry) "text":"method=el-lefttop n=5000 tick=0 crt=false burn=0 dry=true"
+cv-full-5000-dry             frames=60 real_s=0.078 cpu=0.386/0.665 update=0.354/0.63 style=0.0 layout=0.002 paint=0.01 plan=0.01 frag=0.009 gpu=0.106/0.309 restyled=0.0 laidOut=0.0 draws=5.0 over cpu/gpu=0/0
+    status(cv-full-5000-dry) "text":"method=cv-full n=5000 tick=0 crt=false burn=0 dry=true"
+cv-split-5000-dry            frames=60 real_s=0.078 cpu=0.4/0.589 update=0.368/0.557 style=0.0 layout=0.002 paint=0.01 plan=0.01 frag=0.009 gpu=0.102/0.309 restyled=0.0 laidOut=0.0 draws=5.0 over cpu/gpu=0/0
+    status(cv-split-5000-dry) "text":"method=cv-split n=5000 tick=0 crt=false burn=0 dry=true"
+cv-image-5000-dry            frames=60 real_s=0.072 cpu=0.312/0.536 update=0.28/0.49 style=0.0 layout=0.002 paint=0.01 plan=0.01 frag=0.009 gpu=0.097/0.309 restyled=0.0 laidOut=0.0 draws=5.0 over cpu/gpu=0/0
+    status(cv-image-5000-dry) "text":"method=cv-image n=5000 tick=0 crt=false burn=0 dry=true"
+svg-5000-dry                 frames=60 real_s=0.125 cpu=1.162/1.243 update=1.124/1.208 style=0.0 layout=0.002 paint=0.01 plan=0.01 frag=0.01 gpu=0.188/0.31 restyled=0.0 laidOut=0.0 draws=5.0 over cpu/gpu=0/0
+    status(svg-5000-dry) "text":"method=svg n=5000 tick=0 crt=false burn=0 dry=true"
+el-inline-10000              frames=0 real_s=0.029 cpu=None/None update=None/None style=None layout=None paint=None plan=None frag=None gpu=None/None restyled=None laidOut=None draws=None over cpu/gpu=0/0
+    FAULT(el-inline-10000) "text":"UI node budget exceededReloadDisable
+cv-full-4096                 frames=0 real_s=0.029 cpu=None/None update=None/None style=None layout=None paint=None plan=None frag=None gpu=None/None restyled=None laidOut=None draws=None over cpu/gpu=0/0
+    status(cv-full-4096) "text":"method=none n=0 tick=0 crt=false burn=0 dry=false"
+cv-split-10000               frames=60 real_s=1.045 cpu=11.047/12.238 update=5.637/6.04 style=0.0 layout=0.0 paint=0.416 plan=1.17 frag=3.83 gpu=4.55/7.067 restyled=0.0 laidOut=0.0 draws=82.0 over cpu/gpu=60/1
+    status(cv-split-10000) "text":"method=cv-split n=10000 tick=90 crt=false burn=0 dry=false"
+el-kfsame-100                frames=90 real_s=0.118 cpu=0.289/0.377 update=0.229/0.278 style=0.0 layout=0.0 paint=0.016 plan=0.01 frag=0.027 gpu=0.44/0.957 restyled=0.0 laidOut=0.0 draws=3.0 over cpu/gpu=0/0
+    status(el-kfsame-100) "text":"method=el-kfsame n=100 tick=90 crt=false burn=0 dry=false"

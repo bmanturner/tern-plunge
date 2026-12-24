@@ -1,0 +1,20 @@
+schema = 1
+id = "mockgames"
+name = "Mock Games"
+version = "0.1.0"
+description = "Static mock scenes for the demo games' look (Kenney CC0 art)."
+
+[ui.main]
+entry = "ui.luau"
+styles = ["pane.css"]
+modules = ["scenes.luau"]
+# Kenney "Tiny Dungeon" and "Pixel Platformer" packed tilemaps, unmodified (CC0; licenses beside them).
+images = ["dungeon.png", "platformer.png", "chars.png", "backgrounds.png"]
+
+[[blocks]]
+id = "topdown"
+title = "Dungeon Mock"
+
+[[blocks]]
+id = "platformer"
+title = "Platformer Mock"

@@ -1,0 +1,13 @@
+schema = 1
+id = "bridgespike"
+name = "Bridge Spike"
+version = "0.0.1"
+description = "Throwaway: measures bundle <-> service <-> child process latency."
+service = "host.luau"
+
+[ui.main]
+entry = "ui.luau"
+
+[[blocks]]
+id = "bridge"
+title = "Bridge"

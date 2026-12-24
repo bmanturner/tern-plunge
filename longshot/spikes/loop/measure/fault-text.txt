@@ -1,0 +1,5 @@
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node ".plugin-ui p"
+boxes ".plugin-ui p"

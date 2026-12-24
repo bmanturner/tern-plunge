@@ -1,0 +1,24 @@
+# Longshot checklist
+
+Checks to make before starting a piece of work, each with the mistake it came from. Shared by aim and fire.
+
+## Touching the user's Tern
+
+- Before opening any real Tern window or linking a plugin, assume the window attaches to the user's sessions, remote hosts included, and write the stop gates first. (Aim, try 1: the window came up on the user's remote session and the agent ran `session new` there.)
+- Never isolate a real Tern window with its own config folder or `HOME`. (Aim, try 2: the "sandboxed" Tern showed onboarding, installed an `omp` link into `/opt/homebrew/bin` and signed in to the user's account.)
+- Before anything that puts a window or dialog on the user's screen, tell them it is coming and to click nothing in it. (Aim: the user was told only that a window would open, and an "Install" prompt in it got answered.)
+- Before trusting a headless number for a real window, check whether it depends on timing. (Aim: `ui.every(16)` fires 60 times a second headless and about 40 in a real 120 Hz window.)
+
+## Claims and recommendations
+
+- Before saying the platform lacks something, search its manual for that exact event or API on every plugin surface (`tern docs search …`), not one page. (Aim told the user there were no key-up events; UI bundles have `keyup`.)
+- Before reading a tool's docs any other way, check whether it ships them (`tern docs`, `tern help dev`). (Aim first scraped the binary with `strings`.)
+- Before asking the user to choose an architecture, wait for every spike that feeds the choice and weigh all its findings against each option. (Aim recommended running the simulation in the UI bundle before the real-window timer rate was known, and without weighing that `ui.send` fails outside event handlers.)
+- Do not take design from the user's other projects unless they ask for it. (The user corrected this.)
+
+## Hand-over and repository
+
+- Aim: for any action on the user's machine that repeats during the run, settle when it may happen (user idle, display state) and how often, not only whether. (The fresh reader caught this late.)
+- Aim: settle what may be installed and from where, and what "support other platforms" means in builds versus code. (The fresh reader caught this late.)
+- Before a procedure written in one place is reused in another, list everything in it that is specific to the first (paths, pids, labels, titles). (The live procedure hardcoded the user's app pid and the spike's tab label.)
+- Before copying tool output into the repository, remove files that hold the user's hostnames or session titles and anything over 4 MiB. (The spike copy held a state dump with the user's tailnet host.)

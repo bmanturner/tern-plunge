@@ -1,0 +1,21 @@
+# Budget: busy loops in a keydown hook. Host-calibrated cost: 1e6 ~ 17 ms, 3e6 ~ 52 ms, 4e6 ~ 70 ms.
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key 2
+expect-node "[data-v^='spin 1e6 ok']"
+key 6
+expect-node "[data-v^='spin 3e6 ok']"
+key 7
+expect-node ".plugin-ui p"
+boxes .plugin-ui p
+shot fault
+# Recover: the fault panel's Reload remounts the bundle from scratch.
+click ".plugin-ui button.btn.sm"
+expect-node .tm
+wait 300
+boxes .st>div
+key 2
+expect-node "[data-v^='spin 1e6 ok']"
+expect-node "[data-v='kd=1 ku=1']"

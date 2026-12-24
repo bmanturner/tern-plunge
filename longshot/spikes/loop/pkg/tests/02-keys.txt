@@ -1,0 +1,40 @@
+# Keyboard: which keys reach a focused bundle node, and what keydown/keyup carry.
+size 1400 1400
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key ArrowLeft
+key ArrowRight
+key ArrowUp
+key ArrowDown
+key Space
+key w
+key a
+key Shift+a
+# a held key: keydown three times with no keyup between (what OS auto-repeat sends)
+keydown d
+keydown d
+keydown d
+keyup d
+key Escape
+key Meta+k
+expect-node "[data-v='kd=13 ku=11']"
+# Tab moves focus out of the stage: the next key is not delivered
+key Tab
+key x
+expect-node "[data-v='kd=13 ku=11']"
+# a click on the stage (tabindex=0) focuses it again
+click .stage
+key y
+expect-node "[data-v='kd=14 ku=12']"
+# Tern's new-tab chord, claimed by the stage with ui.shortcut(key, "cmd+t", ...): arrives, no tab opens
+key Meta+t
+expect-node "[data-v='kd=15 ku=13']"
+expect-node "[data-v='#36 shortcut value=claimed-cmd-t target=stage']"
+boxes .st>div
+shot keys
+# Tern's shell-block chord, not claimed: Tern acts on it (the block loses the screen)
+key Meta+Shift+t
+wait 300
+shot after-shift-meta-t
+boxes .st>div

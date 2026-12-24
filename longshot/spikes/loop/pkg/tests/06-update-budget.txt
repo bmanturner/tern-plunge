@@ -1,0 +1,9 @@
+# An overrun in an update hook: the service flips spin_update; the next model update spins 1e7.
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key v
+expect-node ".plugin-ui p"
+boxes ".plugin-ui p"
+shot update-fault

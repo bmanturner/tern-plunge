@@ -1,0 +1,7 @@
+plugins load /tmp/tern-engine-spike/bridge/pkg
+palette "New Bridge block"
+key Enter
+expect-node ".status"
+click ".gofocus-btn"
+expect-node ".done-rtt"
+shot rtt

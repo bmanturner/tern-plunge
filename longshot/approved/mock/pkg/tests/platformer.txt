@@ -1,0 +1,14 @@
+size 2620 860 2
+appearance dark
+palette "New Platformer Mock"
+key Enter
+expect-node "[data-v='ready']"
+expect-node ".root"
+boxes .root
+boxes .game
+wait 300
+shot platformer
+key c
+expect-node "[data-v='crt']"
+wait 300
+shot platformer-crt

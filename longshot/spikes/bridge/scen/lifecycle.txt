@@ -1,0 +1,10 @@
+plugins load /tmp/tern-engine-spike/bridge/pkg
+palette "New Bridge block"
+key Enter
+expect-node ".status"
+click ".sleeper-btn"
+expect-node ".status"
+shot before_close
+close
+run "pgrep -fl 'bridgespike-sleeper|bin/echo.pl' > /tmp/tern-engine-spike/bridge/out/after_close.txt; echo done"
+shot after_close

@@ -1,0 +1,12 @@
+# State: the bundle has no storage; it sends save/load to the service, which keeps tern.kv.
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key s
+key l
+expect-node "[data-v='model saved=slot-1 rev=2']"
+# A second instance reads the slot back from tern.kv in its service init.
+palette "New Game Spike"
+key Enter
+expect-node ".tn-pane.on [data-v='model saved=slot-1 rev=0']"

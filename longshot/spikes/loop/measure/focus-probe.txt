@@ -1,0 +1,6 @@
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key a
+expect-node "[data-v='kd=1 ku=1']"

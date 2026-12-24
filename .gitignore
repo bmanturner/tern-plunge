@@ -1,0 +1,4 @@
+assets-src/**/*.zip
+*.unitypackage
+target/
+.DS_Store

@@ -1,0 +1,10 @@
+size 1200 700
+palette "New Min Game"
+key Enter
+expect-node "[data-v='x=20']"
+key ArrowRight
+key ArrowRight
+wait 50
+expect-node "[data-v='x=36']"
+boxes .plugin-ui>div>div
+shot moved

@@ -1,0 +1,16 @@
+schema = 1
+id = "plunge-spike"
+name = "Sprite Perf"
+version = "0.1.0"
+description = "Sprite drawing perf spike."
+icon = "box"
+
+[ui.main]
+entry = "ui.luau"
+styles = ["game.css"]
+images = ["sprite.png"]
+
+[[blocks]]
+id = "bench"
+title = "Sprite Bench"
+fullscreen = true

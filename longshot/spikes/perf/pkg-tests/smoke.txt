@@ -1,0 +1,13 @@
+# tern plugin test pkg pkg-tests/smoke.txt --out out-test
+# (perf/trace are ctl-only, so `plugin test` can only check that the bench draws)
+size 1280 800
+palette "New Sprite Bench"
+key Enter
+wait 500
+click .n-500
+click .m-cv-image
+wait 500
+shot cv-image-500
+click .m-el-inline
+wait 500
+shot el-inline-500

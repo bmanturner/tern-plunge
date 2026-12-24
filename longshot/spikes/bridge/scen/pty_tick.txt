@@ -1,0 +1,10 @@
+plugins load /tmp/tern-engine-spike/bridge/pkg
+palette "New Bridge block"
+key Enter
+expect-node ".status"
+click ".tick-btn"
+focus left
+run "for i in $(seq 1 400); do echo $i; sleep 0.01; done" done
+focus right
+expect-node ".done-tick"
+shot pty_tick

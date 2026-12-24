@@ -1,0 +1,8 @@
+plugins load /tmp/tern-engine-spike/bridge/pkg
+palette "New Bridge block"
+key Enter
+expect-node ".status"
+click ".tickq-btn"
+click ".gosoak-btn"
+expect-node ".done-tick"
+shot soak_tick

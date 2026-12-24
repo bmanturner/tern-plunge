@@ -1,0 +1,3 @@
+.stage { position: relative; width: 320px; height: 180px; filter: retro(3px 4 .35) crt(.6 .5 .4); }
+.cv { position: absolute; inset: 0; }
+.hud { position: absolute; right: 8px; top: 8px; color: #fff; font: 14px monospace; }

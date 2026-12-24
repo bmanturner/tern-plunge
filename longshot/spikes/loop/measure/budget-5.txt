@@ -1,0 +1,8 @@
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key 5
+wait 300
+boxes "[data-v^='spin']"
+boxes "[data-v^='timer']"

@@ -1,0 +1,14 @@
+size 2620 860 2
+appearance dark
+palette "New Dungeon Mock"
+key Enter
+expect-node "[data-v='ready']"
+expect-node ".root"
+boxes .root
+boxes .game
+wait 300
+shot topdown
+key c
+expect-node "[data-v='crt']"
+wait 300
+shot topdown-crt

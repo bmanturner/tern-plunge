@@ -1,0 +1,12 @@
+schema = 1
+id = "loopmin"
+name = "Loop Min"
+version = "0.1.0"
+
+[ui.main]
+entry = "ui.luau"
+styles = ["pane.css"]
+
+[[blocks]]
+id = "game"
+title = "Min Game"

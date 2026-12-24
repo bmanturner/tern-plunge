@@ -1,0 +1,14 @@
+# After a fault and the panel's Reload, does a ui.send -> service -> model round trip still work?
+# (08-save does the same round trip on a fresh instance and passes every time.)
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key 7
+expect-node ".plugin-ui p"
+click ".plugin-ui button.btn.sm"
+expect-node .tm
+wait 300
+key s
+key l
+expect-node "[data-v='model saved=slot-1 rev=2']"

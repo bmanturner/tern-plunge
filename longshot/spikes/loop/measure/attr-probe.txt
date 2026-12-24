@@ -1,0 +1,6 @@
+size 1200 700
+palette "New Min Game"
+key Enter
+expect-node ".plugin-ui>div"
+wait 100
+boxes ".plugin-ui p"

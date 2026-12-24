@@ -1,0 +1,13 @@
+# An overrun in mount: the service stores spin_mount in tern.kv; the next block's mount spins 1e7.
+size 1400 900
+palette "New Game Spike"
+key Enter
+expect-node .tm
+key u
+wait 300
+palette "New Game Spike"
+key Enter
+# expect-node waits in real time (a new block needs real time to start; `wait` is virtual)
+expect-node ".tn-pane.on .plugin-ui p"
+boxes ".tn-pane.on .plugin-ui p"
+shot mount-fault

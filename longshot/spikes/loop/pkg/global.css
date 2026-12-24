@@ -1,0 +1,13 @@
+/* Global sheet: url() resolves to a plugin file here (scoped sheets reject url()). */
+.plugin-mount[data-plugin="loopspike"] .spr {
+	background-image: url(sprite.png);
+	background-size: 128px 32px; /* 4x scale of the 32x8 sheet */
+	background-repeat: no-repeat;
+	image-rendering: pixelated;
+	width: 32px;
+	height: 32px;
+}
+.plugin-mount[data-plugin="loopspike"] .f0 { background-position: 0 0; }
+.plugin-mount[data-plugin="loopspike"] .f1 { background-position: -32px 0; }
+.plugin-mount[data-plugin="loopspike"] .f2 { background-position: -64px 0; }
+.plugin-mount[data-plugin="loopspike"] .f3 { background-position: -96px 0; }

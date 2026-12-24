@@ -1,0 +1,18 @@
+schema = 1
+id = "loopspike"
+name = "Loop Spike"
+version = "0.1.0"
+description = "Throwaway spike: a client-side UI bundle game loop."
+host = "host.luau"
+# Global sheet: the only kind whose url() may name a plugin file.
+styles = ["global.css"]
+
+[ui.main]
+entry = "ui.luau"
+styles = ["pane.css"]
+modules = ["util.luau", "sub/deep.luau", "big.luau"]
+images = ["sprite.png"]
+
+[[blocks]]
+id = "game"
+title = "Game Spike"
