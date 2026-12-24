@@ -1,0 +1,8 @@
+headless: tick 60, frame 120, beat 16 real=10000 count=10000.0 beat= 9971.5 hybrid= 9971.5  hybrid advance p95= 16.8 max= 16.8 ms, longest freeze= 33.5 ms
+window: tick 40, frame 120, beat 16 real=10000 count= 6666.7 beat= 9975.0 hybrid= 9975.0  hybrid advance p95= 18.0 max= 18.0 ms, longest freeze= 33.5 ms
+window: tick 40, frame 60, beat 16 real=10000 count= 6666.7 beat= 9975.0 hybrid= 9975.0  hybrid advance p95= 18.0 max= 34.0 ms, longest freeze= 33.5 ms
+tick 120, frame 120, beat 8        real=10000 count=19983.3 beat= 9976.8 hybrid= 9976.8  hybrid advance p95=  9.0 max= 17.5 ms, longest freeze= 25.0 ms
+tick 40, frame 40 (slow draws)     real=10000 count= 6666.7 beat= 9975.0 hybrid= 9975.0  hybrid advance p95= 35.0 max= 35.8 ms, longest freeze= 50.0 ms
+remote link: latency 0-40 ms       real=10000 count= 6666.7 beat= 9941.8 hybrid= 9941.8  hybrid advance p95= 35.2 max= 51.5 ms, longest freeze= 58.5 ms
+host stall 300 ms at 3 s           real=10000 count= 6666.7 beat= 9970.2 hybrid= 9970.2  hybrid advance p95= 18.0 max= 66.2 ms, longest freeze= 58.2 ms
+host stall 1500 ms at 3 s          real=10000 count= 6666.7 beat= 9963.8 hybrid= 8947.5  hybrid advance p95= 18.0 max=250.0 ms, longest freeze=1233.5 ms

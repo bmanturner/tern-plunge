@@ -1,0 +1,57 @@
+# relay1: tern shot scen/relay1.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=60 upd=71 seq=61 gaps=0
+every_same=1 steps=57
+simA=966.7 simB=966.7
+count16=1000.0
+snd=9 req=10 fired=10
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=11 sblur=10
+q=9 lost=0 acks=9 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=129 upd=154 seq=133 gaps=0
+every_same=1 steps=126
+simA=2113.3 simB=2096.7
+count16=2150.0
+snd=21 req=22 fired=22
+reissue=0 waitmax=0
+kd=31 ku=31 kdx=31 kux=31
+kdtgt stage:31
+sfocus=23 sblur=22
+q=20 lost=0 acks=20 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=191 upd=279 seq=198 gaps=0
+every_same=1 steps=189
+simA=3155.0 simB=3138.3
+count16=3183.3
+snd=81 req=82 fired=82
+reissue=0 waitmax=0
+kd=31 ku=31 kdx=31 kux=31
+kdtgt stage:31
+sfocus=84 sblur=83
+q=80 lost=0 acks=80 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+## host summary at the end
+host beats=199 P=16 span_v=3188.3 span_w=61.8 late_skips=0
+beat_gap_v n=198 mean=16.019 p50=16.667 p95=16.667 max=16.667 min=8.333
+beat_gap_w n=198 mean=0.232 p50=0.134 p95=0.426 max=4.619 min=0.044
+beat_cost_w n=199 mean=0.001 p50=0.001 p95=0.002 max=0.008 min=0.001
+model_cost_w n=365 mean=0.000 p50=0.000 p95=0.001 max=0.003 min=0.000
+seen_stale_v n=83 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+seen_stale_w n=83 mean=0.123 p50=0.115 p95=0.161 max=0.237 min=0.099
+snd_delay_v n=82 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+snd_delay_w n=82 mean=0.119 p50=0.113 p95=0.158 max=0.234 min=0.097
+snd_delay_beats n=82 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+helper_rtt_w n=81 mean=0.094 p50=0.094 p95=0.112 max=0.116 min=0.064
+snd_recv=82 acks=81 qn=81 qack=81 cols=73 rows=39 rs=1 busy=nil
+init#1  saved=false
+bundle every=192,upd=281,seq=199,gaps=0,same=1,simA=3171.7,simB=3155.0,steps=190,snd=82,req=83,fired=82,kdx=31,kux=31,sfocus=84,sblur=84,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 0@3

@@ -1,0 +1,57 @@
+# everyrelay: tern shot scen/everyrelay.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=60 upd=65 seq=61 gaps=0
+every_same=1 steps=57
+simA=966.7 simB=966.7
+count16=1000.0
+snd=9 req=10 fired=10
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=11 sblur=10
+q=9 lost=0 acks=9 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=130 upd=146 seq=133 gaps=0
+every_same=1 steps=126
+simA=2113.3 simB=2113.3
+count16=2166.7
+snd=21 req=22 fired=22
+reissue=0 waitmax=0
+kd=31 ku=31 kdx=31 kux=31
+kdtgt stage:31
+sfocus=23 sblur=22
+q=20 lost=0 acks=20 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=192 upd=238 seq=198 gaps=0
+every_same=1 steps=189
+simA=3155.0 simB=3155.0
+count16=3200.0
+snd=82 req=80 fired=80
+reissue=0 waitmax=0
+kd=31 ku=31 kdx=31 kux=31
+kdtgt stage:31
+sfocus=82 sblur=81
+q=81 lost=0 acks=81 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+## host summary at the end
+host beats=198 P=16 span_v=3171.7 span_w=55.3 late_skips=0
+beat_gap_v n=197 mean=16.015 p50=16.667 p95=16.667 max=16.667 min=8.333
+beat_gap_w n=197 mean=0.204 p50=0.134 p95=0.431 max=2.201 min=0.044
+beat_cost_w n=198 mean=0.001 p50=0.001 p95=0.002 max=0.007 min=0.001
+model_cost_w n=361 mean=0.000 p50=0.000 p95=0.001 max=0.004 min=0.000
+seen_stale_v n=80 mean=12.146 p50=8.333 p95=16.667 max=16.667 min=7.667
+seen_stale_w n=80 mean=0.239 p50=0.158 p95=0.404 max=2.201 min=0.114
+snd_delay_v n=82 mean=11.951 p50=8.333 p95=16.667 max=16.667 min=7.667
+snd_delay_w n=82 mean=0.232 p50=0.145 p95=0.401 max=2.198 min=0.112
+snd_delay_beats n=82 mean=0.463 p50=0.000 p95=1.000 max=1.000 min=0.000
+helper_rtt_w n=81 mean=0.096 p50=0.098 p95=0.118 max=0.128 min=0.067
+snd_recv=82 acks=81 qn=81 qack=81 cols=73 rows=39 rs=1 busy=nil
+init#1  saved=false
+bundle every=192,upd=238,seq=198,gaps=0,same=1,simA=3155.0,simB=3155.0,steps=189,snd=82,req=80,fired=79,kdx=31,kux=31,sfocus=81,sblur=81,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 0@4

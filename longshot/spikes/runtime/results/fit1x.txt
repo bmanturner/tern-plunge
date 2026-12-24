@@ -1,0 +1,14 @@
+fit 596x659 s=1 n=1 sens=2 canvas
+fit 796x959 s=2 n=2 sens=4 canvas
+fit 1146x1259 s=3 n=3 sens=6 canvas
+fit 446x519 s=1 n=4 sens=10 canvas
+fit 796x959 s=2 n=1 sens=2 canvas
+fit 796x959 s=2 n=1 sens=2 zoom
+fit 796x959 s=2 n=1 sens=2 css
+fit-a.png: dpr=1 css_scale=1 device_px_per_vpx=1 origin=(741,279)css aligned=True checker bad/n/colors=(0, 1024, 2) tile=(0, 256, 2) bottom=(0, 130, 1) right=(0, 57, 1) -> CRISP
+fit-b.png: dpr=1 css_scale=2 device_px_per_vpx=2 origin=(881,339)css aligned=True checker bad/n/colors=(0, 4096, 2) tile=(0, 1024, 2) bottom=(0, 832, 1) right=(0, 716, 1) -> CRISP
+fit-c.png: dpr=1 css_scale=3 device_px_per_vpx=3 origin=(1246,399)css aligned=True checker bad/n/colors=(0, 9216, 2) tile=(0, 2304, 2) bottom=(0, 2871, 1) right=(0, 1611, 1) -> CRISP
+fit-d.png: dpr=1 css_scale=1 device_px_per_vpx=1 origin=(516,209)css aligned=True checker bad/n/colors=(0, 1024, 2) tile=(0, 256, 2) bottom=(0, 137, 1) right=(0, 64, 1) -> CRISP
+mode-canvas.png: dpr=1 css_scale=2 device_px_per_vpx=2 origin=(881,339)css aligned=True checker bad/n/colors=(0, 4096, 2) tile=(0, 1024, 2) bottom=(0, 832, 1) right=(0, 716, 1) -> CRISP
+mode-css.png: dpr=1 css_scale=2 device_px_per_vpx=2 origin=(881,339)css aligned=True checker bad/n/colors=(0, 4096, 2) tile=(0, 1024, 2) bottom=(0, 872, 1) right=(0, 716, 1) -> CRISP
+mode-zoom.png: dpr=1 css_scale=2 device_px_per_vpx=2 origin=(881,339)css aligned=True checker bad/n/colors=(3808, 4096, 5) tile=(1024, 1024, 1) bottom=(858, 858, 1) right=(716, 716, 1) -> BLUR

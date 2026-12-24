@@ -1,0 +1,35 @@
+--- after 3s real time, heartbeat 16 ms, sound button s1
+every=118 upd=356 seq=213 gaps=0
+every_same=1 steps=204
+simA=3088.5 simB=3049.0
+snd=190 req=168 fired=168
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+host beats=192 P=16 span_v=3080.2 span_w=3060.8 late_skips=0
+beat_gap_v n=192 mean=16.086 p50=14.133 p95=26.219 max=28.117 min=8.333
+beat_gap_w n=192 mean=15.997 p50=14.294 p95=26.204 max=37.943 min=0.291
+beat_cost_w n=192 mean=0.016 p50=0.015 p95=0.026 max=0.045 min=0.001
+model_cost_w n=540 mean=0.002 p50=0.001 p95=0.006 max=0.017 min=0.000
+seen_stale_v n=162 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+seen_stale_w n=162 mean=0.917 p50=0.910 p95=1.404 max=2.330 min=0.119
+snd_delay_v n=185 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+snd_delay_w n=185 mean=0.917 p50=0.904 p95=1.398 max=2.326 min=0.116
+snd_delay_beats n=185 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+helper_rtt_w n=190 mean=0.624 p50=0.627 p95=1.037 max=1.134 min=0.054
+snd_recv=190 acks=190 qn=190 qack=189 cols=73 rows=38 rs=1 busy=nil
+init#1  saved=false
+bundle every=118,upd=356,seq=213,gaps=0,same=1,simA=3088.5,simB=3049.0,steps=204,snd=190,req=168,fired=168,kdx=0,kux=0,sfocus=3,sblur=3,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 0@3
+--- after a 300 ms busy host handler and 1 s real time
+every=148 upd=441 seq=259 gaps=0
+every_same=1 steps=253
+simA=4094.6 simB=4094.6
+snd=239 req=206 fired=206
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+host beats=238 P=16 span_v=4086.3 span_w=4147.8 late_skips=1
+beat_gap_v n=238 mean=17.204 p50=14.110 p95=26.219 max=288.009 min=8.333
+beat_gap_w n=238 mean=17.386 p50=14.229 p95=26.204 max=347.308 min=0.291
+snd_delay_v n=234 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+snd_delay_w n=234 mean=0.933 p50=0.892 p95=1.398 max=13.065 min=0.116
+snd_delay_beats n=234 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000

@@ -1,0 +1,31 @@
+# clock33: tern shot scen/clock33.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=120 upd=61 seq=66 gaps=0
+every_same=59 steps=123
+simA=1983.3 simB=2000.0
+count16=2000.0
+snd=20 req=22 fired=0
+reissue=21 waitmax=3
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=3 sblur=2
+q=0 lost=0 acks=0 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+## host summary at the end
+host beats=60 P=33 span_v=1983.3 span_w=6.6 late_skips=0
+beat_gap_v n=60 mean=33.056 p50=33.333 p95=33.333 max=33.333 min=25.000
+beat_gap_w n=60 mean=0.114 p50=0.071 p95=0.231 max=1.087 min=0.059
+beat_cost_w n=60 mean=0.001 p50=0.001 p95=0.002 max=0.003 min=0.001
+model_cost_w n=61 mean=0.000 p50=0.000 p95=0.001 max=0.001 min=0.000
+seen_stale_v n=0
+seen_stale_w n=0
+snd_delay_v n=20 mean=1021.250 p50=975.000 p95=1866.667 max=1966.667 min=83.333
+snd_delay_w n=20 mean=2.909 p50=2.611 p95=5.388 max=6.107 min=0.580
+snd_delay_beats n=20 mean=30.450 p50=29.000 p95=56.000 max=59.000 min=2.000
+helper_rtt_w n=0
+snd_recv=20 acks=0 qn=0 qack=0 cols=73 rows=39 rs=1 busy=nil
+init#1  saved=false
+bundle every=120,upd=61,seq=66,gaps=0,same=59,simA=1983.3,simB=2000.0,steps=123,snd=20,req=22,fired=0,kdx=0,kux=0,sfocus=2,sblur=2,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 0@66

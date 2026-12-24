@@ -1,0 +1,57 @@
+# relaysc: tern shot scen/relaysc.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=60 upd=68 seq=61 gaps=0
+every_same=1 steps=57
+simA=966.7 simB=966.7
+count16=1000.0
+snd=9 req=10 fired=10
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=1 sblur=0
+q=9 lost=0 acks=9 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=129 upd=145 seq=133 gaps=0
+every_same=1 steps=126
+simA=2113.3 simB=2096.7
+count16=2150.0
+snd=21 req=22 fired=22
+reissue=0 waitmax=0
+kd=31 ku=31 kdx=31 kux=31
+kdtgt stage:31
+sfocus=1 sblur=0
+q=20 lost=0 acks=20 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=191 upd=210 seq=198 gaps=0
+every_same=1 steps=189
+simA=3155.0 simB=3138.3
+count16=3183.3
+snd=81 req=42 fired=22
+reissue=19 waitmax=3
+kd=31 ku=31 kdx=31 kux=31
+kdtgt stage:31
+sfocus=2 sblur=1
+q=21 lost=0 acks=21 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+## host summary at the end
+host beats=180 P=16 span_v=2880.0 span_w=38.3 late_skips=0
+beat_gap_v n=179 mean=15.996 p50=16.667 p95=16.667 max=16.667 min=8.333
+beat_gap_w n=179 mean=0.130 p50=0.072 p95=0.292 max=2.544 min=0.042
+beat_cost_w n=180 mean=0.001 p50=0.001 p95=0.002 max=0.008 min=0.001
+model_cost_w n=225 mean=0.000 p50=0.000 p95=0.001 max=0.003 min=0.000
+seen_stale_v n=22 mean=1.106 p50=0.000 p95=8.333 max=8.333 min=0.000
+seen_stale_w n=22 mean=0.103 p50=0.087 p95=0.162 max=0.214 min=0.069
+snd_delay_v n=21 mean=1.159 p50=0.000 p95=8.333 max=8.333 min=0.000
+snd_delay_w n=21 mean=0.098 p50=0.085 p95=0.159 max=0.210 min=0.067
+snd_delay_beats n=21 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+helper_rtt_w n=21 mean=0.083 p50=0.084 p95=0.098 max=0.098 min=0.062
+snd_recv=21 acks=21 qn=21 qack=20 cols=73 rows=39 rs=1 busy=nil
+init#1  saved=false
+bundle every=129,upd=145,seq=133,gaps=0,same=1,simA=2113.3,simB=2096.7,steps=126,snd=21,req=22,fired=21,kdx=31,kux=31,sfocus=1,sblur=0,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 0@3

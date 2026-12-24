@@ -1,0 +1,70 @@
+# rate-relay2: tern shot scen/rate-relay2.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=60 upd=70 seq=61 gaps=0
+every_same=1 steps=57
+simA=966.7 simB=966.7
+count16=1000.0
+snd=9 req=10 fired=10
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=1 sblur=1
+q=9 lost=0 acks=9 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=120 upd=148 seq=124 gaps=0
+every_same=1 steps=118
+simA=1975.0 simB=1975.0
+count16=2000.0
+snd=29 req=30 fired=30
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=2 sblur=2
+q=29 lost=0 acks=29 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=180 upd=220 seq=187 gaps=0
+every_same=1 steps=178
+simA=2983.3 simB=2966.7
+count16=3000.0
+snd=59 req=60 fired=60
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=3 sblur=3
+q=58 lost=0 acks=58 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=240 upd=300 seq=249 gaps=0
+every_same=1 steps=238
+simA=3975.0 simB=3975.0
+count16=4000.0
+snd=119 req=120 fired=120
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=4 sblur=4
+q=119 lost=0 acks=119 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+## host summary at the end
+host beats=249 P=16 span_v=3991.7 span_w=61.0 late_skips=0
+beat_gap_v n=248 mean=16.028 p50=16.667 p95=16.667 max=16.667 min=8.333
+beat_gap_w n=248 mean=0.184 p50=0.166 p95=0.317 max=2.620 min=0.045
+beat_cost_w n=249 mean=0.001 p50=0.001 p95=0.002 max=0.009 min=0.001
+model_cost_w n=489 mean=0.000 p50=0.000 p95=0.001 max=0.010 min=0.000
+seen_stale_v n=120 mean=0.069 p50=0.000 p95=0.000 max=8.333 min=0.000
+seen_stale_w n=120 mean=0.122 p50=0.114 p95=0.179 max=0.219 min=0.098
+snd_delay_v n=119 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+snd_delay_w n=119 mean=0.119 p50=0.112 p95=0.177 max=0.216 min=0.096
+snd_delay_beats n=119 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+helper_rtt_w n=118 mean=0.104 p50=0.104 p95=0.137 max=0.181 min=0.063
+snd_recv=119 acks=118 qn=118 qack=118 cols=73 rows=39 rs=1 busy=nil
+init#1  saved=false
+bundle every=239,upd=299,seq=249,gaps=0,same=1,simA=3975.0,simB=3958.3,steps=238,snd=119,req=120,fired=119,kdx=0,kux=0,sfocus=4,sblur=4,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 0@3

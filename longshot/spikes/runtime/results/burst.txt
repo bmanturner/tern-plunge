@@ -1,0 +1,44 @@
+# burst: tern shot scen/burst.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=32 upd=39 seq=33 gaps=0
+every_same=1 steps=30
+simA=516.7 simB=500.0
+count16=533.3
+snd=5 req=6 fired=6
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=2 sblur=2
+q=54 lost=0 acks=4 evs=50
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=50 upd=62 seq=52 gaps=0
+every_same=1 steps=48
+simA=816.7 simB=800.0
+count16=833.3
+snd=8 req=9 fired=9
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=3 sblur=3
+q=257 lost=72 acks=7 evs=178
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+## host summary at the end
+host beats=52 P=16 span_v=833.3 span_w=32.2 late_skips=0
+beat_gap_v n=51 mean=16.013 p50=16.667 p95=16.667 max=16.667 min=8.333
+beat_gap_w n=51 mean=0.323 p50=0.098 p95=1.839 max=4.865 min=0.045
+beat_cost_w n=52 mean=0.001 p50=0.001 p95=0.003 max=0.006 min=0.001
+model_cost_w n=322 mean=0.000 p50=0.000 p95=0.001 max=0.004 min=0.000
+seen_stale_v n=9 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+seen_stale_w n=9 mean=0.156 p50=0.142 p95=0.227 max=0.227 min=0.109
+snd_delay_v n=8 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+snd_delay_w n=8 mean=0.144 p50=0.131 p95=0.223 max=0.223 min=0.107
+snd_delay_beats n=8 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+helper_rtt_w n=7 mean=0.087 p50=0.083 p95=0.126 max=0.126 min=0.067
+snd_recv=8 acks=7 qn=257 qack=257 cols=73 rows=39 rs=1 busy=nil
+init#1  saved=false
+bundle every=50,upd=62,seq=52,gaps=0,same=1,simA=816.7,simB=800.0,steps=48,snd=8,req=9,fired=8,kdx=0,kux=0,sfocus=3,sblur=3,qlost=72,evs=178
+mounts 1 (model seq at mount @ host seq when heard): 0@3

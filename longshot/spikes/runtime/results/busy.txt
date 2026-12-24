@@ -1,0 +1,31 @@
+# busy: tern shot scen/busy.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=51 upd=53 seq=55 gaps=0
+every_same=1 steps=50
+simA=833.3 simB=816.7
+count16=850.0
+snd=8 req=14 fired=0
+reissue=13 waitmax=3
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=3 sblur=2
+q=0 lost=0 acks=0 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=0
+err
+## host summary at the end
+host beats=55 P=16 span_v=975.0 span_w=1516.5 late_skips=0
+beat_gap_v n=54 mean=15.895 p50=16.667 p95=16.667 max=16.667 min=8.333
+beat_gap_w n=54 mean=28.065 p50=0.062 p95=0.376 max=1500.592 min=0.013
+beat_cost_w n=55 mean=0.001 p50=0.001 p95=0.003 max=0.010 min=0.001
+model_cost_w n=58 mean=0.000 p50=0.000 p95=0.001 max=0.002 min=0.000
+seen_stale_v n=0
+seen_stale_w n=0
+snd_delay_v n=8 mean=379.167 p50=325.000 p95=725.000 max=725.000 min=25.000
+snd_delay_w n=8 mean=565.212 p50=2.014 p95=1504.845 max=1504.845 min=0.762
+snd_delay_beats n=8 mean=23.250 p50=20.000 p95=45.000 max=45.000 min=1.000
+helper_rtt_w n=0
+snd_recv=8 acks=0 qn=0 qack=0 cols=73 rows=39 rs=0 busy=1500ms@seq24
+init#1  saved=false
+bundle every=51,upd=53,seq=55,gaps=0,same=1,simA=833.3,simB=816.7,steps=50,snd=8,req=14,fired=0,kdx=0,kux=0,sfocus=2,sblur=2,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 2@55

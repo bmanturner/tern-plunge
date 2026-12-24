@@ -1,0 +1,57 @@
+# focuslosssc: tern shot scen/focuslosssc.txt --size 1200x700@1 (virtual time)
+## bundle readout (boxes, in order)
+every=15 upd=18 seq=15 gaps=0
+every_same=1 steps=13
+simA=225.0 simB=225.0
+count16=250.0
+snd=2 req=3 fired=3
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=1 sblur=0
+q=2 lost=0 acks=2 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=45 upd=54 seq=46 gaps=0
+every_same=1 steps=43
+simA=725.0 simB=725.0
+count16=750.0
+snd=7 req=8 fired=8
+reissue=0 waitmax=0
+kd=0 ku=0 kdx=0 kux=0
+kdtgt
+sfocus=1 sblur=1
+q=7 lost=0 acks=7 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+every=67 upd=80 seq=70 gaps=0
+every_same=1 steps=66
+simA=1108.3 simB=1091.7
+count16=1116.7
+snd=11 req=12 fired=12
+reissue=0 waitmax=0
+kd=1 ku=1 kdx=1 kux=1
+kdtgt stage:1
+sfocus=2 sblur=1
+q=10 lost=0 acks=10 evs=0
+fit 0x0 s=0 n=0 sens=0 canvas
+measreq=0 senshit=0 rs=1
+err
+## host summary at the end
+host beats=70 P=16 span_v=1125.0 span_w=30.5 late_skips=0
+beat_gap_v n=69 mean=16.063 p50=16.667 p95=16.667 max=16.667 min=8.333
+beat_gap_w n=69 mean=0.212 p50=0.107 p95=0.400 max=2.922 min=0.051
+beat_cost_w n=70 mean=0.001 p50=0.001 p95=0.003 max=0.008 min=0.001
+model_cost_w n=94 mean=0.000 p50=0.000 p95=0.001 max=0.003 min=0.000
+seen_stale_v n=12 mean=1.389 p50=0.000 p95=8.333 max=8.333 min=0.000
+seen_stale_w n=12 mean=0.108 p50=0.101 p95=0.143 max=0.143 min=0.085
+snd_delay_v n=11 mean=0.758 p50=0.000 p95=8.333 max=8.333 min=0.000
+snd_delay_w n=11 mean=0.101 p50=0.098 p95=0.126 max=0.126 min=0.083
+snd_delay_beats n=11 mean=0.000 p50=0.000 p95=0.000 max=0.000 min=0.000
+helper_rtt_w n=10 mean=0.108 p50=0.073 p95=0.284 max=0.284 min=0.061
+snd_recv=11 acks=10 qn=10 qack=10 cols=73 rows=39 rs=1 busy=nil
+init#1  saved=false
+bundle every=67,upd=80,seq=70,gaps=0,same=1,simA=1108.3,simB=1091.7,steps=66,snd=11,req=12,fired=11,kdx=1,kux=1,sfocus=2,sblur=1,qlost=0,evs=0
+mounts 1 (model seq at mount @ host seq when heard): 0@3
