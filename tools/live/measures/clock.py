@@ -73,8 +73,9 @@ def wait_ready(session, timeout=READY_S):
     why = "never polled"
     deadline = time.monotonic() + timeout
     while True:
-        code, _ = session.ctl("tree", LOADED, allow_fail=True)
-        if code != 0:
+        code, out = session.ctl("tree", LOADED, allow_fail=True)
+        found = _json(out) if code == 0 else None
+        if not isinstance(found, dict) or not found.get("count"):  # no match is `{"ok":true,"count":0}`
             why = "stage not loaded"
         else:
             code, out = session.ctl("tree", ".bench-status", allow_fail=True)

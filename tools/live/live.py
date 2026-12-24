@@ -9,6 +9,8 @@ and the measuring step (a module in tools/live/measures/, given by `--measure`).
 
 Usage:
   python3 tools/live/live.py --game bench --block "Plunge Bench" --measure clock [--dry-run] [--wait S]
+  python3 tools/live/live.py --game dungeon --block "Plunge Dungeon" --measure demo
+  python3 tools/live/live.py --game platformer --block "Plunge Platformer" --measure demo
   python3 tools/live/live.py --check-only     # print the idle/lock gate and exit
 
 One process, one gate: `--wait S` re-checks the start gate every 60 s for up to S seconds and, the moment
@@ -22,7 +24,8 @@ Ownership and limits:
   * a session quota (out/live/quota.json, at most 20 in the run): reserved just before the link, the
     first live side effect; a postponed check (gate closed, exit 3) consumes nothing; none left exits 5.
   * a fresh run directory and control socket per launch; an existing `plunge-dev` link aborts.
-  * the frozen package is built with `--max-gain 0.2` (the brief's speaker limit); a game whose helper
+  * only the games in GAME_GAIN run; the frozen package is built with that game's `--max-gain`: 0.2 for
+    the bench (the brief's speaker limit), 0 (silent) for the demos, which loop music; a game whose helper
     cannot take the cap is refused.
 
 Gates (any failure is an abort: send only `quit` to the window; once its process has exited, close by id
@@ -75,9 +78,9 @@ IDLE_AFTER_WAKE = 65.0  # after our own wake, idle must climb back to this befor
 WAKE_RECOVER_S = 120
 LOCAL_LIMIT = 2 ** 44  # remote panes' ids sit above 2^44
 QUOTA_MAX = 20
-LIVE_MAX_GAIN = 0.2
+GAME_GAIN = {"bench": 0.2, "dungeon": 0.0, "platformer": 0.0}  # the helper's gain cap per live game
 POLL_S = 60.0
-NON_INPUT = frozenset(("state", "tree", "perf", "shot"))  # control commands that send no input
+NON_INPUT = frozenset(("state", "tree", "perf", "shot", "expect-node"))  # control commands that send no input
 
 EXIT_OK, EXIT_FAILED, EXIT_POSTPONED, EXIT_BUSY, EXIT_QUOTA = 0, 1, 3, 4, 5
 
@@ -562,7 +565,7 @@ class Session:
         os.makedirs(self.rundir)
         pkg = os.path.join(self.dir, "pkg")
         code, out, err = sh([sys.executable, os.path.join(self.root, "tools", "build.py"), self.args.game,
-                             "--out", pkg, "--max-gain", "%g" % LIVE_MAX_GAIN, "--quiet"], timeout=600)
+                             "--out", pkg, "--max-gain", "%g" % GAME_GAIN[self.args.game], "--quiet"], timeout=600)
         self.log("build", code=code, out=(out + err).strip()[-400:])
         if code != 0 or not os.path.isfile(os.path.join(pkg, "plugin.toml")):
             raise Stop("frozen build failed")
@@ -589,7 +592,8 @@ class Session:
         self.log("frozen", pkg=pkg, block=self.block_ident)
 
     def check_gain_cap(self, pkg):
-        """A package that ships the helper must pass it `--max-gain` <= LIVE_MAX_GAIN, last one winning."""
+        """A package that ships the helper must pass it `--max-gain` <= the game's cap, last one winning."""
+        cap = GAME_GAIN[self.args.game]
         if not os.path.exists(os.path.join(pkg, "bin", "plunge-helper")):
             return
         host = os.path.join(pkg, "host.luau")
@@ -601,11 +605,11 @@ class Session:
         args = re.findall(r'"((?:[^"\\]|\\.)*)"', line or "")
         gains = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--max-gain"]
         try:
-            ok = bool(gains) and float(gains[-1]) <= LIVE_MAX_GAIN
+            ok = bool(gains) and float(gains[-1]) <= cap
         except ValueError:
             ok = False
         if not ok:
-            raise Stop("frozen package's helper is not capped at gain %g" % LIVE_MAX_GAIN)
+            raise Stop("frozen package's helper is not capped at gain %g" % cap)
 
     # -- the session
 
@@ -1036,7 +1040,7 @@ def load_measure(name, root=ROOT):
 
 def main(argv=None, live_dir=None, root=ROOT):
     ap = argparse.ArgumentParser(prog="tools/live/live.py")
-    ap.add_argument("--game", default="bench")
+    ap.add_argument("--game", default="bench", choices=sorted(GAME_GAIN))
     ap.add_argument("--block", default="Plunge Bench")
     ap.add_argument("--measure", default=None)
     ap.add_argument("--size", default="1480x900")
