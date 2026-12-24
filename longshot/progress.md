@@ -97,6 +97,26 @@ Review:
 - Registering camera broke other modules' tests that pinned raw layer items: camera now skips identity
   wrappers. Registry test pinned an absolute feature index; made relative.
 
+### Cycle 3: features B, staged loading, bench (committed f6d352e, a9b711c)
+
+Checklist items that applied: builtins (probe before relying on canvas features: done for inks/paths);
+headless-vs-real (bench + `tools/live/measures/clock.py` carry the timing checks to the live session).
+
+Result (green for engine, hello, bench): features 10, 11, 13–25 with unit tests and docs; restart/restore
+hooks across features (`game:restart`, `game:restore`, `plunge.record/replay/hash`); agent CLI
+`tools/play.py`; adapter staged loading (bundle chunks ≤64 KiB, one per 16 ms callback, `data-loaded`),
+post filter time, hot reload through block `save`, fake pads via `helperArgs`; bench block.
+
+Review:
+- With all features registered the bundle faulted at init ("UI initialization exceeded 50ms" at 383 KB,
+  below the spike's 450 KB). Fixed by staged loading; the bench scenario now guards it.
+- Canvas `path` items draw nothing; 8-digit hex alpha works; `rgb()` inks fault. Lighting was redesigned
+  mid-flight from paths to rect bands (probe recorded in `longshot/spikes/globals/FINDINGS.md`).
+- Restore round-trips needed hooks from seven feature owners, discovered only when StateTools landed;
+  a second round of messages fixed them. Lesson: define cross-cutting hooks before fanning out features.
+- I sent one garbled message to an agent (placeholder path); it asked back. Re-read messages before sending.
+- `game:advance` kept running catch-up steps after a step paused the game: fixed (found by Gallery).
+
 ## Choices made alone
 
 - Layout, conventions, core seams and helper protocol: `docs/design/architecture.md`.
@@ -106,6 +126,14 @@ Review:
 - Adapter design follows the runtime spike's Recommendation: host heartbeat every 16 ms drives the simulation
   from the bundle's `update`; `ui.every` is a watchdog; outgoing messages go through a focus ping-pong relay;
   the pane is measured with scroll sensors; the host model carries a sequenced queue (cap 256).
+
+- Lighting is drawn from rect bands (canvas paths draw nothing); soft edges in `rings` levels.
+- 2.5D is canvas "mode 7" (one clip+transform per band) plus parallax strips, not CSS 3D (brief: CSS
+  transforms may blur canvas; per-frame CSS values would need inline style).
+- Bundles load in stages after mount (a short loading state shows first).
+- Hot reload keeps state by relaying a snapshot about once a second to the host's block `save`.
+- Debug keys F1–F4 are on by default in every game (`debug = { keys = false }` turns them off).
+- Save data's `ready` is a method (`save:ready()`), not a field.
 
 ## Needs the user
 

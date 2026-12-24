@@ -21,6 +21,10 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 - Before writing code that runs in a Tern VM, check its builtin set, not only its APIs (UI bundle: `longshot/spikes/globals/FINDINGS.md`; `tools/test.py` lint now rejects the missing ones in shipped Luau). Aim: have spikes probe the VM's builtins. (Cycle 1: the kernel used `setmetatable`, which the UI bundle lacks; found only when the first build faulted in Tern.)
 - Before trusting a contradiction of a ground fact from a headless run, put it on the live-check list instead of acting on it. (Cycle 1: the runtime spike found CSS `transform: scale` crisp headless, against the brief.)
 
+- Before fanning out features that share a lifecycle (restore, restart, serialization), define the cross-cutting hooks in the contract first. (Cycle 3: seven feature owners had to add restore hooks after StateTools landed.)
+- Before relying on a canvas or CSS capability for a feature design, probe it headless in one tiny package. (Cycle 3: lighting was designed on `path` items, which draw nothing.)
+- Before measuring load limits, measure with the full engine registered, not the smoke game. (Cycle 3: init budget faulted at 383 KB once every feature was in.)
+
 ## Hand-over and repository
 
 - Aim: for any action on the user's machine that repeats during the run, settle when it may happen (user idle, display state) and how often, not only whether. (The fresh reader caught this late.)
