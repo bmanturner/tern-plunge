@@ -35,13 +35,15 @@ class FakeProc:
 
     def terminate(self):
         self.world.calls.append(("terminate", self.pid))
-        self.returncode = -15
-        self.world.alive = False
+        if not self.world.stubborn:
+            self.returncode = -15
+            self.world.alive = False
 
     def kill(self):
         self.world.calls.append(("kill", self.pid))
-        self.returncode = -9
-        self.world.alive = False
+        if not self.world.stubborn:
+            self.returncode = -9
+            self.world.alive = False
 
 
 class World:
@@ -73,6 +75,9 @@ class World:
         self.display_code, self.display_out = 0, "0\n"
         self.woke_at = None  # caffeinate resets the idle time; it then climbs with the clock
         self.touch_after_wake = False  # someone uses the machine right after our wake
+        self.touch_at_after_wake = None  # seconds after the wake when someone touches it once
+        self.stubborn = False  # the window process ignores quit, terminate and kill
+        self.signal_in_launch = None  # a signal delivered while the process is being created
         self.lock_after_wake = False
         self.socket_never = False  # the window never answers on its socket
         self.interrupt_in_startup = False  # Ctrl-C while we wait for the socket
@@ -107,6 +112,9 @@ class World:
         self.calls.append(("launch",) + tuple(cmd))
         assert cmd[:2] == ["tern", "--control"]
         self.sock, self.rundir = cmd[2], cmd[3]
+        open(self.sock, "w").close()  # stands in for the window's socket file
+        if self.signal_in_launch is not None:
+            os.kill(os.getpid(), self.signal_in_launch)
         os.makedirs(env["STENCIL_LOG_DIR"], exist_ok=True)
         self.logf = os.path.join(env["STENCIL_LOG_DIR"], "tern.log")
         with open(self.logf, "w") as f:
@@ -136,6 +144,8 @@ class World:
                 "focused": {"id": self.focused, "label": label, "cwd": self.rundir}}
 
     def _quit(self):
+        if self.stubborn:
+            return
         self.alive = False
         self.proc.returncode = 0
         self.detached = [s for s in self.ours if s["tabs"]]
@@ -193,6 +203,8 @@ class World:
                 idle = self.idle
                 if self.woke_at is not None:
                     idle = 3.0 if self.touch_after_wake else self.t - self.woke_at
+                    if self.touch_at_after_wake is not None and idle > self.touch_at_after_wake:
+                        idle -= self.touch_at_after_wake  # reset by a touch, then climbing again
                 return self.idle_probe_code, '  | "HIDIdleTime" = %d\n' % int(idle * 1e9), ""
             if cmd[1:3] == ["-n", "Root"]:
                 user = {"kCGSSessionOnConsoleKey": True}
@@ -396,6 +408,22 @@ class LiveTest(unittest.TestCase):
                 self.assertFalse(any(c[0] in ("tern", "launch") for c in self.w.calls))
                 self.assertEqual(self.quota_used(), 0)
 
+    def test_idle_lower_than_the_time_since_the_wake_is_real_input(self):
+        self.w.display_out = "1\n"
+        self.w.touch_at_after_wake = 20  # idle resets 20 s after the wake, then climbs past 65 s in time
+        self.assertEqual(self.run_live("--wait", "0"), live.EXIT_POSTPONED)
+        self.assertIn("input after the wake", self.report()["result"])
+        self.assertFalse(any(c[0] in ("tern", "launch") for c in self.w.calls))
+        self.assertEqual(self.quota_used(), 0)
+
+    def test_input_one_second_after_the_wake_postpones(self):
+        self.w.display_out = "1\n"
+        self.w.touch_at_after_wake = 1  # idle stays 1 s behind the time since the wake
+        self.assertEqual(self.run_live("--wait", "0"), live.EXIT_POSTPONED)
+        self.assertIn("input after the wake", self.report()["result"])
+        self.assertFalse(any(c[0] in ("tern", "launch") for c in self.w.calls))
+        self.assertEqual(self.quota_used(), 0)
+
     def test_no_idle_exemption_after_a_wake_during_the_session(self):
         self.w.display_out = "1\n"
         self.w.idle_after_open = 59.0
@@ -523,6 +551,38 @@ class LiveTest(unittest.TestCase):
         self.assertIn("interrupted", r["result"])
         self.assertTrue(r["facts"]["window_exited"])
 
+    def test_signal_during_process_creation_still_records_and_stops_the_process(self):
+        import signal
+        self.w.signal_in_launch = signal.SIGINT
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertIn(("terminate", 900), self.w.calls)
+        self.assertNotIn("quit", self.w.ctl_verbs())
+        r = self.report()
+        self.assertIn("interrupted", r["result"])
+        self.assertTrue(r["facts"]["window_exited"])
+        self.assertFalse(os.path.exists(self.w.sock))
+
+    def test_failed_quit_terminates_our_child_then_removes_the_socket(self):
+        self.w.prompt_at_launch = True
+        self.w.fail_ctl = {"quit"}
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertIn(("terminate", 900), self.w.calls)
+        r = self.report()
+        self.assertTrue(r["facts"]["window_exited"])
+        self.assertFalse(os.path.exists(self.w.sock))
+        self.assertIn("quit failed", r["result"])
+
+    def test_window_that_will_not_exit_keeps_its_socket_and_needs_the_user(self):
+        self.w.prompt_at_launch = True
+        self.w.stubborn = True
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertIn(("kill", 900), self.w.calls)
+        self.assertTrue(os.path.exists(self.w.sock))
+        r = self.report()
+        self.assertFalse(r["facts"]["window_exited"])
+        self.assertTrue(any("socket" in n and "kept" in n for n in r["needs_user"]))
+        self.assertIn("Needs the user", r["progress_line"])
+
     def test_socket_that_never_appears_terminates_our_process(self):
         self.w.socket_never = True
         self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
@@ -632,7 +692,8 @@ class LiveTest(unittest.TestCase):
         unlink_at = self.w.index(("tern", "plugin", "unlink", "plunge-dev"))
         self.assertIn(("tern", "plugin", "list", "--json"), self.w.calls[unlink_at:])
         self.assertIn(("tern", "ls", "--json"), self.w.calls[unlink_at:])
-        self.assertTrue(any("window process" in n for n in r["needs_user"]))
+        self.assertIn(("terminate", 900), self.w.calls)  # quit blew up: our own child is stopped instead
+        self.assertTrue(r["facts"]["window_exited"])
         self.assertTrue(any("link state" in n for n in r["needs_user"]))
         self.assertEqual(self.w.closes(), [])
 

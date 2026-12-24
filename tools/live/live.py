@@ -204,14 +204,20 @@ def start_gate():
     code, _, err = sh(["caffeinate", "-u", "-t", "5"], timeout=15)
     if code != 0:
         return False, "display wake failed: %s" % err.strip()[:200]
+    wake_end = clock()  # right after caffeinate returns: its idle resets are all at or before this
     lock = lock_state()
     if lock != "unlocked":
         return False, "screen %s after wake" % lock
-    deadline = clock() + WAKE_RECOVER_S
+    deadline = wake_end + WAKE_RECOVER_S
     while True:
+        # the wake's last idle reset is at or before wake_end, so idle (probed after this) must be >= elapsed;
+        # anything lower is real input
+        elapsed = clock() - wake_end
         idle = idle_seconds()
         if idle is None:
             return False, "idle probe failed after wake"
+        if idle < elapsed:
+            return False, "input after the wake (idle %.1f s, %.1f s since the wake)" % (idle, elapsed)
         lock = lock_state()
         if lock != "unlocked":
             return False, "screen %s after wake" % lock
@@ -618,7 +624,15 @@ class Session:
             raise Stop("control socket %s appeared before our launch" % self.sock)
         self.sock_ours = True
         self.launched = True  # set before the launch: an exception inside it still gets the exit check
-        self.proc = launch(["tern", "--control", self.sock, self.rundir], os.path.join(self.dir, "window.log"), env)
+        self._deferring = True  # a signal must not land between the process's creation and self.proc
+        try:
+            self.proc = launch(["tern", "--control", self.sock, self.rundir], os.path.join(self.dir, "window.log"),
+                               env)
+        finally:
+            self._deferring = False
+        if self._pending_signal is not None:
+            signum, self._pending_signal = self._pending_signal, None
+            raise KeyboardInterrupt("signal %d" % signum)
         for _ in range(150):
             if self.proc.poll() is not None:
                 raise Stop("window process exited (%s) before its socket appeared" % self.proc.returncode)
@@ -834,16 +848,23 @@ class Session:
             if self._stage("close-ours", self.close_ours) is not True:
                 facts["aborted"] = True
                 facts["close_failed"] = True
+        exited = None
         if self.socket_seen:
             facts["quit_ok"] = self._stage("quit", self.send_quit)
-        elif self.proc is not None:
+            exited = self._stage("window-exit", self.wait_exit) if facts["quit_ok"] else False
+        elif self.launched:
+            exited = False if self.proc is not None else self._stage("window-exit", self.wait_exit)
+        if self.launched and not exited and self.proc is not None and self.proc.pid != self.app_pid:
+            # no quit, a failed one, or a window that would not go: stop the child we launched (its pid is ours)
             facts["terminated"] = self._stage("terminate", self.terminate)
-        facts["window_exited"] = self._stage("window-exit", self.wait_exit) if self.launched else None
-        if self.launched and not facts["window_exited"]:
-            facts["window_exited"] = False
+            exited = self._stage("window-exit", self.wait_exit)
+        facts["window_exited"] = bool(exited) if self.launched else None
         facts["unlink_ok"] = self._stage("unlink", self.unlink) if self.link_pending else None
         if self.sock_ours:
-            self._stage("socket", lambda: os.path.lexists(self.sock) and os.remove(self.sock))
+            if facts["window_exited"] is not False:
+                self._stage("socket", lambda: os.path.lexists(self.sock) and os.remove(self.sock))
+            elif os.path.lexists(self.sock):
+                facts["socket_kept"] = self.sock  # its window may still be listening on it
         facts["link_after"] = self._stage("link-after", link_state) or "unknown"
         facts["leftover"] = self._stage("leftovers", self.leftovers)
         if self.client is not None:
@@ -895,6 +916,8 @@ class Session:
         if self.launched:
             if not facts.get("window_exited"):
                 needs_user.append("window process %s still running or unverified" % getattr(self.proc, "pid", "?"))
+        if facts.get("socket_kept"):
+            needs_user.append("control socket %s kept: its window did not exit" % facts["socket_kept"])
         if self.link_pending:
             if not facts.get("unlink_ok") and facts.get("link_after") != "absent":
                 needs_user.append("unlink of %s failed" % PLUGIN_ID)
