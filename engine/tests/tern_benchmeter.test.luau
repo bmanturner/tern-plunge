@@ -81,21 +81,51 @@ t.test("controls map to keys; publish mirrors changed values only", function()
 	t.eq(benchmeter.clicked("stage"), nil)
 	local attrs: { [string]: string } = {}
 	local writes = 0
-	local text = ""
+	local texts: { [string]: string } = {}
+	local order: { string } = {}
 	local ui: any = {
-		attr = function(_k: string, name: string, value: string)
+		el = function(k: string, parent: string, _tag: string)
+			assert(texts[k] == nil, "el on a live key " .. k)
+			texts[k] = ""
+			if string.sub(k, 1, 12) == benchmeter.STATUS then
+				assert(parent == benchmeter.PANEL, k)
+				table.insert(order, k)
+			end
+		end,
+		classes = function(_k: string, _c: string) end,
+		bind = function(_k: string, _e: string) end,
+		attr = function(k: string, name: string, value: string)
+			assert(k == benchmeter.STATUS, "attributes live on the first status element")
 			attrs[name] = value
 			writes += 1
 		end,
-		text = function(_k: string, value: string)
-			text = value
+		text = function(k: string, value: string)
+			texts[k] = value
 		end,
 	}
+	local function joined(): string
+		local parts = {}
+		for _, k in order do
+			if texts[k] ~= "" then
+				t.truthy(#texts[k] <= benchmeter.CHUNK, texts[k])
+				table.insert(parts, texts[k])
+			end
+		end
+		return table.concat(parts, " ")
+	end
 	local m = benchmeter.new()
+	benchmeter.mount(m, ui, "stage")
 	benchmeter.update(m, { t = 0, hb = 1 })
 	benchmeter.publish(m, ui, false, 3, 0, 0, "0x0@1", 0)
 	t.eq(attrs["data-tick"], "3")
+	local text = joined()
 	t.truthy(string.find(text, "every=0 upd=1 ", 1, true) ~= nil, text)
+	local keys = {}
+	for _, kv in benchmeter.values(m, 3, 0, 0, "0x0@1", 0) do
+		table.insert(keys, kv[1] .. "=" .. kv[2])
+	end
+	t.eq(text, table.concat(keys, " "), "every key, in order, across the elements")
+	t.truthy(#order > 1, "split over several elements")
 	local first = writes
 	benchmeter.update(m, { t = 100, hb = 2 })
 	benchmeter.publish(m, ui, false, 3, 0, 0, "0x0@1", 0)

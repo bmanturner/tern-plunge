@@ -229,8 +229,10 @@ also obeys
 `{kind="bench", op="reset"|"period", ms|"busy", ms}` (period 4–1000 ms; busy spins the host thread for
 up to 1500 ms of wall time).
 
-Everything is mirrored into one `.bench-status` element: its text is `key=value` pairs (read it with
-`tern ctl tree .bench-status`), and each value is also a `data-<key>` attribute, refreshed every 250 ms
+Everything is mirrored into `.bench-status` elements (in a `.bench-panel`): their texts, joined with
+spaces, are `key=value` pairs, at most 150 chars per element because `tern ctl tree` truncates a node's
+text at about 200 (read them all with `tern ctl tree .bench-status`), and each value is also a
+`data-<key>` attribute of the first element, refreshed every 250 ms
 of host time: `tick every upd beats gaps dt sim host simhost count steps relay-req relay-fired relay-ms
 relay-beats stale-ms stale-n rtt-ms hbeats period skips busy kdx kux fit fitn` (`count` = `every` × 16.67 ms,
 what counting callbacks would give; triples are `p50/p95/max`). `.bench-bar` holds clickable controls

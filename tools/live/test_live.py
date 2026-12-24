@@ -816,7 +816,12 @@ class ClockMeasureTest(unittest.TestCase):
             text = self.texts.pop(0) if len(self.texts) > 1 else (self.texts[0] if self.texts else None)
             if text is None:
                 return self._fail(allow_fail)
-            return 0, json.dumps({"ok": True, "nodes": [{"text": text}]})
+            # Like the bundle: the status split over several `.bench-status` nodes (3 pairs each), plus an
+            # empty spare one.
+            pairs = text.split()
+            nodes = [{"class": "bench-status", "text": " ".join(pairs[i:i + 3])} for i in range(0, len(pairs), 3)]
+            nodes.append({"class": "bench-status", "text": ""})
+            return 0, json.dumps({"ok": True, "nodes": nodes})
 
         def _fail(self, allow_fail):
             if not allow_fail:

@@ -159,6 +159,9 @@ review before the first live run" (added this cycle after the first review).
   exact id (verified cwd and ids), nothing else touched; `tern ls` afterwards shows only the user's sessions.
   Fixes: wait for `data-loaded` + complete status before measuring; abort path closes verified own panes
   by id after the window exits.
+- Live session 2 (13:02, quota 2/20): gates passed, teardown clean (our panes closed by id after the window
+  exited, nothing left). Aborted after the 20 s readiness wait: `tern ctl tree` truncates node text at about
+  200 characters, so status keys after `stale-ms` never appear. Fix: status split over several nodes.
 
 ## Choices made alone
 

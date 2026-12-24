@@ -2,8 +2,9 @@
 -- Bench instrumentation for the UI adapter (docs/engine/tern-adapter.md, "Bench"). The adapter creates a
 -- meter only when the game config has `bench = true`, so other games pay nothing. It counts callbacks,
 -- beats, simulated vs host time, relays and keys, takes the host half's measurements from `model.bench`,
--- and mirrors everything into one `.bench-status` element: its text is `key=value` pairs (read with
--- `tern ctl tree .bench-status`) and each value is also a `data-<key>` attribute (for `expect-node`).
+-- and mirrors everything into `.bench-status` elements: their texts, joined, are `key=value` pairs (read
+-- with `tern ctl tree .bench-status`; each text stays within CHUNK chars because `tree` truncates a node's
+-- text at about 200), and each value is also a `data-<key>` attribute of the first one (for `expect-node`).
 -- Clickable controls in `.bench-bar` stand for the bench game's keys.
 
 export type UI = {
@@ -36,12 +37,14 @@ export type Meter = {
 	lastEcho: number?, -- host time of the last timestamp echo
 	resetPending: boolean,
 	shown: { [string]: string },
-	text: string,
+	texts: { string }, -- text shown per status element
 }
 
 local M = {}
 
-M.STATUS = "bench-status"
+M.STATUS = "bench-status" -- the first status element (it carries the data attributes); then bench-status-2, …
+M.PANEL = "bench-panel"
+M.CHUNK = 150 -- most chars of status text per element
 M.BAR = "bench-bar"
 M.PUBLISH_MS = 250 -- host ms between status updates
 M.ECHO_MS = 100 -- host ms between timestamp echoes (a relay carrying only `bs`, so idle windows have staleness samples)
@@ -82,7 +85,7 @@ function M.new(): Meter
 		lastEcho = nil,
 		resetPending = true,
 		shown = {},
-		text = "",
+		texts = {},
 	}
 end
 
@@ -250,10 +253,18 @@ function M.values(m: Meter, tick: number, requested: number, fired: number, fit:
 	}
 end
 
--- Creates the status line and the controls under `parent`.
-function M.mount(_m: Meter, ui: UI, parent: string)
-	ui.el(M.STATUS, parent, "div")
+local function statusKey(i: number): string
+	return if i == 1 then M.STATUS else M.STATUS .. "-" .. i
+end
+
+-- Creates the status panel and the controls under `parent`.
+function M.mount(m: Meter, ui: UI, parent: string)
+	ui.el(M.PANEL, parent, "div")
+	ui.classes(M.PANEL, "bench-panel")
+	ui.el(M.STATUS, M.PANEL, "div")
 	ui.classes(M.STATUS, "bench-status")
+	table.clear(m.texts)
+	m.texts[1] = ""
 	ui.el(M.BAR, parent, "div")
 	ui.classes(M.BAR, "bench-bar")
 	for _, c in M.CONTROLS do
@@ -272,19 +283,38 @@ function M.publish(m: Meter, ui: UI, force: boolean, tick: number, requested: nu
 		return
 	end
 	m.nextPublish = t + M.PUBLISH_MS
-	local parts: { string } = {}
+	local lines: { string } = {}
+	local line = ""
 	for _, kv in M.values(m, tick, requested, fired, fit, fitn) do
 		local k, v = kv[1], kv[2]
-		table.insert(parts, k .. "=" .. v)
+		local pair = k .. "=" .. v
+		if #line == 0 then
+			line = pair
+		elseif #line + 1 + #pair > M.CHUNK then
+			table.insert(lines, line)
+			line = pair
+		else
+			line ..= " " .. pair
+		end
 		if m.shown[k] ~= v then
 			m.shown[k] = v
 			ui.attr(M.STATUS, "data-" .. k, v)
 		end
 	end
-	local text = table.concat(parts, " ")
-	if text ~= m.text then
-		m.text = text
-		ui.text(M.STATUS, text)
+	table.insert(lines, line)
+	local texts = m.texts
+	for i = 1, math.max(#lines, #texts) do
+		local text = lines[i] or ""
+		local key = statusKey(i)
+		if texts[i] == nil then
+			ui.el(key, M.PANEL, "div")
+			ui.classes(key, "bench-status")
+			texts[i] = ""
+		end
+		if texts[i] ~= text then
+			texts[i] = text
+			ui.text(key, text)
+		end
 	end
 end
 

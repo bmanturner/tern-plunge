@@ -35,17 +35,14 @@ def _json(out):
 
 
 def _find_text(obj):
-    """The first string in a `tree` reply that looks like the bench status line."""
-    if isinstance(obj, str):
-        return obj if "every=" in obj and "upd=" in obj else None
-    if isinstance(obj, dict):
-        obj = list(obj.values())
-    if isinstance(obj, list):
-        for v in obj:
-            t = _find_text(v)
-            if t:
-                return t
-    return None
+    """The bench status from a `tree .bench-status` reply: the texts of every matching node, joined (the
+    bundle splits the status over several elements because `tree` truncates a node's text at about 200
+    chars). None when it does not look like the bench status."""
+    nodes = obj.get("nodes") if isinstance(obj, dict) else None
+    if not isinstance(nodes, list):
+        return None
+    text = " ".join(n["text"] for n in nodes if isinstance(n, dict) and isinstance(n.get("text"), str) and n["text"])
+    return text if "every=" in text and "upd=" in text else None
 
 
 def _parse(text):

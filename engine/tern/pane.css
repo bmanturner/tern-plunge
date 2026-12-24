@@ -191,7 +191,7 @@
 }
 
 /* bench: the bench game's counters and controls (engine/tern/benchmeter.luau; only with bench = true). */
-.bench-status {
+.bench-panel {
 	position: absolute;
 	left: 4px;
 	bottom: 4px;
@@ -201,8 +201,13 @@
 	background: rgb(0 0 0 / 70%);
 	color: #e8e8e8;
 	font: 11px/1.35 Menlo, monospace;
-	white-space: pre-wrap;
 	pointer-events: none;
+}
+.bench-status {
+	white-space: pre-wrap;
+}
+.bench-status:empty {
+	display: none;
 }
 .bench-bar {
 	position: absolute;
