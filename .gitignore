@@ -2,3 +2,9 @@ assets-src/**/*.zip
 *.unitypackage
 target/
 .DS_Store
+out/
+dist/
+__pycache__/
+*.pyc
+helper/target/
+gen/

@@ -1,0 +1,10 @@
+# Heartbeat every 8 ms (counters restart on the click), simulation driven from update; 2 s of virtual time.
+size 1200 700
+palette "New Spike Clock"
+key Enter
+expect-node "[data-ready='1']"
+wait 100
+click ".b-p8"
+wait 2000
+click ".b-report"
+boxes ".hud div"

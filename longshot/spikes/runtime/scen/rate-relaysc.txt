@@ -1,0 +1,16 @@
+# Relay rate: a sound every 6, 3, 2 and 1 steps (10, 20, 30, 60 per second), 1 s each.
+size 1200 700
+palette "New Spike Relay Scroll"
+key Enter
+expect-node "[data-ready='1']"
+wait 1000
+boxes ".hud div"
+click ".b-s3"
+wait 1000
+boxes ".hud div"
+click ".b-s2"
+wait 1000
+boxes ".hud div"
+click ".b-s1"
+wait 1000
+boxes ".hud div"

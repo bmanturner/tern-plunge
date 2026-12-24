@@ -1,0 +1,13 @@
+# Opens the hello block, holds → until the box reaches the right edge (x=304) and shoots it there.
+size 1200 700
+palette "New Plunge Hello"
+key Enter
+expect-node "[data-tick]"
+wait 100
+expect-node "[data-text='x=160']"
+keydown ArrowRight
+wait 2000
+keyup ArrowRight
+wait 50
+expect-node "[data-text='x=304']"
+shot open

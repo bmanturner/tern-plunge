@@ -1,0 +1,15 @@
+# Relay through focus while the user clicks another pane (focus leaves the instance) and clicks back (one relay node + refocus).
+size 1200 700
+palette "New Spike Relay One"
+key Enter
+expect-node "[data-ready='1']"
+wait 300
+boxes ".hud div"
+click 300 300
+wait 500
+boxes ".hud div"
+click ".stage"
+wait 300
+key x
+wait 100
+boxes ".hud div"

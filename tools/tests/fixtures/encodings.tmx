@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The same 4x3 data (with flip flags) in every supported encoding. -->
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="4" height="3" tilewidth="8" tileheight="8" infinite="0" nextlayerid="6" nextobjectid="1">
+ <tileset firstgid="1" source="tiles.tsx"/>
+ <layer id="1" name="csv" width="4" height="3">
+  <data encoding="csv">
+1,2,3,0,
+2147483652,1073741829,536870918,3221225473,
+0,0,7,8
+</data>
+ </layer>
+ <layer id="2" name="base64" width="4" height="3">
+  <data encoding="base64">
+   AQAAAAIAAAADAAAAAAAAAAQAAIAFAABABgAAIAEAAMAAAAAAAAAAAAcAAAAIAAAA
+  </data>
+ </layer>
+ <layer id="3" name="zlib" width="4" height="3">
+  <data encoding="base64" compression="zlib">
+   eNpjZGBgYAJiZgYIYGFgaGBlYHBgY2BQYGRgOAAVZmAHYg4gBgAnWAHG
+  </data>
+ </layer>
+ <layer id="4" name="gzip" width="4" height="3">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NkYGBgAmJmBghgYWBoYGVgcGBjYFBgZGA4ABVmYAdiDiAGADWpW/swAAAA
+  </data>
+ </layer>
+ <layer id="5" name="xml" width="4" height="3">
+  <data>
+   <tile gid="1"/>
+   <tile gid="2"/>
+   <tile gid="3"/>
+   <tile/>
+   <tile gid="2147483652"/>
+   <tile gid="1073741829"/>
+   <tile gid="536870918"/>
+   <tile gid="3221225473"/>
+   <tile/>
+   <tile/>
+   <tile gid="7"/>
+   <tile gid="8"/>
+  </data>
+ </layer>
+</map>

@@ -1,0 +1,16 @@
+.stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0b0b10; color: #ddd; outline: none; }
+.relay { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.probe { position: absolute; inset: 0; overflow: scroll; opacity: 0; pointer-events: none; }
+.probe-huge { width: 100000px; height: 100000px; }
+.probe-double { width: 200%; height: 200%; }
+.game { position: absolute; left: var(--ox, 0px); top: var(--oy, 0px); width: calc(320px * var(--s, 1)); height: calc(180px * var(--s, 1)); }
+.cv { position: absolute; inset: 0; image-rendering: pixelated; }
+/* Comparison only: draw at 1x and scale the canvas node with CSS zoom or a CSS transform. */
+.game.zoom .cv, .game.css .cv { inset: auto; left: 0; top: 0; width: 320px; height: 180px; transform-origin: 0 0; }
+.game.zoom.s2 .cv { zoom: 2; } .game.zoom.s3 .cv { zoom: 3; } .game.zoom.s4 .cv { zoom: 4; } .game.zoom.s5 .cv { zoom: 5; }
+.game.css.s2 .cv { transform: scale(2); } .game.css.s3 .cv { transform: scale(3); } .game.css.s4 .cv { transform: scale(4); } .game.css.s5 .cv { transform: scale(5); }
+.relay:focus, .stage:focus { outline: none; }
+.hud { position: absolute; left: 4px; top: 4px; z-index: 2; padding: 2px; font: 11px/1.3 Menlo, monospace; white-space: pre; background: rgb(0 0 0 / 60%); pointer-events: none; }
+.hud.small { left: 45%; top: 45%; }
+.bar { position: absolute; right: 4px; top: 4px; z-index: 2; display: flex; flex-wrap: wrap; gap: 2px; width: 260px; }
+.b { font: 10px Menlo, monospace; }

@@ -1,0 +1,77 @@
+# Relay strategy test (relaysc): sounds every 6 steps, then 30 key presses 16 ms apart, a 500 ms held key,
+# then a sound on every step (a relay every frame) for 1 s.
+size 1200 700
+palette "New Spike Relay Scroll"
+key Enter
+expect-node "[data-ready='1']"
+wait 1000
+boxes ".hud div"
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+key x
+wait 16
+keydown x
+wait 500
+keyup x
+wait 200
+boxes ".hud div"
+click ".b-s1"
+wait 1000
+boxes ".hud div"
+shot relaysc

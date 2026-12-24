@@ -1,0 +1,5 @@
+size 1600 900
+palette "New GProbe"
+key Enter
+wait 300
+shot g

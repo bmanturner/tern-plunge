@@ -16,6 +16,11 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 - Before asking the user to choose an architecture, wait for every spike that feeds the choice and weigh all its findings against each option. (Aim recommended running the simulation in the UI bundle before the real-window timer rate was known, and without weighing that `ui.send` fails outside event handlers.)
 - Do not take design from the user's other projects unless they ask for it. (The user corrected this.)
 
+## Code for Tern
+
+- Before writing code that runs in a Tern VM, check its builtin set, not only its APIs (UI bundle: `longshot/spikes/globals/FINDINGS.md`; `tools/test.py` lint now rejects the missing ones in shipped Luau). Aim: have spikes probe the VM's builtins. (Cycle 1: the kernel used `setmetatable`, which the UI bundle lacks; found only when the first build faulted in Tern.)
+- Before trusting a contradiction of a ground fact from a headless run, put it on the live-check list instead of acting on it. (Cycle 1: the runtime spike found CSS `transform: scale` crisp headless, against the brief.)
+
 ## Hand-over and repository
 
 - Aim: for any action on the user's machine that repeats during the run, settle when it may happen (user idle, display state) and how often, not only whether. (The fresh reader caught this late.)

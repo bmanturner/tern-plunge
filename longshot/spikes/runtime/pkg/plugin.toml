@@ -1,0 +1,35 @@
+schema = 1
+id = "plungeruntimespike"
+name = "Plunge Runtime Spike"
+version = "0.0.1"
+description = "Throwaway: clock source, bundle-to-host relay and pane fit for the Plunge adapter."
+host = "host.luau"
+
+[ui.main]
+entry = "ui.luau"
+styles = ["pane.css"]
+images = ["tile.png"]
+
+[[blocks]]
+id = "clock"
+title = "Spike Clock"
+
+[[blocks]]
+id = "relay1"
+title = "Spike Relay One"
+
+[[blocks]]
+id = "relay2"
+title = "Spike Relay Two"
+
+[[blocks]]
+id = "relaysc"
+title = "Spike Relay Scroll"
+
+[[blocks]]
+id = "everyrelay"
+title = "Spike Every Relay"
+
+[[blocks]]
+id = "fit"
+title = "Spike Fit"

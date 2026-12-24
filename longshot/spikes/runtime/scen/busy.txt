@@ -1,0 +1,14 @@
+# A host handler that spins 300 ms and then 1500 ms of wall time while the heartbeat runs.
+size 1200 700
+palette "New Spike Clock"
+key Enter
+expect-node "[data-ready='1']"
+wait 100
+click ".b-p16"
+wait 500
+click ".b-busy300"
+wait 500
+click ".b-busy1500"
+wait 500
+click ".b-report"
+boxes ".hud div"

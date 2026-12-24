@@ -1,0 +1,19 @@
+# Pane fit: measure through a scroll-to-end event, pick a whole-number scale, then resize the viewport.
+palette "New Spike Fit"
+key Enter
+expect-node "[data-ready='1']"
+wait 200
+boxes ".hud div"
+shot fit-a
+size 1600 1000
+wait 300
+boxes ".hud div"
+shot fit-b
+size 2300 1300
+wait 300
+boxes ".hud div"
+shot fit-c
+size 900 560
+wait 300
+boxes ".hud div"
+shot fit-d

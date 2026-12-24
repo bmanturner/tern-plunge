@@ -1,0 +1,45 @@
+--!strict
+-- Plunge: a 2D game engine for Tern plugins. The public entry point.
+--
+--   local plunge = require("../engine/src/plunge")
+--   local game = plunge.game({ size = { 320, 180 }, tick = 60, seed = 1, actions = { … } })
+--   local run = plunge.headless(game, { seed = 7 })
+--
+-- Features register themselves with the registry when required. Adding a feature is one line in the
+-- list below: `require("./<feature>")`.
+
+local registry = require("./registry")
+local rng = require("./rng")
+local game = require("./game")
+local headless = require("./headless")
+local input = require("./input")
+local scene = require("./scene")
+local entity = require("./entity")
+local hud = require("./hud")
+
+-- Types for game code, e.g. `function level.step(self: plunge.Scene, dt: number)`.
+export type Game = game.Game
+export type Scene = scene.Scene
+export type Entity = entity.Entity
+export type Input = input.Input
+export type Hud = hud.Hud
+export type Rng = rng.Rng
+
+-- Features (each module calls registry.feature{…} when loaded):
+
+local plunge = {
+	version = "0.1.0",
+	-- plunge.game(config) -> Game
+	game = game.new,
+	-- plunge.headless(game, { seed = n }) -> Run
+	headless = headless.new,
+	-- plunge.rng.new(seed) -> Rng (the game's own is game.rng)
+	rng = rng,
+	-- plunge.feature{ name = …, order = …, <hooks> } registers an extension (see docs/engine/core.md)
+	feature = registry.feature,
+	registry = registry,
+	-- plunge.input.new(actions) -> a standalone input state (the game's own is game.controls)
+	input = input,
+}
+
+return plunge

@@ -1,0 +1,54 @@
+/* Plunge engine pane sheet (scoped to the UI entry). tools/build.py appends each game's styles after it.
+   The root fills the pane and centres the game box: --w x --h virtual px at whole-number scale --s. */
+.pl-root {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	min-height: 400px;
+	background: #0b0b10;
+	overflow: hidden;
+	outline: none;
+}
+.pl-game {
+	--s: 1;
+	position: relative;
+	flex: none;
+	width: calc(var(--w, 320px) * var(--s));
+	height: calc(var(--h, 180px) * var(--s));
+	overflow: hidden;
+	background: #000;
+}
+.pl-s1 { --s: 1; } .pl-s2 { --s: 2; } .pl-s3 { --s: 3; } .pl-s4 { --s: 4; }
+.pl-s5 { --s: 5; } .pl-s6 { --s: 6; } .pl-s7 { --s: 7; } .pl-s8 { --s: 8; }
+
+.pl-stack { position: absolute; inset: 0; }
+.cv { position: absolute; inset: 0; image-rendering: pixelated; }
+
+/* HUD: plain elements over the canvas, grouped in corners; lengths in virtual px times --s. */
+.pl-hud { position: absolute; inset: 0; pointer-events: none; }
+.pl-corner {
+	position: absolute;
+	display: flex;
+	flex-direction: column;
+	gap: calc(2px * var(--s));
+	padding: calc(3px * var(--s)) calc(4px * var(--s));
+}
+.pl-top-left { left: 0; top: 0; align-items: flex-start; }
+.pl-top { left: 0; right: 0; top: 0; align-items: center; }
+.pl-top-right { right: 0; top: 0; align-items: flex-end; }
+.pl-center { inset: 0; align-items: center; justify-content: center; }
+.pl-bottom-left { left: 0; bottom: 0; align-items: flex-start; }
+.pl-bottom { left: 0; right: 0; bottom: 0; align-items: center; }
+.pl-bottom-right { right: 0; bottom: 0; align-items: flex-end; }
+.pl-pill {
+	padding: 0 calc(3px * var(--s));
+	border-radius: calc(3px * var(--s));
+	background: rgb(10 8 16 / 55%);
+	font: 700 calc(8px * var(--s))/1.4 "SF Mono", Menlo, monospace;
+	color: #fff;
+	text-shadow: 0 calc(1px * var(--s)) 0 #000;
+	white-space: pre;
+}

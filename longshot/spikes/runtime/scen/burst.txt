@@ -1,0 +1,13 @@
+# Event-like model data: the helper prints 50, then 200 lines at once; each line is one cx:render().
+# The model carries a queue (last 64 entries, sequence numbers); the bundle counts what it saw and what it lost.
+size 1200 700
+palette "New Spike Relay Two"
+key Enter
+expect-node "[data-ready='1']"
+wait 300
+click ".b-burst50"
+wait 300
+boxes ".hud div"
+click ".b-burst200"
+wait 300
+boxes ".hud div"

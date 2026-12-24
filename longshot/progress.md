@@ -1,0 +1,101 @@
+# Plunge: progress
+
+Fire's own record. A fresh session resumes from this file, `brief.md` and `checklist.md`.
+
+## Status
+
+- Run started 2026-12-24. `tern --version` at start: `tern 1.0.3 (8055aad)`.
+- Credential checks (2026-12-24): `git ls-remote origin` OK; `cargo 1.100.1` OK. `gh` not checked (not needed).
+- System Python is 3.9.6: tooling avoids `tomllib` and `match`.
+- `caffeinate -i` runs in the background during work.
+
+## Plan (cycles)
+
+The contract all parts build against: `docs/design/architecture.md`.
+
+1. **Foundations** (parallel): kernel core (loop, scene tree, scenes, input, RNG, headless runner, testkit);
+   runtime spike (open problems 1–3: clock, bundle→host outside events, fitting the pane); build + test
+   tooling (bundler, manifest, one test command, smoke game); Rust helper (mixer, gamepad, offline render,
+   fake pads); asset tools (TMX/TSX → JSON converter, asset JSON formats, sound inventory).
+2. **Tern adapter + features A** (parallel): bundle runner and host half from the spike's choice; sprites
+   and animation; camera; collision; tilemaps; assets manifest/preload; tweens and timers.
+3. **Features B** (parallel): audio API; HUD and menus; particles; save; replay; agent playtesting; debug
+   tools; post effects; animation state machines; physics; pathfinding; lighting; 2.5D; gamepad; hot reload.
+4. **Demos**: dungeon, platformer, bench block; one scenario + shot per feature; docs pages.
+5. **Live checks and finish**: real-window session(s) per brief; requests for Stencil; final report.
+
+## Feature ledger (unit tests / scenario+shot looked at / docs page / used by demo)
+
+| # | Feature | unit | scenario | docs | demo |
+|---|---|---|---|---|---|
+| 1 | Game loop | | | | |
+| 2 | Scene tree | | | | |
+| 3 | Sprites | | | | |
+| 4 | Camera | | | | |
+| 5 | Input | | | | |
+| 6 | Collision | | | | |
+| 7 | Assets | | | | |
+| 8 | Scenes | | | | |
+| 9 | Tilemaps | | | | |
+| 10 | Audio | | | | |
+| 11 | HUD and menus | | | | |
+| 12 | Tweens and timers | | | | |
+| 13 | Particles | | | | |
+| 14 | Save data | | | | |
+| 15 | Determinism and replay | | | | |
+| 16 | Agent playtesting | | | | |
+| 17 | Debug tools | | | | |
+| 18 | Post effects | | | | |
+| 19 | Animation state machines | | | | |
+| 20 | Physics | | | | |
+| 21 | Pathfinding | | | | |
+| 22 | Lighting | | | | |
+| 23 | 2.5D | | | | |
+| 24 | Gamepad | | | | |
+| 25 | Hot reload | | | | |
+
+## Cycle log
+
+### Cycle 1: foundations
+
+Checklist items that applied:
+- "Before opening any real Tern window…": no real windows this cycle; every agent is told headless only.
+- "Before trusting a headless number for a real window…": the runtime spike must say which of its results depend on timing.
+- "Before saying the platform lacks something…": the runtime spike searches `tern docs search` on every surface before concluding.
+- "Before reading a tool's docs any other way…": agents use `tern docs`, `tern help dev`, `tern plugin types`.
+- "Do not take design from the user's other projects": in every task and in the architecture file.
+- "Before copying tool output into the repository…": test output goes to gitignored `out/`.
+
+Result (green, `python3 tools/test.py` ALL PASSED): kernel (`engine/src`: game, clock, scene, entity, input, hud,
+rng, plaindata, registry, headless) with tests; build + one test command (`tools/build.py`, `tools/test.py` with
+steps gen/luau/lint/unit/tools/helper/build/tern); stub adapters in `engine/tern/`; `games/hello` smoke game;
+Rust helper (`helper/`, cpal + gilrs + lewton + hound; offline render and fake pads; 38 tests silent);
+`tools/tmx2json.py` + `tools/atlas.py`; runtime spike `longshot/spikes/runtime/FINDINGS.md` (open problems 1–3
+solved headless: host heartbeat clock driving `update`, focus ping-pong relay for `ui.send`, scroll-sensor pane
+fit); globals probe `longshot/spikes/globals/` (UI bundle has no metatables).
+
+Review:
+- The kernel was written with metatables; the UI bundle has none. Caught at the first Tern build. Fixed:
+  methods are copied onto plain tables; `tools/test.py` lint rejects the missing builtins; testkit stubs them.
+- Strict typing: `function scene:step()` gets a generic `self` under the new solver, so typed game code writes
+  `function scene.step(self: plunge.Scene, dt: number)`. Revisit for DX when the demos are written.
+- Open for the live check: ui.every rate, heartbeat cadence, relay delay, CSS transform crispness (spike found it
+  crisp headless, brief says it blurs).
+
+## Choices made alone
+
+- Layout, conventions, core seams and helper protocol: `docs/design/architecture.md`.
+- Engine source uses relative requires (`luau` CLI semantics); the build bundles modules for Tern.
+- Data reaches the core as generated Luau modules (tools write JSON; the build converts it).
+- Build config per game is `game.json` (Python 3.9 has no TOML parser).
+- Adapter design follows the runtime spike's Recommendation: host heartbeat every 16 ms drives the simulation
+  from the bundle's `update`; `ui.every` is a watchdog; outgoing messages go through a focus ping-pong relay;
+  the pane is measured with scroll sensors; the host model carries a sequenced queue (cap 256).
+
+## Needs the user
+
+(nothing yet)
+
+## For the user to look at (taste, nothing waits)
+
+(nothing yet)

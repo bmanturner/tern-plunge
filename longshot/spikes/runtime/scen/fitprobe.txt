@@ -1,0 +1,29 @@
+# Which programmatic ui.scroll calls produce a `scroll` event (from a ui.every timer)?
+palette "New Spike Fit"
+key Enter
+expect-node "[data-ready='1']"
+wait 200
+boxes ".hud div"
+wait 1000
+boxes ".hud div"
+key 1
+wait 100
+boxes ".hud div"
+key 1
+wait 100
+boxes ".hud div"
+key 2
+wait 100
+boxes ".hud div"
+key 2
+wait 100
+boxes ".hud div"
+key 3
+wait 100
+boxes ".hud div"
+key 5
+wait 100
+boxes ".hud div"
+key 4
+wait 100
+boxes ".hud div"

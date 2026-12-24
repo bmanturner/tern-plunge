@@ -1,0 +1,52 @@
+every=0 upd=1 seq=0 gaps=0
+scrolls sg=1 sc=1 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+every=60 upd=1 seq=0 gaps=0
+scrolls sg=1 sc=1 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+every=73 upd=1 seq=0 gaps=0
+scrolls sg=1 sc=1 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+every=79 upd=1 seq=0 gaps=0
+scrolls sg=1 sc=1 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+every=90 upd=1 seq=0 gaps=0
+scrolls sg=1 sc=1 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+every=91 upd=1 seq=0 gaps=0
+scrolls sg=1 sc=1 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+every=101 upd=3 seq=0 gaps=0
+scrolls sg=1 sc=3 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+tr sc:99404,99341
+tr sc:99404,99341
+every=103 upd=3 seq=0 gaps=0
+scrolls sg=1 sc=3 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+tr sc:99404,99341
+tr sc:99404,99341
+every=109 upd=4 seq=0 gaps=0
+scrolls sg=1 sc=4 ss=1
+tr sc:0,99341
+tr sg:99404,99341
+tr ss:596,659
+tr sc:99404,99341
+tr sc:99404,99341
+tr sc:0,99341

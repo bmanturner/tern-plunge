@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An infinite map: two 2x2 chunks at (-2,-2) and (2,0) make a 6x4 grid with origin (-2,-2). -->
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="8" tileheight="8" infinite="1" nextlayerid="3" nextobjectid="2">
+ <tileset firstgid="1" source="tiles.tsx"/>
+ <layer id="1" name="ground" width="30" height="20">
+  <data encoding="csv">
+   <chunk x="-2" y="-2" width="2" height="2">
+1,0,
+0,2
+</chunk>
+   <chunk x="2" y="0" width="2" height="2">
+0,3,
+4,0
+</chunk>
+  </data>
+ </layer>
+ <objectgroup id="2" name="marks">
+  <object id="1" name="zero" x="0" y="0">
+   <point/>
+  </object>
+ </objectgroup>
+</map>

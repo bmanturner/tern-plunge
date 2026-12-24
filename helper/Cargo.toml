@@ -1,0 +1,20 @@
+[package]
+name = "plunge-helper"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Plunge native helper: sound mixer and game-controller reader over a stdin/stdout line protocol"
+
+[lib]
+name = "plunge_helper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "plunge-helper"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+strip = true

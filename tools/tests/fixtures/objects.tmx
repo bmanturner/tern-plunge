@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nested group layers (offsets, opacity, visibility, parallax, tint), every object shape, a tile object
+     with a flip flag, typed custom properties, and an image layer. -->
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="4" height="4" tilewidth="8" tileheight="8" infinite="0" nextlayerid="12" nextobjectid="9">
+ <tileset firstgid="1" source="tiles.tsx"/>
+ <group id="10" name="world" offsetx="10" offsety="20" opacity="0.5" parallaxx="0.5" tintcolor="#FF0000">
+  <layer id="1" name="floor" width="4" height="4" offsetx="1" offsety="2" opacity="0.5">
+   <properties>
+    <property name="note" value="floor tiles"/>
+   </properties>
+   <data encoding="csv">
+1,1,1,1,
+1,0,0,1,
+1,0,0,1,
+1,1,1,1
+</data>
+  </layer>
+  <group id="11" name="inner" visible="0" parallaxy="2">
+   <objectgroup id="2" name="things" offsetx="5" offsety="5">
+    <object id="1" name="door" type="door" x="8" y="16" width="16" height="8">
+     <properties>
+      <property name="to" value="level2"/>
+      <property name="count" type="int" value="3"/>
+      <property name="speed" type="float" value="1.5"/>
+      <property name="locked" type="bool" value="true"/>
+      <property name="glow" type="color" value="#FF00FF00"/>
+      <property name="music" type="file" value="../music.ogg"/>
+      <property name="target" type="object" value="2"/>
+      <property name="loot" type="class" propertytype="Loot">
+       <properties>
+        <property name="gold" type="int" value="5"/>
+       </properties>
+      </property>
+      <property name="sign">first line
+second line</property>
+     </properties>
+    </object>
+    <object id="2" name="spawn" class="hero" x="4" y="4">
+     <point/>
+    </object>
+    <object id="3" x="0" y="0" width="10" height="6">
+     <ellipse/>
+    </object>
+    <object id="4" x="2" y="2">
+     <polygon points="0,0 8,0 8,8"/>
+    </object>
+    <object id="5" x="1.5" y="2.25">
+     <polyline points="0,0 3.5,1"/>
+    </object>
+    <object id="6" gid="2147483653" x="16" y="24" width="8" height="8"/>
+    <object id="7" x="0" y="0" width="40" height="10">
+     <text wrap="1">Hello</text>
+    </object>
+    <object id="8" x="1" y="1" width="2" height="2" rotation="45" visible="0"/>
+   </objectgroup>
+  </group>
+ </group>
+ <imagelayer id="5" name="sky" offsetx="3" offsety="4" repeatx="1">
+  <image source="img/sky.png" width="64" height="32"/>
+ </imagelayer>
+</map>

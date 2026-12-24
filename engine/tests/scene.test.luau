@@ -1,0 +1,191 @@
+--!strict
+local t = require("./testkit")
+local plunge = require("../src/plunge")
+
+local function logged(): (any, { string })
+	local log: { string } = {}
+	local game = plunge.game()
+	for _, name in { "a", "b", "c" } do
+		local s = game:scene(name)
+		function s.enter(self: any, params: any)
+			table.insert(log, `{name}.enter`)
+			self.entered = params
+		end
+		function s.exit(_self: any)
+			table.insert(log, `{name}.exit`)
+		end
+		function s.step(_self: any, _dt: number)
+			table.insert(log, `{name}.step`)
+		end
+		function s.resume(_self: any)
+			table.insert(log, `{name}.resume`)
+		end
+	end
+	return game, log
+end
+
+t.test("the first scene defined starts on the first step", function()
+	local game, log = logged()
+	t.eq(game:current(), nil)
+	game:step()
+	t.eq(game:current().name, "a")
+	t.eq(log, { "a.enter", "a.step" })
+end)
+
+t.test("config.start picks the first scene", function()
+	local game = plunge.game({ start = "two" })
+	game:scene("one")
+	game:scene("two")
+	game:step()
+	t.eq(game:current().name, "two")
+end)
+
+t.test("go switches at the next step boundary: exit old, enter new, then step", function()
+	local game, log = logged()
+	game:step()
+	game:go("b", { level = 2 })
+	t.eq(game:current().name, "a", "not before the boundary")
+	game:step()
+	t.eq(log, { "a.enter", "a.step", "a.exit", "b.enter", "b.step" })
+	t.eq(game:current().entered, { level = 2 })
+	t.eq(game:current().params, { level = 2 })
+end)
+
+t.test("go called twice in one step: the last wins", function()
+	local game, log = logged()
+	game:step()
+	game:go("b")
+	game:go("c")
+	game:step()
+	t.eq(log, { "a.enter", "a.step", "a.exit", "c.enter", "c.step" })
+end)
+
+t.test("go from inside step, with transition data", function()
+	local game = plunge.game()
+	local menu = game:scene("menu")
+	game:scene("level")
+	function menu.step(_self: any)
+		game:go("level", { fade = 0.3 })
+	end
+	game:step()
+	game:step()
+	t.eq(game:current().name, "level")
+	t.eq(game.transition.op, "go")
+	t.eq(game.transition.from, "menu")
+	t.eq(game.transition.to, "level")
+	t.eq(game.transition.fade, 0.3)
+	t.eq(game:snapshot().transition.fade, 0.3)
+end)
+
+t.test("each entry is a fresh instance", function()
+	local game = plunge.game()
+	local a = game:scene("a")
+	game:scene("b")
+	function a.enter(self: any)
+		t.eq(self.score, nil)
+		self.score = 0
+		self.hero = self:spawn("hero")
+	end
+	function a.step(self: any)
+		self.score += 1
+	end
+	game:step()
+	game:step()
+	local first = game:current()
+	t.eq(first.score, 2)
+	t.eq(first.ticks, 2)
+	game:go("b")
+	game:step()
+	game:go("a")
+	game:step()
+	local second = game:current()
+	t.truthy(second ~= first)
+	t.eq(second.score, 1)
+	t.eq(second:count(), 1)
+	t.truthy(second.hero ~= first.hero)
+end)
+
+t.test("instances see game, input, rng and methods from the definition", function()
+	local game = plunge.game({ actions = { jump = { " " } } })
+	local s = game:scene("s")
+	function s.helper(_self: any): number
+		return 42
+	end
+	game:step()
+	local inst = game:current()
+	t.eq(inst.game, game)
+	t.eq(inst.input, game.controls)
+	t.eq(inst.rng, game.rng)
+	t.eq(inst:helper(), 42)
+	t.eq(inst.name, "s")
+end)
+
+t.test("unknown scenes are refused with the list", function()
+	local game, _ = logged()
+	t.errors(function()
+		game:go("d")
+	end, 'unknown scene "d" (scenes: a, b, c)')
+	t.errors(function()
+		plunge.game({ start = "nope" }):step()
+	end, "unknown scene")
+end)
+
+t.test("push and pop: only the top steps, the one below resumes", function()
+	local game, log = logged()
+	game:step()
+	game:push("b")
+	game:step()
+	t.eq(game:current().name, "b")
+	game:step()
+	game:pop()
+	game:step()
+	t.eq(game:current().name, "a")
+	t.eq(log, { "a.enter", "a.step", "b.enter", "b.step", "b.step", "b.exit", "a.resume", "a.step" })
+	t.errors(function()
+		game:pop()
+	end, "no pushed scene")
+end)
+
+t.test("go from a stack exits every scene, top first", function()
+	local game, log = logged()
+	game:step()
+	game:push("b")
+	game:step()
+	game:go("c")
+	game:step()
+	t.eq(log, { "a.enter", "a.step", "b.enter", "b.step", "b.exit", "a.exit", "c.enter", "c.step" })
+	t.eq(game:snapshot().stack, { "c" })
+end)
+
+t.test("stacked scenes all draw, bottom first; scene layers merge in order", function()
+	local game = plunge.game({ layers = { "world" } })
+	local level = game:scene("level")
+	local pause = game:scene("pause")
+	pause.layers = { "world", "menu" }
+	function level.enter(self: any)
+		self:spawn("box", { rect = { w = 2, h = 2, fill = "#fff" } })
+	end
+	function pause.enter(self: any)
+		self:spawn("panel", { layer = "menu", rect = { w = 4, h = 4, fill = "#000" } })
+	end
+	function level.hud(_self: any, hud: any)
+		hud:text("score", "Score 1", { at = "top-left" })
+	end
+	function pause.hud(_self: any, hud: any)
+		hud:text("paused", "Paused", { at = "center" })
+	end
+	game:step()
+	game:push("pause")
+	game:step()
+	local fr = game:frame()
+	t.eq(#fr.layers, 2)
+	t.eq(fr.layers[1].name, "world")
+	t.eq(fr.layers[2].name, "menu")
+	t.eq(#fr.layers[1].items, 1)
+	t.eq(#fr.layers[2].items, 1)
+	t.eq(fr.hud[1].key, "score")
+	t.eq(fr.hud[2].key, "paused")
+	t.eq(fr.debug.scene, "pause")
+end)
+
+t.done()

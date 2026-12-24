@@ -1,0 +1,16 @@
+# Same test pattern, three ways to scale it: canvas transform item (default), CSS zoom, CSS transform.
+size 1600 1000
+palette "New Spike Fit"
+key Enter
+expect-node "[data-ready='1']"
+wait 200
+boxes ".hud div"
+shot mode-canvas
+key z
+wait 200
+boxes ".hud div"
+shot mode-zoom
+key t
+wait 200
+boxes ".hud div"
+shot mode-css
