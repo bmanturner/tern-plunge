@@ -28,31 +28,31 @@ The contract all parts build against: `docs/design/architecture.md`.
 
 | # | Feature | unit | scenario | docs | demo |
 |---|---|---|---|---|---|
-| 1 | Game loop | | | | |
-| 2 | Scene tree | | | | |
-| 3 | Sprites | | | | |
-| 4 | Camera | | | | |
-| 5 | Input | | | | |
-| 6 | Collision | | | | |
-| 7 | Assets | | | | |
-| 8 | Scenes | | | | |
-| 9 | Tilemaps | | | | |
-| 10 | Audio | | | | |
-| 11 | HUD and menus | | | | |
-| 12 | Tweens and timers | | | | |
-| 13 | Particles | | | | |
-| 14 | Save data | | | | |
-| 15 | Determinism and replay | | | | |
-| 16 | Agent playtesting | | | | |
-| 17 | Debug tools | | | | |
-| 18 | Post effects | | | | |
-| 19 | Animation state machines | | | | |
-| 20 | Physics | | | | |
-| 21 | Pathfinding | | | | |
-| 22 | Lighting | | | | |
-| 23 | 2.5D | | | | |
-| 24 | Gamepad | | | | |
-| 25 | Hot reload | | | | |
+| 1 | Game loop | yes | gallery 01, looked at | yes | both |
+| 2 | Scene tree | yes | gallery 02, looked at | yes | both |
+| 3 | Sprites | yes | gallery 03, looked at | yes | both |
+| 4 | Camera | yes | gallery 04, looked at | yes | both |
+| 5 | Input | yes | gallery 05, looked at | yes | both |
+| 6 | Collision | yes | gallery 06, looked at | yes | both |
+| 7 | Assets | yes | gallery 07, looked at | yes | both |
+| 8 | Scenes | yes | gallery 08, looked at | yes | both |
+| 9 | Tilemaps | yes | gallery 09, looked at | yes | both |
+| 10 | Audio | yes | gallery 10, looked at | yes | both |
+| 11 | HUD and menus | yes | gallery 11, looked at | yes | both |
+| 12 | Tweens and timers | yes | gallery 12, looked at | yes | both |
+| 13 | Particles | yes | gallery 13, looked at | yes | both |
+| 14 | Save data | yes | gallery 14, looked at | yes | both |
+| 15 | Determinism and replay | yes | gallery 15, looked at | yes | both |
+| 16 | Agent playtesting | yes | gallery 16, looked at | yes | both |
+| 17 | Debug tools | yes | gallery 17, looked at | yes | both |
+| 18 | Post effects | yes | gallery 18, looked at | yes | both |
+| 19 | Animation state machines | yes | gallery 19, looked at | yes | platformer |
+| 20 | Physics | yes | gallery 20, looked at | yes | platformer |
+| 21 | Pathfinding | yes | gallery 21, looked at | yes | dungeon |
+| 22 | Lighting | yes | gallery 22, looked at | yes | dungeon |
+| 23 | 2.5D | yes | gallery 23, looked at | yes | both |
+| 24 | Gamepad | yes | gallery 24, looked at | yes | both |
+| 25 | Hot reload | yes | gallery 25, looked at | yes | both |
 
 ## Cycle log
 
@@ -117,6 +117,26 @@ Review:
 - I sent one garbled message to an agent (placeholder path); it asked back. Re-read messages before sending.
 - `game:advance` kept running catch-up steps after a step paused the game: fixed (found by Gallery).
 
+### Cycle 4: demos and gallery (committed fca7d2a)
+
+Checklist items that applied: probe-before-design (slider label, path points found by agents running the
+game); headless-vs-real (all timing items stay on the live list).
+
+Result (green: `python3 tools/test.py` ALL PASSED twice in a row, 75 s): `games/dungeon` (3 rooms, A*
+enemies, lighting, mode-7 title) and `games/platformer` (one level, physics, anim states, parallax) each
+with a deterministic playthrough test from title to win screen, 5 Tern scenarios and a docs page;
+`games/gallery` with a page, scenario and shot for each of the 25 features (all shots looked at, cropped
+copies in `out/review/`). Restore now works for every feature that keeps state.
+
+Review:
+- Demo and gallery agents found engine gaps only by running games (path point shape, slider label
+  overflow, restore of physics/tilemap/menu/planes/anim states, record from inside a step, scene fields
+  shadowing methods). All fixed by their owners.
+- Scenarios flaked under full-suite load: Tern's harness reloads a fresh package once (~0.3 s wall, later
+  under load) and hot reload restores a snapshot up to 1 s old. Fixed by a real-time `run "sleep 2"` at the
+  top of demo scenarios. Real hot reload has the same up-to-1 s rollback (documented in hot-reload.md).
+- "Watch replay" is unavailable after a hot reload until the next run (recordings are not in snapshots).
+
 ## Choices made alone
 
 - Layout, conventions, core seams and helper protocol: `docs/design/architecture.md`.
@@ -141,4 +161,13 @@ Review:
 
 ## For the user to look at (taste, nothing waits)
 
-(nothing yet)
+- Music: Kenney 8-bit jingles, short loops. Dungeon: title `jingles_NES00`, level `NES13`, win `NES05`,
+  game over `NES11`. Platformer: title `NES00`, level `NES13`, win `NES03`, game over `NES08`.
+- Sound effects: listed in `docs/engine/demo-dungeon.md` and `docs/engine/demo-platformer.md`.
+- Dungeon mood: Entry Hall fully lit (like the mock); Crypt (darkness 0.9) and Vault (0.8) lit by the hero's
+  torch and flickering wall torches with warm glows. Walking is a 1 px hop (Tiny Dungeon has one frame).
+- Dungeon title: a mode-7 flyover of the Crypt floor with billboard torches and monsters (the 2.5D showcase).
+- Platformer: sky band as parallax strips; pits cost a heart instead of ending the run; the hero flips and
+  drops on death; stomped walkers flip and fall.
+- Menus: Start / Settings on the title; pause has Resume / Settings / Restart / Quit to title; end screens
+  have Watch replay / Play again / Title; Settings has "CRT filter", music and effects volume sliders.

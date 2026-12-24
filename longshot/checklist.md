@@ -25,6 +25,8 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 - Before relying on a canvas or CSS capability for a feature design, probe it headless in one tiny package. (Cycle 3: lighting was designed on `path` items, which draw nothing.)
 - Before measuring load limits, measure with the full engine registered, not the smoke game. (Cycle 3: init budget faulted at 383 KB once every feature was in.)
 
+- Before writing headless scenarios for a game with hot reload, wait out Tern's one-time package reload in real time (`run "sleep 2; clear" done`). (Cycle 4: demo scenarios flaked under full-suite load.)
+
 ## Hand-over and repository
 
 - Aim: for any action on the user's machine that repeats during the run, settle when it may happen (user idle, display state) and how often, not only whether. (The fresh reader caught this late.)
