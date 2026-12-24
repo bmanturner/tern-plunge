@@ -292,3 +292,17 @@ One unattended session with `tools/live/live.py --game bench --measure clock` (r
 - **Cost to note:** 2,000 sprites cost 13.6 ms of GPU at p50, more than the perf spike's small-PNG sprites
   (2.4 ms), because every sprite draws its whole sheet under a clip. Drawing stayed at 58 frames a second.
   Keep demos well under that (they draw a few hundred).
+
+Demo sessions (`tools/live/live.py --game dungeon|platformer --measure demo`, silent build at `--max-gain 0`),
+5 s per window, CRT filter on:
+
+| game, window | steps/s | drawn/s | CPU p50/p95 ms | GPU p50/p95 ms | update p50/p95 ms |
+| --- | --- | --- | --- | --- | --- |
+| dungeon, idle in room 1 | 59.98 | 33.5 | 0.64 / 1.08 | 1.02 / 1.22 | 0.16 / 0.30 |
+| dungeon, running right | 60.05 | 48.8 | 0.71 / 1.40 | 1.08 / 2.93 | 0.17 / 0.46 |
+| platformer, idle | 60.02 | 42.5 | 0.60 / 1.44 | 1.79 / 3.14 | 0.18 / 0.45 |
+| platformer, running right | 59.86 | 49.0 | 0.65 / 1.35 | 1.96 / 2.91 | 0.16 / 0.47 |
+
+Both games step at 60 per second in the real window, and Escape opened the pause scene in each. Drawing runs
+below the display rate because the adapter draws only when the game stepped or something changed, and the
+heartbeat arrives about 62 times a second.

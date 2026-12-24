@@ -168,6 +168,9 @@ review before the first live run" (added this cycle after the first review).
   `ui.every`/s, relay p95 3.5 ms (8.8 ms with 2,000 sprites), 31/31 keys during relays, fit follows the
   window. Teardown clean, app pid 671 alive, plugin unlinked, `tern ls` shows only the user's sessions.
   Window shots kept locally in `out/live/…/shots/` (they show the account handle, so not committed).
+- Live sessions 4 and 5 (15:52 dungeon, 15:54 platformer; quota 5/20; silent builds): **ok**. Both step at
+  60/s in the real window (CPU p95 ≤ 1.5 ms, GPU p95 ≤ 3.2 ms), Enter reaches the level, Escape pauses.
+  Numbers in `docs/engine/tern-adapter.md`. Teardown clean each time.
 
 ## Choices made alone
 
