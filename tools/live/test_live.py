@@ -20,7 +20,7 @@ _spec = importlib.util.spec_from_file_location("clock_measure", os.path.join(HER
 clock_measure = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(clock_measure)
 
-USER_SESSION = {"id": 10, "name": "Foglet Home", "shown": True, "parked": [],
+USER_SESSION = {"id": 10, "name": "Remote Box", "shown": True, "parked": [],
                 "tabs": [{"id": 11, "shown": True, "blocks": [{"id": 3 * 2 ** 44 + 5, "program": "/bin/zsh"}]}]}
 
 
@@ -32,6 +32,16 @@ class FakeProc:
 
     def poll(self):
         return self.returncode
+
+    def terminate(self):
+        self.world.calls.append(("terminate", self.pid))
+        self.returncode = -15
+        self.world.alive = False
+
+    def kill(self):
+        self.world.calls.append(("kill", self.pid))
+        self.returncode = -9
+        self.world.alive = False
 
 
 class World:
@@ -60,6 +70,17 @@ class World:
         self.block_in_user_session = False
         self.ls_after_fails = False
         self.lose_focus_after = None  # a control verb after which the user's pane has focus
+        self.display_code, self.display_out = 0, "0\n"
+        self.woke_at = None  # caffeinate resets the idle time; it then climbs with the clock
+        self.touch_after_wake = False  # someone uses the machine right after our wake
+        self.lock_after_wake = False
+        self.socket_never = False  # the window never answers on its socket
+        self.interrupt_in_startup = False  # Ctrl-C while we wait for the socket
+        self.extra_local_pane = False  # a third local pane shows up in our window with the block
+        self.shell_vanishes = False  # our shell's tab is gone once the block opens
+        self.prompt_before_close = False  # a prompt line lands after the last check, before the closes
+        self._armed = False
+        self.logf = None
         self.proc = None
         self.alive = False
         self.ours = []  # our window's sessions
@@ -72,19 +93,23 @@ class World:
     # -- seams
     def sleep(self, s):
         self.t += s
+        if self.interrupt_in_startup and self.proc is not None and self.proc.returncode is None:
+            self.interrupt_in_startup = False
+            raise KeyboardInterrupt()
 
     def now(self):
         return self.t
 
     def socket_ready(self, path):
-        return self.alive and path == self.sock
+        return self.alive and path == self.sock and not self.socket_never
 
     def launch(self, cmd, log_path, env):
         self.calls.append(("launch",) + tuple(cmd))
         assert cmd[:2] == ["tern", "--control"]
         self.sock, self.rundir = cmd[2], cmd[3]
         os.makedirs(env["STENCIL_LOG_DIR"], exist_ok=True)
-        with open(os.path.join(env["STENCIL_LOG_DIR"], "tern.log"), "w") as f:
+        self.logf = os.path.join(env["STENCIL_LOG_DIR"], "tern.log")
+        with open(self.logf, "w") as f:
             f.write("window started\n")
             if self.prompt_at_launch:
                 f.write("offering tool install for zsh\n")
@@ -131,9 +156,14 @@ class World:
             self.ours.append(USER_TAB)
         else:
             self.ours[0]["tabs"].append({"id": 103, "shown": True, "blocks": [block]})
+        if self.extra_local_pane:
+            self.ours[0]["tabs"][0]["blocks"].append({"id": 105, "cwd": "/somewhere", "program": "/bin/zsh"})
+        if self.shell_vanishes:
+            self.ours[0]["tabs"] = self.ours[0]["tabs"][1:]
         self.focused = 104
         if self.idle_after_open is not None:
             self.idle = self.idle_after_open
+            self.woke_at = None
 
     def _build(self, cmd):
         out = cmd[cmd.index("--out") + 1]
@@ -154,19 +184,29 @@ class World:
             "ctl " + cmd[4] if cmd[:2] == ["tern", "ctl"] else cmd[0])
         if key in self.raise_on:
             raise self.raise_on[key]
+        if cmd[0] == sys.executable and cmd[1] == "-c":
+            return self.display_code, self.display_out, ""
         if cmd[0] == sys.executable:
             return self._build(cmd)
         if cmd[0] == "ioreg":
             if cmd[1:3] == ["-c", "IOHIDSystem"]:
-                return self.idle_probe_code, '  | "HIDIdleTime" = %d\n' % int(self.idle * 1e9), ""
+                idle = self.idle
+                if self.woke_at is not None:
+                    idle = 3.0 if self.touch_after_wake else self.t - self.woke_at
+                return self.idle_probe_code, '  | "HIDIdleTime" = %d\n' % int(idle * 1e9), ""
             if cmd[1:3] == ["-n", "Root"]:
                 user = {"kCGSSessionOnConsoleKey": True}
                 if self.locked:
                     user["CGSSessionScreenIsLocked"] = True
                 d = {"IOConsoleLocked": False, "IOConsoleUsers": [user]}
                 return self.lock_probe_code, plistlib.dumps(d).decode(), ""
-            return 0, '"CurrentPowerState" = 4\n', ""
-        if cmd[0] in ("caffeinate",):
+            raise AssertionError("unexpected ioreg %r" % (cmd,))
+        if cmd[0] == "caffeinate":
+            self.t += 5
+            self.woke_at = self.t
+            self.display_out = "0\n"
+            if self.lock_after_wake:
+                self.locked = True
             return 0, "", ""
         if cmd[0] == "osascript":
             self.notes.append(cmd[2])
@@ -181,6 +221,10 @@ class World:
             if "--window" in cmd:
                 if not self.alive:
                     return 1, "", "no window 3"
+                if self._armed:
+                    self._armed = False
+                    with open(self.logf, "a") as f:
+                        f.write("keychain access requested\n")
                 return 0, json.dumps({"sessions": self.ours, "detached": []}), ""
             if self.ls_after_fails and self.proc is not None and not self.alive:
                 return 1, "", "daemon gone"
@@ -232,6 +276,8 @@ class World:
                 return 0, json.dumps({"ok": True, "nodes": [{"text": "tick=1 every=1 upd=1 sim=1 host=1 stale-n=4"}]}), ""
             if verb == self.lose_focus_after:
                 self.focused = USER_SESSION["tabs"][0]["blocks"][0]["id"]
+            if verb == "resize" and self.prompt_before_close:
+                self._armed = True
             return 0, '{"ok":true}', ""
         raise AssertionError("unexpected command %r" % (cmd,))
 
@@ -253,12 +299,14 @@ class LiveTest(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "tools", "live", "measures"))
         self.live_dir = os.path.join(self.root, "out", "live")
         self.w = World(self.tmp)
-        self.saved = {k: getattr(live, k) for k in ("sh", "launch", "socket_ready", "sleep", "clock")}
+        self.saved = {k: getattr(live, k) for k in ("sh", "launch", "socket_ready", "sleep", "clock", "SOCK_DIR")}
         live.sh = self.w.sh
         live.launch = self.w.launch
         live.socket_ready = self.w.socket_ready
         live.sleep = self.w.sleep
         live.clock = self.w.now
+        live.SOCK_DIR = os.path.join(self.tmp, "socks")
+        os.makedirs(live.SOCK_DIR)
         self.addCleanup(self.restore)
 
     def restore(self):
@@ -309,13 +357,15 @@ class LiveTest(unittest.TestCase):
         for setup, why in ((lambda w: setattr(w, "idle_probe_code", 1), "idle probe failed"),
                            (lambda w: setattr(w, "lock_probe_code", 1), "screen unknown"),
                            (lambda w: setattr(w, "locked", True), "screen locked"),
-                           (lambda w: setattr(w, "idle", 120.0), "user active")):
+                           (lambda w: setattr(w, "idle", 120.0), "user active"),
+                           (lambda w: setattr(w, "display_code", 1), "display probe failed")):
             w = World(self.tmp + "/" + why.replace(" ", "-"))
             setup(w)
             live.sh, live.sleep, live.clock = w.sh, w.sleep, w.now
-            ok, reason, _ = live.start_gate()
+            ok, reason = live.start_gate()
             self.assertFalse(ok)
             self.assertIn(why, reason)
+            self.assertFalse(any(c[0] == "caffeinate" for c in w.calls))
         live.sh, live.sleep, live.clock = self.w.sh, self.w.sleep, self.w.now
         self.w.locked = True
         self.assertEqual(self.run_live("--wait", "600"), live.EXIT_POSTPONED)
@@ -324,11 +374,35 @@ class LiveTest(unittest.TestCase):
         self.assertFalse(any(c[0] == "launch" for c in self.w.calls))
         self.assertGreaterEqual(self.w.t - 1000.0, 540)  # waited, re-checking every 60 s
 
-    def test_wake_does_not_count_as_the_user_coming_back(self):
-        self.assertFalse(live.user_back(39.0, self.w.now() - 40.0))  # idle reset by our own wake 40 s ago
-        self.assertTrue(live.user_back(5.0, self.w.now() - 40.0))  # input after the wake
-        self.assertTrue(live.user_back(39.0, None))
-        self.assertFalse(live.user_back(61.0, None))
+    # -- waking a sleeping display
+
+    def test_woken_display_waits_for_idle_to_recover_before_any_command(self):
+        self.w.display_out = "1\n"
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_OK)
+        wake = self.w.index(("caffeinate", "-u", "-t", "5"))
+        first_tern = min(i for i, c in enumerate(self.w.calls) if c[0] in ("tern", "launch"))
+        self.assertLess(wake, first_tern)
+        self.assertGreaterEqual(self.w.t - self.w.woke_at, 65)
+        self.assertEqual(self.report()["result"], "ok")
+
+    def test_wake_followed_by_a_touch_or_a_lock_postpones_without_counting(self):
+        for flag in ("touch_after_wake", "lock_after_wake"):
+            with self.subTest(flag=flag):
+                self.tearDown_world()
+                self.w.display_out = "1\n"
+                setattr(self.w, flag, True)
+                self.assertEqual(self.run_live(), live.EXIT_POSTPONED)
+                self.assertIn(("caffeinate", "-u", "-t", "5"), self.w.calls)
+                self.assertFalse(any(c[0] in ("tern", "launch") for c in self.w.calls))
+                self.assertEqual(self.quota_used(), 0)
+
+    def test_no_idle_exemption_after_a_wake_during_the_session(self):
+        self.w.display_out = "1\n"
+        self.w.idle_after_open = 59.0
+        self.measure("keys", "def measure(s):\n    s.ctl('key', '1')\n    return {}\n")
+        self.assertEqual(self.run_live("--measure", "keys", "--size", ""), live.EXIT_FAILED)
+        self.assert_abort_path()
+        self.assertIn("user back", self.report()["result"])
 
     # -- a clean run
 
@@ -368,7 +442,7 @@ class LiveTest(unittest.TestCase):
         self.assertIn("Needs the user", r["progress_line"])
 
     def test_user_coming_back_mid_measure_aborts_before_the_next_input(self):
-        self.w.idle_after_open = 10.0
+        self.w.idle_after_open = 59.0  # any idle under 60 s is the user, whatever happened before
         self.measure("keys", "def measure(s):\n    s.ctl('key', '1')\n    return {}\n")
         self.assertEqual(self.run_live("--measure", "keys", "--size", ""), live.EXIT_FAILED)
         self.assert_abort_path()
@@ -419,6 +493,57 @@ class LiveTest(unittest.TestCase):
                 r = self.report()
                 self.assertIn(why, r["result"])
                 self.assertNotIn("pane:104", r["facts"]["leftover"])  # never recorded as ours
+
+    def test_block_must_leave_exactly_our_two_local_panes(self):
+        for flag in ("extra_local_pane", "shell_vanishes"):
+            with self.subTest(flag=flag):
+                self.tearDown_world()
+                setattr(self.w, flag, True)
+                self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+                self.assert_abort_path()
+                self.assertNotIn("resize", self.w.ctl_verbs())
+                self.assertIn("not exactly our shell and block", self.report()["result"])
+
+    def test_prompt_line_before_the_closes_stops_them(self):
+        self.w.prompt_before_close = True
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assert_abort_path()
+        r = self.report()
+        self.assertIn("prompt line", r["result"])
+        self.assertIn("close_failed", r["facts"])
+
+    def test_interrupt_before_the_socket_terminates_our_process_without_quit(self):
+        self.w.socket_never = True
+        self.w.interrupt_in_startup = True
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertNotIn("quit", self.w.ctl_verbs())
+        self.assertIn(("terminate", 900), self.w.calls)
+        self.assertFalse(self.w.linked)
+        r = self.report()
+        self.assertIn("interrupted", r["result"])
+        self.assertTrue(r["facts"]["window_exited"])
+
+    def test_socket_that_never_appears_terminates_our_process(self):
+        self.w.socket_never = True
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertEqual(self.w.ctl_verbs(), [])
+        self.assertIn(("terminate", 900), self.w.calls)
+        self.assertIn("did not appear", self.report()["result"])
+
+    def test_a_socket_path_someone_else_holds_is_left_alone(self):
+        orig = live.link_state
+
+        def link_state_and_squat():
+            run = [d for d in os.listdir(self.live_dir) if os.path.isdir(os.path.join(self.live_dir, d))][0]
+            open(os.path.join(live.SOCK_DIR, "tern-plunge-live-%s.sock" % run), "w").close()
+            return orig()
+        live.link_state = link_state_and_squat
+        self.addCleanup(setattr, live, "link_state", orig)
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertIn("already exists", self.report()["result"])
+        self.assertEqual(len(os.listdir(live.SOCK_DIR)), 1)  # still there
+        self.assertFalse(any(c[0] == "launch" or c[:2] == ("tern", "ctl") for c in self.w.calls))
+        self.assertEqual(self.quota_used(), 0)
 
     def test_first_state_must_be_our_tab(self):
         orig = self.w.launch

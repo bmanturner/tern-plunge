@@ -414,4 +414,17 @@ t.test("after a hot reload the restored game resyncs the new helper on its first
 	t.eq(lines(b), {})
 end)
 
+t.test("a restored track that no longer exists is dropped", function()
+	local a = newGame()
+	a.audio:music("theme")
+	local snap = a:snapshot()
+	snap.features.audio.track = "gone"
+	local b = newGame()
+	b:restore(snap)
+	t.eq(b.audio.track, nil)
+	lines(b)
+	b:receive({ kind = "helper", line = "ready 0.1.0" })
+	t.eq(lines(b), {}, "no music line for a missing track")
+end)
+
 t.done()

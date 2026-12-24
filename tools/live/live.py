@@ -12,8 +12,10 @@ Usage:
   python3 tools/live/live.py --check-only     # print the idle/lock gate and exit
 
 One process, one gate: `--wait S` re-checks the start gate every 60 s for up to S seconds and, the moment
-it opens (waking the display if needed), notifies the user and runs, without checking idle time again.
-tools/live/when_idle.sh is a thin wrapper around that.
+it opens, notifies the user and runs. tools/live/when_idle.sh is a thin wrapper around that.
+A sleeping display is woken after the idle check (`caffeinate -u -t 5`) and the lock checked again. Waking
+resets the idle time, so the gate then waits (up to 120 s, nothing sent) for idle to climb back to >= 65 s
+before the session starts; if it does not, or the screen locks, the check is postponed without counting.
 
 Ownership and limits:
   * an exclusive lock (out/live/live.lock): one live run at a time; a held lock exits 4.
@@ -24,18 +26,22 @@ Ownership and limits:
     cannot take the cap is refused.
 
 Gates (any failure is an abort: send only `quit`, then unlink, then inspect; never close anything):
-  * screen unlocked and user idle >= 300 s before starting (a failed probe closes the gate); idle and lock
-    checked again before every input; under 60 s (not explained by our own display wake) or locked: abort.
-  * exactly one new window process, the one we launched, distinct from the user's app pid.
+  * screen unlocked and user idle >= 300 s before starting (a failed probe closes the gate; a woken display
+    must see idle back at >= 65 s); idle and lock checked again before every input; under 60 s or locked:
+    abort, with no exemption for the wake.
+  * a control socket path nobody holds; exactly one new window process, the one we launched, distinct from
+    the user's app pid. A window that never answers on its socket gets no `quit`: the process we launched
+    is terminated instead. Only a socket this run created is removed.
   * the first `state` must show our own LOCAL tab, focused, labelled and in the run directory; its pane,
     tab and (if new) session are recorded as ours.
   * after the palette, the focused pane must be a new local block with this build's exact block identity,
-    in our session, in our tab or a new tab of our session.
+    in our session, in our tab or a new tab of our session; our window then holds exactly two local panes,
+    our shell (still where it opened) and that block.
   * before every command but `state`: the focused pane is the one we expect, and the window's log has no new
     prompt line (tool offer, sign-in, keychain, dialog); a missing or unreadable log is a failure.
   * every control command must succeed (`shot` may be refused); the measure validates its block's status.
 Teardown: only a fully successful run closes its own panes (block, then the tab's shell), each after the
-idle/lock gate and a fresh check that the pane is still ours; then `quit`. Every stage runs on its own,
+idle/lock gate, the prompt gate and a fresh check that the pane is still ours; then `quit`. Every stage runs on its own,
 interrupts are deferred, and the report is written whatever happens. Afterwards: unlinked (verified),
 our window process exited, none of our session/tab/pane ids left, the user's app pid unchanged. Anything
 unknown counts as failed: non-zero exit, a notification, and a `[live] progress:` line for progress.md.
@@ -64,7 +70,8 @@ PLUGIN_ID = "plunge-dev"
 PROMPT_RE = re.compile(r"offering tool|sign-in|signin|keychain|dialog|onboard|install", re.I)
 IDLE_START = 300.0
 IDLE_ABORT = 60.0
-WAKE_SLACK = 2.0
+IDLE_AFTER_WAKE = 65.0  # after our own wake, idle must climb back to this before the session starts
+WAKE_RECOVER_S = 120
 LOCAL_LIMIT = 2 ** 44  # remote panes' ids sit above 2^44
 QUOTA_MAX = 20
 LIVE_MAX_GAIN = 0.2
@@ -76,6 +83,7 @@ EXIT_OK, EXIT_FAILED, EXIT_POSTPONED, EXIT_BUSY, EXIT_QUOTA = 0, 1, 3, 4, 5
 # seams for tools/live/test_live.py
 sleep = time.sleep
 clock = time.monotonic
+SOCK_DIR = "/tmp"
 
 
 class Stop(Exception):
@@ -157,44 +165,61 @@ def lock_state():
     return "unlocked"
 
 
+# CoreGraphics' own answer for the main display (IODisplayWrangler publishes no power state on Apple silicon)
+DISPLAY_PROBE = (
+    "import ctypes\n"
+    "cg = ctypes.cdll.LoadLibrary('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')\n"
+    "cg.CGMainDisplayID.restype = ctypes.c_uint32\n"
+    "cg.CGDisplayIsAsleep.restype = ctypes.c_bool\n"
+    "cg.CGDisplayIsAsleep.argtypes = [ctypes.c_uint32]\n"
+    "print(1 if cg.CGDisplayIsAsleep(cg.CGMainDisplayID()) else 0)\n"
+)
+
+
 def display_asleep():
-    """True/False, or None when the probe cannot tell (some Macs publish no display power state)."""
-    code, out, _ = sh(["ioreg", "-n", "IODisplayWrangler", "-r", "-d", "1"])
-    m = re.search(r'"CurrentPowerState"\s*=\s*(\d+)', out) if code == 0 else None
-    return int(m.group(1)) < 4 if m else None
+    """True/False, or None when the probe fails."""
+    code, out, _ = sh([sys.executable, "-c", DISPLAY_PROBE])
+    out = out.strip()
+    return {"1": True, "0": False}.get(out) if code == 0 else None
 
 
 def start_gate():
-    """(ok, reason, wake_end): idle >= 300 s, unlocked; a sleeping (or unknown) display is woken after the idle
-    check and only the lock is checked again. wake_end is the clock() time the wake ended, else None."""
+    """(ok, reason): idle >= 300 s and unlocked. A sleeping display is then woken (`caffeinate -u -t 5`), the
+    lock checked again, and, since waking resets the idle time, we wait (up to 120 s, nothing sent) for idle to
+    climb back to >= 65 s, re-checking the lock; if it does not (someone touched the machine) or the screen
+    locks, the gate stays closed. A failed probe closes it too."""
     idle = idle_seconds()
     if idle is None:
-        return False, "idle probe failed", None
+        return False, "idle probe failed"
     if idle < IDLE_START:
-        return False, "user active (idle %.0f s < %d s)" % (idle, IDLE_START), None
+        return False, "user active (idle %.0f s < %d s)" % (idle, IDLE_START)
     lock = lock_state()
     if lock != "unlocked":
-        return False, "screen %s" % lock, None
-    wake_end = None
-    if display_asleep() is not False:
-        code, _, err = sh(["caffeinate", "-u", "-t", "5"], timeout=15)
-        if code != 0:
-            return False, "display wake failed: %s" % err.strip()[:200], None
-        wake_end = clock()
-        sleep(1)
+        return False, "screen %s" % lock
+    asleep = display_asleep()
+    if asleep is None:
+        return False, "display probe failed"
+    if not asleep:
+        return True, "idle %.0f s, unlocked, display awake" % idle
+    code, _, err = sh(["caffeinate", "-u", "-t", "5"], timeout=15)
+    if code != 0:
+        return False, "display wake failed: %s" % err.strip()[:200]
+    lock = lock_state()
+    if lock != "unlocked":
+        return False, "screen %s after wake" % lock
+    deadline = clock() + WAKE_RECOVER_S
+    while True:
+        idle = idle_seconds()
+        if idle is None:
+            return False, "idle probe failed after wake"
         lock = lock_state()
         if lock != "unlocked":
-            return False, "screen %s after wake" % lock, None
-    return True, "idle %.0f s, unlocked" % idle, wake_end
-
-
-def user_back(idle, wake_end):
-    """The in-session rule: idle under 60 s means the user is back, unless our own wake explains it."""
-    if idle >= IDLE_ABORT:
-        return False
-    if wake_end is None:
-        return True
-    return idle + WAKE_SLACK < clock() - wake_end
+            return False, "screen %s after wake" % lock
+        if idle >= IDLE_AFTER_WAKE:
+            return True, "woke the display; idle back to %.0f s, unlocked" % idle
+        if clock() >= deadline:
+            return False, "idle only %.0f s %d s after the wake: someone is there" % (idle, WAKE_RECOVER_S)
+        sleep(5)
 
 
 # ---- daemon inspection (read-only) -----------------------------------------------------------------------
@@ -389,16 +414,17 @@ class Session:
         self.label = "plunge-live-" + self.run_id
         self.rundir = os.path.join(self.dir, self.label)  # our tab's cwd; its basename is the tab label
         self.logf = os.path.join(self.dir, "logs", "tern.log")
-        self.sock = "/tmp/tern-plunge-live-%s.sock" % self.run_id
+        self.sock = os.path.join(SOCK_DIR, "tern-plunge-live-%s.sock" % self.run_id)
         self.report = {"run": self.run_id, "game": args.game, "block": args.block, "measure": args.measure,
                        "steps": [], "result": None}
-        self.wake_end = None
         self.pkg = None
         self.block_ident = None
         self.app_pid = None
         self.before = None
         self.proc = None
-        self.started = False
+        self.launched = False  # a launch was attempted
+        self.sock_ours = False  # the socket path was free just before our launch: anything there is ours
+        self.socket_seen = False  # our window answered on its socket: cleanup may send `quit`
         self.window = None
         self.client = None
         self.session_id = None
@@ -441,7 +467,7 @@ class Session:
         lock = lock_state()
         if lock != "unlocked":
             raise Stop("screen %s" % lock)
-        if user_back(idle, self.wake_end):
+        if idle < IDLE_ABORT:
             raise Stop("user back (idle %.0f s)" % idle)
 
     def state(self):
@@ -588,12 +614,16 @@ class Session:
             raise Stop("link failed")
 
         env = dict(os.environ, STENCIL_PERF="1", STENCIL_LOG_DIR=os.path.join(self.dir, "logs"))
-        self.started = True  # set before the launch: an exception inside it still gets a quit
+        if os.path.lexists(self.sock):
+            raise Stop("control socket %s appeared before our launch" % self.sock)
+        self.sock_ours = True
+        self.launched = True  # set before the launch: an exception inside it still gets the exit check
         self.proc = launch(["tern", "--control", self.sock, self.rundir], os.path.join(self.dir, "window.log"), env)
         for _ in range(150):
             if self.proc.poll() is not None:
                 raise Stop("window process exited (%s) before its socket appeared" % self.proc.returncode)
             if socket_ready(self.sock):
+                self.socket_seen = True
                 break
             sleep(0.1)
         else:
@@ -677,6 +707,14 @@ class Session:
         self.created.add(("pane", bid))
         if new_tab:
             self.created.add(("tab", tid))
+        index = pane_index(lw)
+        local = sorted(p for p in index if is_local(p))
+        shell = index.get(self.shell)
+        self.log("panes", local=local)
+        if local != sorted((self.shell, bid)):
+            raise Stop("window %s holds local panes %s, not exactly our shell and block" % (self.window, local))
+        if shell is None or shell[:2] != (self.session_id, self.tab_id) or not same_path(shell[2].get("cwd"), self.rundir):
+            raise Stop("our shell pane %s is no longer where we opened it" % self.shell)
         self.prompt_gate()
         if self.args.size:
             w, h = self.args.size.split("x")
@@ -697,8 +735,9 @@ class Session:
     # -- teardown
 
     def close_ours(self):
-        """Success only: close the block, then the tab's shell, each after the idle/lock gate and a fresh check
-        that the pane is still ours. From the first close on, nothing but `quit` goes to the window."""
+        """Success only: close the block, then the tab's shell, each after the idle/lock gate, the prompt gate
+        and a fresh check that the pane is still ours. From the first close on, nothing but `quit` goes to the
+        window."""
         self.closed_ours = True
         for pane, tab, check in ((self.block, self.block_tab, self.block_matches),
                                  (self.shell, self.tab_id, lambda b: same_path(b.get("cwd"), self.rundir))):
@@ -709,6 +748,7 @@ class Session:
             entry = pane_index(lw).get(pane)
             if entry is None or entry[0] != self.session_id or entry[1] != tab or not check(entry[2]):
                 raise Stop("pane %s is no longer verifiably ours; not closing it" % pane)
+            self.prompt_gate()
             code, out, err = sh(["tern", "close", "--window", self.window, str(pane)])
             self.log("close", pane=pane, code=code, out=(out + err).strip()[:200])
             if code != 0:
@@ -720,16 +760,29 @@ class Session:
         self.log("quit", code=code, out=(out + err).strip()[:200])
         return code == 0
 
+    def terminate(self):
+        """Our window never answered on its socket: stop the process we launched (its pid is ours)."""
+        self.log("terminate", pid=self.proc.pid)
+        for stop in (self.proc.terminate, self.proc.kill):
+            if self.proc.poll() is not None:
+                return True
+            stop()
+            for _ in range(25):
+                if self.proc.poll() is not None:
+                    return True
+                sleep(0.2)
+        return self.proc.poll() is not None
+
     def wait_exit(self):
-        """Did our window process exit? Our own Popen handle and pgrep both must say so."""
-        exited = False
-        for _ in range(75):
+        """Did our window process exit? Our own Popen handle (when the launch returned one) and pgrep must say so."""
+        exited = self.proc is None
+        for _ in range(75 if self.proc is not None else 0):
             if self.proc.poll() is not None:
                 exited = True
                 break
             sleep(0.2)
         left = window_pids(self.sock)
-        self.log("window-exit", exited=exited, code=self.proc.returncode, pgrep=left)
+        self.log("window-exit", exited=exited, code=getattr(self.proc, "returncode", None), pgrep=left)
         return exited and left == []
 
     def unlink(self):
@@ -777,16 +830,20 @@ class Session:
     def cleanup(self, success):
         """Returns the post-session facts; never raises."""
         facts = {"aborted": not success}
-        if success and self.started:
+        if success and self.socket_seen:
             if self._stage("close-ours", self.close_ours) is not True:
                 facts["aborted"] = True
                 facts["close_failed"] = True
-        facts["quit_ok"] = self._stage("quit", self.send_quit) if self.started else None
-        facts["window_exited"] = self._stage("window-exit", self.wait_exit) if self.proc is not None else None
-        if self.started and not facts["window_exited"]:
+        if self.socket_seen:
+            facts["quit_ok"] = self._stage("quit", self.send_quit)
+        elif self.proc is not None:
+            facts["terminated"] = self._stage("terminate", self.terminate)
+        facts["window_exited"] = self._stage("window-exit", self.wait_exit) if self.launched else None
+        if self.launched and not facts["window_exited"]:
             facts["window_exited"] = False
         facts["unlink_ok"] = self._stage("unlink", self.unlink) if self.link_pending else None
-        self._stage("socket", lambda: os.path.lexists(self.sock) and os.remove(self.sock))
+        if self.sock_ours:
+            self._stage("socket", lambda: os.path.lexists(self.sock) and os.remove(self.sock))
         facts["link_after"] = self._stage("link-after", link_state) or "unknown"
         facts["leftover"] = self._stage("leftovers", self.leftovers)
         if self.client is not None:
@@ -833,9 +890,9 @@ class Session:
         if facts.get("close_failed"):
             problems.append("closing our panes failed")
         needs_user = []
-        if self.started:
-            if not facts.get("quit_ok"):
-                problems.append("quit failed")
+        if self.socket_seen and not facts.get("quit_ok"):
+            problems.append("quit failed")
+        if self.launched:
             if not facts.get("window_exited"):
                 needs_user.append("window process %s still running or unverified" % getattr(self.proc, "pid", "?"))
         if self.link_pending:
@@ -910,7 +967,7 @@ def main(argv=None, live_dir=None, root=ROOT):
     if args.size and not re.match(r"^\d+x\d+$", args.size):
         ap.error("--size is WxH")
     if args.check_only:
-        ok, why, _ = start_gate()
+        ok, why = start_gate()
         print("[live] gate: %s (%s)" % ("open" if ok else "closed", why))
         return EXIT_OK if ok else EXIT_POSTPONED
 
@@ -940,7 +997,7 @@ def main(argv=None, live_dir=None, root=ROOT):
             return EXIT_FAILED
         deadline = clock() + max(args.wait, 0.0)
         while True:
-            ok, why, wake_end = start_gate()
+            ok, why = start_gate()
             if ok:
                 break
             if clock() + POLL_S > deadline:
@@ -950,8 +1007,7 @@ def main(argv=None, live_dir=None, root=ROOT):
                 print("[live] gate closed (%s); postponed, nothing counted" % why)
                 return EXIT_POSTPONED
             sleep(POLL_S)
-        s.wake_end = wake_end
-        s.log("gate", why=why, woke=wake_end is not None)
+        s.log("gate", why=why)
         notify("Opening a Plunge test window for about 2 minutes. Please click nothing in it.")
         return s.execute()
     finally:

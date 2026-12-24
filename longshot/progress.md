@@ -157,7 +157,10 @@ Review:
 
 ## Needs the user
 
-(nothing yet)
+- `tools/live/test_live.py` as committed in `44f5f67` (pushed) contained the name of your remote session in a
+  test fixture; it is replaced with a synthetic name in the next commit. Removing it from history needs a
+  force-push, which is yours to decide. Recommendation: leave it (private repo; the same detail is already
+  in the accepted incident record in `longshot/spikes/perf/FINDINGS.md`). Nothing waits on this.
 
 ## For the user to look at (taste, nothing waits)
 

@@ -568,7 +568,12 @@ registry.feature({
 		end
 		local vols = data.volumes or {}
 		Methods.apply(svc, { master = vols.master, sfx = vols.sfx, music = vols.music, muted = data.muted })
-		svc.track = data.track
+		local track = data.track
+		-- A track removed or renamed during a hot reload is dropped: no music rather than an error.
+		if type(track) ~= "string" or not game.assets:has("sound", track) then
+			track = nil
+		end
+		svc.track = track
 		local music = data.music
 		if music ~= nil then
 			svc._music.vol = music.vol
