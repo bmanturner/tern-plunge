@@ -4,6 +4,12 @@ Fire's own record. A fresh session resumes from this file, `brief.md` and `check
 
 ## Status
 
+**Goal reached and verified (2026-12-24 16:00).** All 25 features are done by the brief's four criteria (ledger
+below); `python3 tools/test.py` is ALL PASSED (analyze, lint, 45 Luau test files, 120 Python tests, cargo
+tests, 5 builds, 5 headless Tern packages); both demos play from title to win in deterministic playthrough
+tests and step at 60/s in a real window. Live sessions used: 5 of 20 (3 ok, 2 aborted cleanly while the
+runner was being fixed). Remaining items are the planned waits and "Needs the user" below.
+
 - Run started 2026-12-24. `tern --version` at start: `tern 1.0.3 (8055aad)`.
 - Credential checks (2026-12-24): `git ls-remote origin` OK; `cargo 1.100.1` OK. `gh` not checked (not needed).
 - System Python is 3.9.6: tooling avoids `tomllib` and `match`.
