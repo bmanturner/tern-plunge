@@ -70,8 +70,8 @@ local plane = scene.planes:ceiling(opts)   -- the texture above the horizon, see
 | `x`, `y`, `angle` | texture centre, `0` | the camera |
 
 Fields `x`, `y`, `angle`, `horizon`, `height`, `fov`, `focal`, `far`, `fill`, `sky`, `visible` can be
-changed at any time (raise `horizon` to look down, lower `height` to crouch). `plane.drawn` is the number
-of bands drawn in the last frame.
+changed at any time (raise `horizon` to look down, lower `height` to crouch).
+`scene.planes.stats.bands[name]` is the number of bands drawn in the last frame.
 
 ```luau
 plane:view(x, y, angle?) -> plane       -- place the camera (angle kept when nil)
@@ -142,7 +142,7 @@ scene.planes:floor(opts) / :ceiling(opts) / :strips(opts) -> plane
 scene.planes:get(name) -> plane?
 scene.planes:remove(name)
 scene.planes.list, scene.planes.main     -- planes in creation order; the billboards' default plane
-scene.planes.stats                       -- { billboards, culled } of the last frame
+scene.planes.stats                       -- { billboards, culled, bands = { [name] = n } } of the last frame
 ```
 
 Planes and billboards draw in screen space: their layers are marked as screen layers on the scene's
@@ -164,8 +164,25 @@ and billboard has been drawn once).
 
 ## Snapshot
 
-`snapshot.features.planes = { planes = { { name, kind, x, y, angle, height, horizon }, { name,
-kind = "strips", scroll } } }` for the top scene's planes (absent when it has none).
+```luau
+snapshot.features.planes = {
+	planes = { { name, kind, x, y, angle, height, horizon }, { name, kind = "strips", scroll } }, -- top scene
+	scenes = { { list = { <every option, view and camera field of each plane> }, main = "floor" } | false },
+}
+```
+
+`planes` summarises the top scene; `scenes` holds every scene on the stack (bottom first; `false` for a
+scene without planes) in full. The whole entry is absent when no scene has planes. Draw counts live in
+`scene.planes.stats`, not on the planes, so a snapshot does not depend on how often the game was drawn.
+
+## Restore
+
+`game:restore(snapshot)` (hot reload, replays from mid-game) rebuilds each scene's floors, ceilings and
+strips with their options, view (`x`, `y`, `angle`, `scroll`) and `visible`, and the billboards' default
+plane. Scene fields that held a plane (`self.ground = self.planes:floor{…}`) point at the rebuilt live
+plane again (matched by name, kind and layer). Billboard entities come back through the spawn hook with
+their saved `billboard` and `elevation` fields and keep drawing; a custom `draw` closure is lost, as for
+every restored entity.
 
 ## Testing headless
 

@@ -1,0 +1,34 @@
+{
+	"animations": {
+		"mimic": {
+			"fps": 2,
+			"frames": [
+				"chest",
+				"mimic"
+			],
+			"loop": true
+		}
+	},
+	"columns": 12,
+	"count": 132,
+	"format": "plunge-atlas",
+	"frames": {
+		"bat": 121,
+		"chest": 90,
+		"floor": 49,
+		"ghost": 122,
+		"knight": 98,
+		"mimic": 93,
+		"potion": 116,
+		"wall": 41,
+		"wizard": 85
+	},
+	"image": "dungeon",
+	"imageHeight": 186,
+	"imageWidth": 203,
+	"margin": 0,
+	"spacing": 1,
+	"tileHeight": 16,
+	"tileWidth": 16,
+	"version": 1
+}

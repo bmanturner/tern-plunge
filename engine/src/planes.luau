@@ -44,7 +44,6 @@ export type Plane = {
 	fill: string?,
 	margin: number,
 	visible: boolean,
-	drawn: number,
 	view: (self: Plane, x: number, y: number, angle: number?) -> Plane,
 	move: (self: Plane, forward: number, right: number?) -> Plane,
 	turn: (self: Plane, da: number) -> Plane,
@@ -69,7 +68,6 @@ export type Strips = {
 	bands: number,
 	scroll: number,
 	visible: boolean,
-	drawn: number,
 	view: (self: Strips, x: number) -> Strips,
 	factorAt: (self: Strips, sy: number) -> number,
 	[string]: any,
@@ -294,7 +292,8 @@ local function rectItem(p: any, key: string, x: number, y: number, w: number, h:
 end
 
 -- Appends the plane's items to `list`: the `fill` rect, the `sky` rect, then one clip per drawn band.
-local function drawPlane(p: any, list: { any })
+-- Returns the number of bands drawn.
+local function drawPlane(p: any, list: { any }): number
 	local sc = p.screen
 	local f, fx, fy, rx, ry, cx, hy, side = basis(p)
 	local top: number, bottom: number
@@ -317,9 +316,8 @@ local function drawPlane(p: any, list: { any })
 			table.insert(list, rectItem(p, "_skyItem", sc.x, y0, sc.w, y1 - y0, sky))
 		end
 	end
-	p.drawn = 0
 	if rows <= 0 then
-		return
+		return 0
 	end
 	local n = math.max(1, math.min(p.bands, math.floor(rows)))
 	local height, far, tw, th, image = p.height, p.far, p.tw, p.th, p.image
@@ -385,7 +383,7 @@ local function drawPlane(p: any, list: { any })
 			end
 		end
 	end
-	p.drawn = used
+	return used
 end
 
 local function newPlane(svc: any, kind: string, opts: { [string]: any }): any
@@ -430,7 +428,6 @@ local function newPlane(svc: any, kind: string, opts: { [string]: any }): any
 		fill = colour(opts.fill, "fill"),
 		margin = num(opts.margin, DEFAULTS.margin, "margin", 0),
 		visible = opts.visible ~= false,
-		drawn = 0,
 		_bands = {},
 	}
 	for k, fn in PlaneMethods do
@@ -458,7 +455,7 @@ function StripMethods.factorAt(self: any, sy: number): number
 	return self.far + (self.near - self.far) * a
 end
 
-local function drawStrips(p: any, list: { any })
+local function drawStrips(p: any, list: { any }): number
 	local sc = p.screen
 	local rows = sc.h
 	local n = math.max(1, math.min(p.bands, math.floor(rows)))
@@ -489,7 +486,7 @@ local function drawStrips(p: any, list: { any })
 		end
 		table.insert(list, clip)
 	end
-	p.drawn = n
+	return n
 end
 
 local function newStrips(svc: any, opts: { [string]: any }): any
@@ -514,7 +511,6 @@ local function newStrips(svc: any, opts: { [string]: any }): any
 		bands = count(opts.bands, DEFAULTS.stripBands, "bands"),
 		scroll = num(opts.scroll, 0, "scroll"),
 		visible = opts.visible ~= false,
-		drawn = 0,
 		_bands = {},
 	}
 	for k, fn in StripMethods do
@@ -563,6 +559,7 @@ function ServiceMethods.remove(self: any, name: string)
 		return
 	end
 	self.byName[name] = nil
+	self.stats.bands[name] = nil
 	local i = table.find(self.list, p)
 	if i ~= nil then
 		table.remove(self.list, i)
@@ -573,6 +570,91 @@ function ServiceMethods.remove(self: any, name: string)
 			if other.kind ~= "strips" then
 				self.main = other
 				break
+			end
+		end
+	end
+end
+
+-- Snapshot and restore ----------------------------------------------------------------------------------
+
+-- Everything needed to make the plane again: its options, view and camera fields as plain data.
+local function savePlane(p: any): any
+	local sc = p.screen
+	local screen = { x = sc.x, y = sc.y, w = sc.w, h = sc.h }
+	if p.kind == "strips" then
+		return {
+			name = p.name,
+			kind = p.kind,
+			layer = p.layer,
+			image = p.image,
+			w = p.tw,
+			h = p.th,
+			screen = screen,
+			near = p.near,
+			far = p.far,
+			bands = p.bands,
+			scroll = p.scroll,
+			visible = p.visible,
+		}
+	end
+	return {
+		name = p.name,
+		kind = p.kind,
+		layer = p.layer,
+		image = p.image,
+		w = p.tw,
+		h = p.th,
+		screen = screen,
+		x = p.x,
+		y = p.y,
+		angle = p.angle,
+		horizon = p.horizon,
+		height = p.height,
+		fov = p.fov,
+		focal = p.focal,
+		near = p.near,
+		far = if p.far == math.huge then nil else p.far, -- plain data stays finite (JSON-safe)
+		bands = p.bands,
+		wrap = p.wrap,
+		sky = p.sky,
+		fill = p.fill,
+		margin = p.margin,
+		visible = p.visible,
+	}
+end
+
+local function saveScene(svc: any): any
+	local list: { any } = {}
+	for _, p in svc.list do
+		table.insert(list, savePlane(p))
+	end
+	return { list = list, main = if svc.main then svc.main.name else nil }
+end
+
+-- Rebuilds a fresh scene's planes from saveScene data, then points the scene's own fields that held a
+-- plane (restored as plain copies) at the live planes.
+local function loadScene(svc: any, inst: any, saved: any)
+	local list: any = saved.list
+	if type(list) ~= "table" then
+		return
+	end
+	for _, s in list do
+		local opts: any = s
+		if type(opts) == "table" then
+			if opts.kind == "strips" then
+				newStrips(svc, opts)
+			elseif opts.kind == "floor" or opts.kind == "ceiling" then
+				newPlane(svc, opts.kind, opts)
+			end
+		end
+	end
+	local main = saved.main
+	svc.main = if type(main) == "string" then svc.byName[main] else nil
+	for k, v in inst do
+		if type(k) == "string" and type(v) == "table" and not v._entity and type(v.name) == "string" then
+			local live = svc.byName[v.name]
+			if live ~= nil and live ~= v and live.kind == v.kind and live.layer == v.layer then
+				inst[k] = live
 			end
 		end
 	end
@@ -720,7 +802,8 @@ registry.feature({
 			list = {} :: { any },
 			byName = {} :: { [string]: any },
 			main = nil,
-			stats = { billboards = 0, culled = 0 },
+			-- Last frame's counts (kept off the planes so snapshots do not depend on drawing).
+			stats = { billboards = 0, culled = 0, bands = {} :: { [string]: number } },
 			_scene = inst,
 		}
 		for k, fn in ServiceMethods do
@@ -753,39 +836,71 @@ registry.feature({
 						error(`planes: "{p.name}" draws into layer "{p.layer}", which scene "{inst.name}" does not have`, 0)
 					end
 					screenLayer(inst, p.layer)
-					if p.kind == "strips" then
-						drawStrips(p, list)
-					else
-						drawPlane(p, list)
-					end
+					svc.stats.bands[p.name] = if p.kind == "strips" then drawStrips(p, list) else drawPlane(p, list)
+				else
+					svc.stats.bands[p.name] = 0
 				end
 			end
 		end
 		drawBillboards(inst, state)
 	end,
+	-- `planes`: a summary of the top scene's planes; `scenes`: every stack scene's planes in full (bottom
+	-- first; false for a scene without any), for game:restore.
 	snapshot = function(game: any, _state: any): any
-		local top = game:current()
-		local svc = if top then top.planes else nil
-		if svc == nil or #svc.list == 0 then
-			return nil
-		end
-		local out: { any } = {}
-		for _, p in svc.list do
-			if p.kind == "strips" then
-				table.insert(out, { name = p.name, kind = p.kind, scroll = p.scroll })
+		local scenes: { any } = {}
+		local found = false
+		for i, inst in game._stack do
+			local svc = inst.planes
+			if type(svc) == "table" and svc.list ~= nil and #svc.list > 0 then
+				scenes[i] = saveScene(svc)
+				found = true
 			else
-				table.insert(out, {
-					name = p.name,
-					kind = p.kind,
-					x = p.x,
-					y = p.y,
-					angle = p.angle,
-					height = p.height,
-					horizon = p.horizon,
-				})
+				scenes[i] = false
 			end
 		end
-		return { planes = out }
+		if not found then
+			return nil
+		end
+		local top = game:current()
+		local svc = if top then top.planes else nil
+		local out: { any } = {}
+		if type(svc) == "table" and svc.list ~= nil then
+			for _, p in svc.list do
+				if p.kind == "strips" then
+					table.insert(out, { name = p.name, kind = p.kind, scroll = p.scroll })
+				else
+					table.insert(out, {
+						name = p.name,
+						kind = p.kind,
+						x = p.x,
+						y = p.y,
+						angle = p.angle,
+						height = p.height,
+						horizon = p.horizon,
+					})
+				end
+			end
+		end
+		return { planes = out, scenes = scenes }
+	end,
+	-- Scenes (and their planes) are discarded by a restart; only the billboard queue is per game.
+	restart = function(_game: any, state: any)
+		state.pending = 0
+	end,
+	-- game:restore makes fresh scene instances: rebuild each one's planes from the snapshot.
+	restore = function(game: any, data: any, state: any)
+		state.pending = 0
+		local scenes: any = if type(data) == "table" then data.scenes else nil
+		if type(scenes) ~= "table" then
+			return
+		end
+		for i, inst in game._stack do
+			local svc = inst.planes
+			local saved = scenes[i]
+			if type(svc) == "table" and svc.list ~= nil and type(saved) == "table" then
+				loadScene(svc, inst, saved)
+			end
+		end
 	end,
 })
 

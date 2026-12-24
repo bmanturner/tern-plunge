@@ -121,7 +121,7 @@ keyed `<key>/<id>`: a button, toggle or slider.
 | `left`, `right` | `"left"`, `"right"` | flip a toggle; move a slider by `step` (repeat while held) |
 | `select` | `"confirm"` | chooses a plain item, flips a toggle |
 | `back` | `"back"` | reported by `menu:back()` |
-| `title`, `at`, `class` | nil, `"center"`, nil | the panel's |
+| `title`, `at`, `x`, `y`, `class` | nil, `"center"`, nil, nil, nil | the panel's (`x`/`y`: offset in virtual px; also fields on the menu) |
 | `wrap` | `true` | the selection wraps around the ends |
 | `delay`, `rate` | `0.4`, `0.1` | seconds held before repeating, then between repeats |
 | `step` | `0.1` | slider change per left/right |
@@ -144,8 +144,12 @@ Repeats count fixed steps (`dt`), so they replay exactly.
 | `show()`, `hide()` | also the `visible` field |
 
 The lists from `chosen()` and `changed()` are valid until the next step. All menu state is plain data:
-`run:snapshot().features.menu[sceneName][key] = { selected, index, visible, values = { [id] = v } }`
-for toggles and sliders, and a menu kept in a scene field shows in `snapshot.state` too.
+`run:snapshot().features.menu[sceneName][key] = { selected, index, visible, values = { [id] = v }, … }`
+(`values` for toggles and sliders; the other fields — items, options, actions, creation order and the
+held-key repeat timers — are there for `game:restore`), and a menu kept in a scene field shows in
+`snapshot.state` too. `game:restore(snap)` rebuilds every menu of every scene on the stack (matched by
+scene name) and puts the live menu back into the scene fields that held it, so stepping on continues
+exactly; `enter` does not run, so no menu is made twice.
 
 ## Rendering (Tern adapter)
 
@@ -160,9 +164,13 @@ for toggles and sliders, and a menu kept in a scene field shows in `snapshot.sta
 - Lengths are virtual px times the game scale: `--w`/`--h` (icon size, meter length) and `--hx`/`--hy`
   are unitless and used as `calc(var(--w) * 1px * var(--s))`. An icon draws
   `{ {"transform", {s,0,0,s,0,0}, items} }` and redraws when its items or the scale change.
-- Clicks are bound on clickable nodes, `change` on slider tracks. A slider change keeps its step without
-  restating it (restating the old step would move it back) and focuses the stage again, so the keys
-  return to the game after a drag. Each HUD event also flushes the outbox, like any event.
+- Clicks are bound on clickable nodes. A slider track (`ui.slider`) reports `step` and `change` by itself
+  (`change` is not a bindable event; binding it faults the bundle); the adapter uses `change`, the step a
+  press, drag or key ended on. A slider change keeps its step without restating it (restating the old
+  step would move it back) and focuses the stage again, so the keys return to the game after a drag.
+  Each HUD event also flushes the outbox, like any event.
+- After a key, click, pointer press or wheel event the adapter draws again even without a step, so input
+  the game answers at once (a debug key that pauses, a toggle) shows immediately.
 - There is no text input: a focused text field would lose its caret to the outbox relay.
 
 ### Scenario hooks

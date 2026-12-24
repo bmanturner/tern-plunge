@@ -1,0 +1,16 @@
+# Lighting (feature 22): the dungeon in the dark with the knight's torch, a circling wisp and three
+# flickering lamps (lights drawn=5); Space puts the torch out (4).
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key m
+expect-node "[data-text='#22 Lighting']"
+wait 500
+expect-node "[data-text='lights drawn=5']"
+shot lighting
+key Space
+wait 300
+expect-node "[data-text='lights drawn=4']"
+expect-node "[data-text='torch=off ambient=0.9']"

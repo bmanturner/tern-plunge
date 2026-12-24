@@ -27,6 +27,9 @@ game:current()             -- the top scene instance
   Calling `go`/`push`/`pop` more than once before the boundary keeps only the last request.
 - Each entry is a new instance: fields set on `self` start empty, entities are new. The definition's
   methods and fields (`layers`, `clear`, …) are copied onto the instance at entry.
+- Methods are plain fields of the instance, so a field stored under a method's name (`self.count = 0`,
+  `self.menu = self:menu(…)`) replaces that method on this instance: `self:count(…)` no longer works
+  there. The field is the scene's own data (in snapshots, and back after `game:restore`).
 - Typed methods: `function level.step(self: plunge.Scene, dt: number)` gives `self` the Scene type
   (the `:` form leaves `self` untyped under the new solver).
 - Kernel fields on an instance: `name`, `game`, `input`, `rng`, `params`, `ticks` (steps run while on

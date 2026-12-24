@@ -1,0 +1,64 @@
+{
+	"id": "plunge-dungeon",
+	"name": "Plunge Dungeon",
+	"version": "0.1.0",
+	"description": "A short top-down dungeon run: grab keys and coins, fight monsters that hunt you down, find the way out by torchlight.",
+	"entry": "main.luau",
+	"blocks": [{ "id": "dungeon", "title": "Plunge Dungeon" }],
+	"images": ["assets/dg_floor.png", "assets/dungeon_flash.png"],
+	"styles": ["dungeon.css"],
+	"files": ["licenses/tiny-dungeon-License.txt", "licenses/pixel-platformer-License.txt"],
+	"helper": true,
+	"assets": {
+		"atlases": {
+			"dgn": {
+				"atlas": "atlases/dgn.json",
+				"png": "assets-src/kenney/tiny-dungeon/Tilemap/tilemap_packed.png"
+			},
+			"pix": {
+				"atlas": "atlases/pix.json",
+				"png": "assets-src/kenney/pixel-platformer/Tilemap/tilemap_packed.png"
+			}
+		},
+		"maps": {
+			"dg_room1": {
+				"tmx": "maps/dg_room1.tmx",
+				"solid": ["1-9,11-21,25-42,44-48,55-96"],
+				"collide": ["Walls", "Props"],
+				"image": { "tilemap_packed": "dungeon" }
+			},
+			"dg_room2": {
+				"tmx": "maps/dg_room2.tmx",
+				"solid": ["1-9,11-21,25-42,44-48,55-96"],
+				"collide": ["Walls", "Props"],
+				"image": { "tilemap_packed": "dungeon" }
+			},
+			"dg_room3": {
+				"tmx": "maps/dg_room3.tmx",
+				"solid": ["1-9,11-21,25-42,44-48,55-96"],
+				"collide": ["Walls", "Props"],
+				"image": { "tilemap_packed": "dungeon" }
+			}
+		},
+		"sounds": {
+			"music_title": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES00.ogg",
+			"music_level": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES13.ogg",
+			"music_win": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES05.ogg",
+			"music_lose": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES11.ogg",
+			"swing": "assets-src/kenney/rpg-audio/Audio/knifeSlice.ogg",
+			"hit": "assets-src/kenney/impact-sounds/Audio/impactPunch_medium_000.ogg",
+			"hurt": "assets-src/kenney/impact-sounds/Audio/impactPunch_heavy_001.ogg",
+			"die": "assets-src/kenney/digital-audio/Audio/lowDown.ogg",
+			"coin": "assets-src/kenney/rpg-audio/Audio/handleCoins.ogg",
+			"key": "assets-src/kenney/rpg-audio/Audio/metalClick.ogg",
+			"potion": "assets-src/kenney/digital-audio/Audio/powerUp2.ogg",
+			"door": "assets-src/kenney/rpg-audio/Audio/doorOpen_1.ogg",
+			"locked": "assets-src/kenney/rpg-audio/Audio/metalLatch.ogg",
+			"stairs": "assets-src/kenney/digital-audio/Audio/phaseJump1.ogg",
+			"menu_move": "assets-src/kenney/interface-sounds/Audio/select_001.ogg",
+			"menu_ok": "assets-src/kenney/interface-sounds/Audio/confirmation_001.ogg",
+			"menu_back": "assets-src/kenney/interface-sounds/Audio/back_001.ogg",
+			"toggle": "assets-src/kenney/interface-sounds/Audio/toggle_001.ogg"
+		}
+	}
+}

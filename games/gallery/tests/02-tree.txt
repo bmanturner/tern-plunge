@@ -1,0 +1,18 @@
+# Scene tree (feature 2): four moons attached to a turning, breathing hub inherit its rotation and scale
+# (inherit=ok is checked against the composed world transforms every frame); D detaches one in place.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 2
+expect-node "[data-text='#2 Scene tree']"
+wait 1000
+expect-node "[data-text='attached=4/4']"
+expect-node "[data-text='inherit=ok']"
+expect-node "[data-text='entities=6']"
+key d
+wait 300
+expect-node "[data-text='attached=3/4']"
+expect-node "[data-text='inherit=ok']"
+shot tree

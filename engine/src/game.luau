@@ -124,6 +124,7 @@ function game.new(config: { [string]: any }?): Game
 	self._stepping = false -- inside step(): input and messages then come from the simulation itself
 	self._inner = false -- inside a tapped receive(): input its hooks make follows from the message
 	self._restart = nil -- a restart requested during a step: { seed = … }, done at the step's end
+	self._later = {} :: { (any) -> () } -- calls deferred to the end of the current step (after the tap)
 	for _, f in registry.list do
 		local state = if f.game then (f :: any).game(self) else nil
 		self.features[f.name] = if state == nil then {} else state
@@ -289,6 +290,13 @@ function Methods.step(self: any)
 	local tap = self._tap
 	if tap ~= nil then
 		tap.stepped(self)
+	end
+	local later = self._later
+	if #later > 0 then
+		self._later = {}
+		for _, fn in later do
+			fn(self)
+		end
 	end
 end
 

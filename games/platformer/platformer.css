@@ -1,0 +1,16 @@
+/* Plunge Platformer: title, hints, banners (appended after the engine's pane.css; lengths in virtual px
+   times --s, the pane scale). The HUD pills and menu panels keep the engine's approved look. */
+.pf-title {
+	padding: calc(1px * var(--s, 1)) calc(6px * var(--s, 1));
+	font-size: calc(14px * var(--s, 1));
+	letter-spacing: calc(1px * var(--s, 1));
+	color: #f4d35e;
+	text-shadow: 0 calc(1px * var(--s, 1)) 0 #5a3a14;
+}
+.pf-hint { font-weight: 400; color: #e8e4f0; }
+.pf-gold { color: #f4d35e; }
+.pf-replay {
+	background: rgb(196 52 52 / 85%);
+	letter-spacing: calc(1px * var(--s, 1));
+}
+.pf-loadtext { color: #d8d4e8; }

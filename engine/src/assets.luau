@@ -303,7 +303,7 @@ local function new(game: any): Assets
 	return self
 end
 
-local LOADING_TEXT = { at = "center", class = "pl-loading" }
+local LOADING_TEXT = { at = "center", class = "pl-loadtext" }
 
 -- Defines a loading scene (default name "loading") that preloads (opts.list, opts.perStep) on enter,
 -- shows "Loading n/total", and goes to opts.next (with opts.params) once everything is loaded.

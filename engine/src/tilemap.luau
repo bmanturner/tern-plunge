@@ -712,7 +712,6 @@ function MapMethods.remove(self: any)
 	local scene = self._scene
 	removeValue(scene._tilemaps, self)
 	removeValue(scene.grids, self.grid)
-	removeValue(scene.game.features.tilemap.maps, self)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -883,13 +882,91 @@ function SceneMethods.tilemap(self: any, source: any, opts: { [string]: any }?):
 		error(`scene:tilemap needs a map name or a map table, got {type(source)}`, 2)
 	end
 	local map = load(self, data, o, asset)
+	-- The plain-data options, kept for snapshots so game:restore can load the map the same way.
+	map._opts = { layers = o.layers, solidOutside = o.solidOutside, collide = o.collide, parallax = o.parallax, name = o.name }
 	table.insert(self._tilemaps, map)
 	table.insert(self.grids, map.grid)
-	table.insert(self.game.features.tilemap.maps, map)
 	if o.spawn ~= nil then
 		map:spawnObjects(o.spawn)
 	end
 	return map
+end
+
+----------------------------------------------------------------------------------------------------
+-- Restore
+
+-- Whether `v` is a plain copy of a Map (what game:restore puts back into a scene field).
+local function isMapCopy(v: any): boolean
+	if type(v) ~= "table" then
+		return false
+	end
+	local m: any = v
+	return m._entity == nil
+		and type(m.setTile) ~= "function"
+		and type(m.name) == "string"
+		and m.cols ~= nil
+		and m.tileWidth ~= nil
+		and type(m.grid) == "table"
+end
+
+-- Scene fields that held a map come back as plain copies: point them at the live maps (by name, in order).
+local function relinkFields(inst: any)
+	local used: { [any]: boolean } = {}
+	for k, v in inst do
+		if type(k) == "string" and isMapCopy(v) then
+			for _, m in inst._tilemaps do
+				if not used[m] and m.name == v.name then
+					used[m] = true
+					inst[k] = m
+					break
+				end
+			end
+		end
+	end
+end
+
+-- Loads the maps of a snapshot (snapshot.features.tilemap) into the restored scene stack.
+local function restoreMaps(game: any, data: any)
+	if type(data) ~= "table" then
+		return
+	end
+	local entries: any = data.maps
+	if type(entries) ~= "table" then
+		return
+	end
+	local stack = game._stack
+	local assets: any = game.assets
+	local touched: { any } = {}
+	for _, item in entries do
+		local entry: any = item
+		local inst = stack[entry.stack]
+		if inst ~= nil and inst._tilemaps ~= nil then
+			local source: any = entry.asset or entry.name
+			if
+				type(source) ~= "string"
+				or type(assets) ~= "table"
+				or type(assets.has) ~= "function"
+				or not (assets :: any):has("map", source)
+			then
+				error(
+					`game:restore: map "{tostring(entry.name)}" was not loaded by an asset name; add it with game.assets:add("map", name, data) and load it by name to restore it`,
+					0
+				)
+			end
+			local opts: any = if type(entry.opts) == "table" then entry.opts else {}
+			local map = load(inst, assets:get("map", source), opts, entry.asset)
+			map._opts = opts
+			table.insert(inst._tilemaps, map)
+			table.insert(inst.grids, map.grid)
+			map:restore(entry)
+			if not table.find(touched, inst) then
+				table.insert(touched, inst)
+			end
+		end
+	end
+	for _, inst in touched do
+		relinkFields(inst)
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -899,20 +976,12 @@ registry.feature({
 	name = "tilemap",
 	order = 40,
 	game = function(_game: any): any
-		return { maps = {} :: { any }, before = {} :: { [any]: number }, scratch = {} :: { any } }
+		return { before = {} :: { [any]: number }, scratch = {} :: { any } }
 	end,
 	scene = function(scene: any, _state: any)
 		scene._tilemaps = {}
 		if scene.grids == nil then
 			scene.grids = {}
-		end
-	end,
-	exit = function(scene: any, state: any)
-		local maps = state.maps
-		for i = #maps, 1, -1 do
-			if maps[i]._scene == scene then
-				table.remove(maps, i)
-			end
 		end
 	end,
 	draw = function(scene: any, layers: { [string]: { any } }, state: any)
@@ -948,19 +1017,31 @@ registry.feature({
 		end
 		table.clear(before)
 	end,
-	snapshot = function(_game: any, state: any): any
+	-- Every scene on the stack (bottom first), each map in load order.
+	snapshot = function(game: any, _state: any): any
 		local maps = {}
-		for _, map in state.maps do
-			local e = map:edits()
-			table.insert(maps, {
-				scene = map._scene.name,
-				name = map.name,
-				asset = map.asset,
-				tiles = e.tiles,
-				solid = e.solid,
-			})
+		for i, inst in game._stack do
+			local list = inst._tilemaps
+			if list ~= nil then
+				for _, map in list do
+					local e = map:edits()
+					table.insert(maps, {
+						scene = inst.name,
+						stack = i,
+						name = map.name,
+						asset = map.asset,
+						opts = map._opts,
+						tiles = e.tiles,
+						solid = e.solid,
+					})
+				end
+			end
 		end
 		return { maps = maps }
+	end,
+	-- Maps belong to scene instances, so game:restart (which discards the scenes) needs no hook.
+	restore = function(game: any, data: any, _state: any)
+		restoreMaps(game, data)
 	end,
 	methods = { scene = SceneMethods },
 })

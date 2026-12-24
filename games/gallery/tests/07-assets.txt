@@ -1,0 +1,17 @@
+# Assets (feature 7): the loading scene preloads the manifest (3 atlases, 1 map, 3 sounds) and moves on; the next
+# scene reports the batch, the cache (filled from empty in a fresh block) and the manifest's names.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 7
+expect-node "[data-text='#7 Assets']"
+wait 500
+expect-node "[data-text='progress=7/7']"
+expect-node "[data-text='cached=7']"
+expect-node "[data-text='atlases=chars,dungeon,tiles']"
+expect-node "[data-text='maps=sample (32x20 tiles)']"
+expect-node "[data-text='sounds=click,jingle,laser']"
+expect-node "[data-text='images=4 dungeon=203x186']"
+shot assets

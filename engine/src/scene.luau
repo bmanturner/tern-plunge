@@ -61,9 +61,13 @@ function scene.instantiate(game: any, def: any, params: any): any
 		(f :: any).scene(inst, game.features[f.name])
 	end
 	-- Everything present now is kernel or service state, not the scene's own data (snapshot skips it).
+	-- Methods are not listed: functions never reach a snapshot, and a plain value the game stores under
+	-- a method's name (shadowing it on this instance) is the scene's own data.
 	local hidden: { [string]: boolean } = {}
-	for k in inst do
-		hidden[k] = true
+	for k, v in inst do
+		if type(v) ~= "function" then
+			hidden[k] = true
+		end
 	end
 	inst._hidden = hidden
 	inst.ticks = 0

@@ -233,11 +233,48 @@ t.test("the snapshot holds each menu's selection and values", function()
 	local run, sc = setup()
 	run:tap("down"):steps(1)
 	local snap = run:snapshot()
-	t.eq(snap.features.menu, {
-		title = { main = { selected = "crt", index = 3, visible = true, values = { crt = true, vol = 0.6 } } },
-	})
+	local m = snap.features.menu.title.main
+	t.eq({ m.selected, m.index, m.visible, m.values }, { "crt", 3, true, { crt = true, vol = 0.6 } })
 	t.eq(snap.state.main.index, 3, "a menu kept in a scene field shows as plain data")
 	t.eq(sc.main.items[1].text, "Start")
+end)
+
+t.test("restore brings menus back live: selection, values, visibility, held-key repeat, scene fields", function()
+	local a, sc = setup({ delay = 0.2 })
+	sc:menu("extra", { items = { { id = "x" } }, visible = false, at = "top-left", y = 9 })
+	a:tap("down"):steps(1)
+	sc.main:select("vol")
+	a:tap("left"):steps(1)
+	a:press("down"):steps(5) -- held: the repeat timer is running
+	local snap = a:snapshot()
+
+	local b = setup()
+	b.game:restore(snap)
+	t.eq(b:snapshot().features.menu, snap.features.menu)
+	t.eq(b:snapshot().state, snap.state)
+	local live = b:scene()
+	t.eq(live.main:selected(), "quit")
+	t.eq(live.main:value("vol"), 0.5)
+	t.truthy(live.main == live:menu("main"), "the scene field is the live menu again")
+	t.eq(live:menu("extra").visible, false)
+	t.eq(live:menu("extra").y, 9)
+
+	a:steps(12):release("down"):steps(1):tap("confirm")
+	b:steps(12):release("down"):steps(1):tap("confirm")
+	t.eq(b:snapshot().features.menu, a:snapshot().features.menu, "stepping on stays identical")
+	t.eq(live.chosen, sc.chosen)
+	t.eq(#b:frame().hud, 1, "the hidden menu stays hidden")
+end)
+
+t.test("x and y offset the menu's panel like any HUD node", function()
+	local run, sc = setup({ at = "top", x = 4, y = 12 })
+	local panel = run:frame().hud[1]
+	t.eq({ panel.at, panel.x, panel.y }, { "top", 4, 12 })
+	sc.main.y = 20
+	t.eq(run:frame().hud[1].y, 20)
+	t.errors(function()
+		sc:menu("bad", { y = "low" })
+	end, "y must be a number")
 end)
 
 t.test("a hidden menu draws nothing and ignores input", function()

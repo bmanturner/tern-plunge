@@ -1,0 +1,22 @@
+# Save data (feature 14): the slot loads from the host (tern.kv) at start (ready=yes); three Space presses
+# add 3 to presses, written within half a second; L loads the slot back through the host and the stored
+# value equals the live one (round trip=ok). Values are relative: the slot keeps its count between runs.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key e
+expect-node "[data-text='#14 Save data']"
+expect-node "[data-text='ready=yes']"
+key Space
+wait 150
+key Space
+wait 150
+key Space
+wait 800
+expect-node "[data-text='added=3']"
+key l
+wait 500
+expect-node "[data-text='round trip=ok']"
+shot save

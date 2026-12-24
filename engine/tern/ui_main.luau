@@ -379,8 +379,7 @@ local function newHud(ui: UI, key: string, id: string, kind: string, box: boolea
 		ui.classes(label, "pl-label")
 		ui.el(track, key, "div")
 		ui.classes(track, "pl-track")
-		ui.bind(track, "change")
-		hudKeys[track] = id
+		hudKeys[track] = id -- a native slider reports `step` and `change` by itself (no bind; "change" is not bindable)
 		live.subs = { label, track }
 	end
 	hud[key] = live
@@ -776,6 +775,9 @@ end
 
 -- After every update or watchdog callback: draw, collect outgoing messages, relay them.
 local function pump(ui: UI)
+	if game.paused ~= paused then -- paused or resumed without a step: show it
+		dirty = true
+	end
 	render(ui)
 	snapshotTick()
 	local m = meter
@@ -978,6 +980,15 @@ local function event(ui: UI, ev: Event)
 			arm(ui) -- re-arm only after a change, or the two sensors would ping each other
 			render(ui)
 		end
+	end
+	-- Input can change what shows without a step (a debug key pausing the game, a HUD toggle the game
+	-- answers at once): draw again after input events. Not after pointer moves, nor a slider `change`: the
+	-- game takes the value at the next step, and drawing now would restate the old step.
+	if kind == "keydown" or kind == "keyup" or kind == "click" or kind == "pointerdown"
+		or kind == "pointerup" or kind == "wheel" or game.paused ~= paused
+	then
+		dirty = true
+		render(ui)
 	end
 	flush(ui, ev.key)
 end

@@ -1,0 +1,23 @@
+# Post effects (feature 18): the page sets the approved CRT preset; at scale 2 the game box's filter is
+# retro(2px 12 .3) crt(.25 .3 .3). C turns it off, Space pulses a blur, C turns it back on.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key i
+expect-node "[data-text='#18 Post effects']"
+wait 300
+expect-node "[data-text='filter=retro(2px 12 .3) crt(.25 .3 .3)']"
+shot post-crt
+key c
+wait 200
+expect-node "[data-text='filter=none']"
+key Space
+wait 50
+expect-node "[data-text^='filter=blur(']"
+wait 800
+expect-node "[data-text='filter=none']"
+key c
+wait 200
+expect-node "[data-text='crt=on pulses=1']"

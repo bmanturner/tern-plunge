@@ -1,0 +1,24 @@
+# Pause: Escape in a level pushes the pause menu over the frozen room (Resume, Settings, Restart run,
+# Quit to title); Escape again resumes.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend two
+# seconds of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Dungeon"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-scene='title']"
+key Enter
+wait 900
+expect-node "[data-scene='level']"
+key Escape
+wait 300
+expect-node "[data-scene='pause']"
+expect-node "[data-sel='resume']"
+expect-node "[data-text='Quit to title']"
+shot pause
+key Escape
+wait 300
+expect-node "[data-scene='level']"

@@ -1,0 +1,51 @@
+# Game over, then its replay: holding -> from the start runs into the first pit three times (each fall
+# costs a heart; the hero respawns at the start), so the run ends on GAME OVER. Try again plays a second
+# run the same way; "Watch replay" then restarts the game and replays that run (a REPLAY pill shows)
+# until it ends on the same screen.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it (a hot
+# reload would keep the game but drop the run's recording). Spend a second of real time in the shell
+# first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Platformer"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-sel='start']"
+key Enter
+wait 1200
+expect-node "[data-scene='level']"
+keydown ArrowRight
+wait 3000
+expect-node "[data-value='2']"
+wait 10000
+keyup ArrowRight
+expect-node "[data-scene='over']"
+expect-node "[data-text='GAME OVER']"
+expect-node "[data-text='Coins  0/34']"
+expect-node "[data-sel='again']"
+wait 300
+shot gameover
+key Enter
+wait 1200
+expect-node "[data-scene='level']"
+expect-node "[data-value='3']"
+keydown ArrowRight
+wait 13000
+keyup ArrowRight
+expect-node "[data-scene='over']"
+expect-node "[data-sel='again']"
+key ArrowDown
+wait 200
+expect-node "[data-sel='replay']"
+key Enter
+wait 2000
+expect-node "[data-scene='level']"
+expect-node "[data-text='REPLAY']"
+shot replay
+wait 12000
+expect-node "[data-scene='over']"
+expect-node "[data-text='GAME OVER']"
+expect-node "[data-sel='again']"
+shot gameover-after-replay

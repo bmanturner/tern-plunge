@@ -49,6 +49,27 @@ transitions = {
 - The definition is checked at spawn: unknown fields, unknown state names in `next`, `to`, `from` and
   `stateName` are errors that list the states.
 
+## Machines in the game config
+
+A machine can live in the game config instead, by name. Entities of a kind with a machine get it
+without a `states` field; `states = "name"` picks one by name. Config machines are compiled once per
+game and, because the config comes from code, keep their functions across `game:restore` (hot reload,
+replays from mid-game).
+
+```luau
+local game = plunge.game({
+	machines = {
+		hero = {                      -- every "hero" entity gets this machine
+			states = { idle = "hero/idle", run = "hero/run", attack = { anim = "hero/attack", lock = true, next = "idle" } },
+			transitions = { { from = "idle", to = "run", when = function(e) return e.vx ~= 0 end } },
+			stateName = "idle",           -- optional first state (the spawn field `stateName` wins)
+		},
+	},
+})
+self:spawn("hero", { x = 40, y = 120 })
+self:spawn("bat", { states = "hero" })  -- the same machine by name
+```
+
 ## Entity methods and fields
 
 ```luau
@@ -91,8 +112,24 @@ order 45, so `e.body.grounded` is one step old).
 ## Snapshot
 
 `stateName` and `stateTicks` are plain entity fields, so `run:snapshot()` lists them with each
-entity. The compiled definition lives in the private `e._states`; the `states` and `transitions` spawn
-fields are taken off the entity so snapshots stay plain and small.
+entity, next to the `states` and `transitions` spawn fields (their plain parts) or the machine name.
+The compiled definition lives in the private `e._states`. `snapshot.features.animstates` lists, by id,
+machines spawned between steps whose first state has not settled yet (`{ unsettled = { { id, played } } }`;
+nil when there are none).
+
+## Restore
+
+`game:restore(snapshot)` runs the spawn hook again with each entity's saved fields. A spawn with
+`stateTicks` resumes: `stateName` and `stateTicks` come back as saved, no animation is played and no
+`enter` runs (the sprite comes back from its own saved fields), so `lock` (through
+`e.sprite.finished`) and `min` hold exactly as before. The feature's `restore` hook then puts the
+unsettled machines back.
+
+Snapshots are plain data, so the functions of an **inline** spec (`enter`, `exit`, `when`) are not in
+them: after a restore, an inline machine keeps its states, animations, `lock`, `next`, `speed`, `mode`
+and `min`, but its `enter`/`exit` are gone and transitions without `when` are dropped. Put machines
+with functions in the config `machines` (above) so they survive, or respawn those entities in the
+scene's `restored` callback.
 
 ## Example
 

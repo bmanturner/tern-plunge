@@ -37,6 +37,10 @@ local NUMBERS: { [string]: boolean } = {
 -- Body-only spawn keys: the hitbox they make (not copied into the body) and flags.
 local SHAPE: { [string]: boolean } = { w = true, h = true, ox = true, oy = true }
 local FLAGS: { [string]: boolean } = { static = true, kinematic = true, oneWay = true }
+-- Contact state physics keeps in the body: accepted at spawn so a snapshot's body (game:restore re-runs
+-- spawn hooks with the saved fields) comes back exactly. Booleans, numbers, and `ground` (an entity).
+local STATE_FLAGS: { [string]: boolean } = { grounded = true, landed = true, onCeiling = true, walkedOff = true }
+local STATE_NUMBERS: { [string]: boolean } = { onWall = true, groundedTicks = true, airTicks = true }
 
 type Settings = {
 	gravity: number,
@@ -112,10 +116,20 @@ local function checkBody(e: any, spec: any)
 			if type(v) ~= "number" or v ~= v or ((k == "w" or k == "h") and v < 0) then
 				error(`{who}.{k} must be a number{if k == "w" or k == "h" then " >= 0" else ""}`, 4)
 			end
-		elseif FLAGS[k] then
+		elseif FLAGS[k] or STATE_FLAGS[k] then
 			if type(v) ~= "boolean" then
 				error(`{who}.{k} must be true or false`, 4)
 			end
+		elseif STATE_NUMBERS[k] then
+			if type(v) ~= "number" then
+				error(`{who}.{k} must be a number`, 4)
+			end
+		elseif k == "ground" then
+			if type(v) ~= "table" then
+				error(`{who}.ground must be an entity`, 4)
+			end
+		elseif k == "coyote" or string.sub(k, 1, 1) == "_" then
+			-- a live body's method and private fields (copying another entity's body): rebuilt, not copied
 		else
 			error(`{who}: unknown key "{k}"`, 4)
 		end
@@ -133,7 +147,7 @@ local function coyote(self: any, seconds: number): boolean
 	if self.grounded then
 		return true
 	end
-	return self._coyote == true and self.airTicks * self._dt <= seconds + 1e-9
+	return self.walkedOff == true and self.airTicks * self._dt <= seconds + 1e-9
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -414,7 +428,8 @@ local function stepBody(scene: any, e: any, b: any, dt: number, s: Settings)
 	end
 
 	e.vx, e.vy = vx, vy
-	b.landed = grounded and not b.grounded
+	local was = b.grounded
+	b.landed = grounded and not was
 	b.grounded = grounded
 	b.onCeiling = ceiling
 	b.onWall = wall
@@ -422,12 +437,14 @@ local function stepBody(scene: any, e: any, b: any, dt: number, s: Settings)
 	if grounded then
 		b.groundedTicks += 1
 		b.airTicks = 0
-		b._coyote = true
+		b.walkedOff = false
 	else
 		b.groundedTicks = 0
 		b.airTicks += 1
-		if vy < 0 then
-			b._coyote = false -- jumped (or bounced): no coyote time
+		if was then
+			b.walkedOff = vy >= 0 -- left the ground moving up (a jump or a bounce): no coyote time
+		elseif vy < 0 then
+			b.walkedOff = false
 		end
 	end
 end
@@ -489,16 +506,21 @@ registry.feature({
 			onCeiling = false,
 			groundedTicks = 0,
 			airTicks = 0,
+			walkedOff = false,
 			coyote = coyote,
-			_coyote = false,
 			_dt = e.scene.game.dt,
 		}
 		for k, v in spec do
-			if not SHAPE[k] then
+			if not SHAPE[k] and k ~= "coyote" and string.sub(k, 1, 1) ~= "_" then
 				b[k] = v
 			end
 		end
 		e.body = b
+		if spec.static or spec.kinematic then
+			-- where it stands now: its motion from here on carries riders (also right after a restore,
+			-- where this equals the position the last step recorded)
+			b._px, b._py = e:world()
+		end
 		if e.hitbox == nil and spec.w ~= nil then
 			e.hitbox = { w = spec.w, h = spec.h, ox = spec.ox, oy = spec.oy }
 		end

@@ -179,8 +179,8 @@ end)
 t.test("recording from here restores the start snapshot on replay", function()
 	local game = makeGame()
 	local run = plunge.headless(game, { seed = 5 })
-	-- Input queued but not yet applied is not part of a snapshot: let the release apply first.
-	run:press("right"):steps(25):release("right"):steps(1)
+	-- The release is queued but not applied yet: the recording carries it as an event at t = 0.
+	run:press("right"):steps(26):release("right")
 	local rec = replay.record(game, { every = 4, from = "here" })
 	run:press("left"):steps(12):pointer(10, 20, true):steps(2)
 	local final = game:snapshot()
@@ -196,6 +196,101 @@ t.test("recording from here restores the start snapshot on replay", function()
 		t.eq(got[k], final[k], k)
 	end
 	t.eq(got.features.tweens, final.features.tweens)
+end)
+
+-- Compares kernel state and tweens (full hashes also cover features that may lack `restore` hooks).
+local function sameCore(got: any, want: any)
+	for _, k in { "tick", "seed", "rng", "stack", "scenes", "entities", "refs", "ids", "input", "state" } do
+		t.eq(got[k], want[k], k)
+	end
+	t.eq(got.features.tweens, want.features.tweens)
+end
+
+t.test("a scene can start a replay from its step: it begins at the end of that step", function()
+	local game = makeGame()
+	local run = plunge.headless(game, { seed = 7 })
+	local rec = replay.record(game, { every = 1 })
+	play(run, false)
+	local final = game:snapshot()
+	local data = rec:stop():data()
+
+	local other = makeGame()
+	local level = other:scene("level")
+	local step = level.step
+	local started: any = nil
+	local tickThen = -1
+	function level.step(self: any, dt: number)
+		step(self, dt)
+		if started == nil and self.ticks == 4 then
+			started = replay.replay(self.game, data)
+			tickThen = self.game.tick
+			t.eq(started.pending, true)
+		end
+	end
+	local otherRun = plunge.headless(other, { seed = 3 })
+	otherRun:press("left"):steps(5)
+	t.eq(tickThen, 4)
+	t.truthy(started ~= nil, "replay asked for")
+	t.eq(started.pending, false)
+	t.eq(other.tick, 0) -- restarted at the end of that step
+	t.eq(other.seed, 7)
+	local result = started:verify()
+	t.eq(result.ok, true, `diverged: {plaindata.json(result)}`)
+	t.eq(other:snapshot(), final)
+	-- record and replay asked for inside a step also refuse a second one before they start
+	t.errors(function()
+		local g = makeGame()
+		local l = g:scene("level")
+		function l.step(self: any, _dt: number)
+			replay.replay(self.game, data)
+			replay.replay(self.game, data)
+		end
+		g:step()
+	end, "already recording")
+end)
+
+t.test("a recording started in enter keeps the input applied in that step (a key held across the switch)", function()
+	local function makeTitled(): (any, { any })
+		local game = makeGame()
+		local holder: { any } = {}
+		local title = game:scene("title")
+		function title.step(self: any, _dt: number)
+			if self.input:pressed("jump") then
+				self.game:go("level")
+			end
+		end
+		game.config.start = "title"
+		local level = game:scene("level")
+		local enter = level.enter
+		function level.enter(self: any)
+			enter(self)
+			if self.game.recordOnEnter then
+				holder[1] = replay.record(self.game, { every = 1, from = "here" })
+			end
+		end
+		return game, holder
+	end
+	local game, holder = makeTitled()
+	game.recordOnEnter = true
+	local run = plunge.headless(game, { seed = 11 })
+	run:steps(2):tap("jump")
+	run:press("right") -- queued before the step that enters the level
+	run:steps(1)
+	local rec = holder[1]
+	t.truthy(rec ~= nil, "recording asked for in enter")
+	t.eq(rec.pending, false)
+	t.eq(game:current().name, "level")
+	t.eq(game.controls:held("right"), true)
+	run:steps(20):release("right"):press("left"):steps(10)
+	local final = game:snapshot()
+	local data = rec:stop():data()
+	t.eq(data.start.input.held, { "right" })
+	t.eq(data.steps, 30)
+
+	local other = makeTitled()
+	local result = replay.replay(other, data):verify()
+	t.eq(result.steps, 30)
+	sameCore(other:snapshot(), final)
 end)
 
 t.test("one recording or replay at a time; bad data is refused", function()

@@ -1,0 +1,19 @@
+# Replay (feature 15): the page records 180 steps of its little ball game with scripted key presses,
+# replays the recording and verifies every checkpoint hash (verify=ok); D replays it with one key press
+# dropped, and verify finds the divergence at the checkpoint after it (step 60).
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key f
+expect-node "[data-text='#15 Replay']"
+wait 2000
+expect-node "[data-text='phase=replay']"
+wait 3000
+expect-node "[data-text='verify=ok']"
+expect-node "[data-text='replayed=180/180']"
+shot replay
+key d
+wait 4000
+expect-node "[data-text='verify=diverged at step 60']"

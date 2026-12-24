@@ -16,16 +16,17 @@ local rec = plunge.record(game, {     -- or game:record({ … })
 	from = "start",    -- "start": restart the game first (default); "here": record from the current state
 })
 rec.steps          -- steps recorded so far
-rec:data()         -- the recording as plain data (a fresh copy, JSON-safe)
-rec:stop()         -- stop recording (returns rec)
+rec.pending        -- true until it has started (see "From inside a step")
+rec:data()         -- the recording as plain data (a fresh copy, JSON-safe); errors while pending
+rec:stop()         -- stop recording (returns rec); while pending it cancels the start
 
 local run = plunge.replay(game, data)   -- restart (or restore `start`), then re-apply every event
 run:steps(n?)      -- replay n more steps (default 1); stops at the end of the recording
 run:finish()       -- replay the rest
 run:verify()       -- finish, then { ok = true, steps, tick, hash }
                    --          or { ok = false, steps, step, tick, expected, got }
-run:stop()         -- give the game back now
-run.played  run.done  run.diverged
+run:stop()         -- give the game back now (while pending: cancel the start)
+run.played  run.done  run.diverged  run.pending
 
 plunge.hash(value) -> string    -- 16 hex digits; equal plain data gives equal hashes, in every VM
 ```
@@ -47,6 +48,20 @@ Recording data:
 	start = { … },                                 -- from = "here" only: the snapshot it started from
 }
 ```
+
+## From inside a step
+
+Recordings and replays start between steps, since they begin with `game:restart` or `game:restore` (or a
+snapshot). Asked for during a step (a scene's `enter`, `step`, a menu handler), `plunge.record` and
+`plunge.replay` return at once with `pending = true` and start at the end of that step, after the
+step's input has been applied and after the step's own end-of-step hook. So a recording started from a
+level's `enter` includes a key that was pressed before the scene switch, and a scene can start a replay
+from its step (the game restarts at the end of that step). While one is pending, asking for another
+errors with "already recording or replaying"; `rec:data()` errors until the recording has started;
+`stop()` cancels a pending start. `run:steps`/`finish`/`verify` step the game into a pending replay.
+
+A `from = "here"` recording started between steps also keeps the input events queued but not yet
+applied: they go into the recording as events at `t = 0`.
 
 `from = "here"` replays start with `game:restore(start)`, so they share hot reload's limits
 ([hot reload](hot-reload.md)): closures in fields and feature state without a `restore` hook do not come

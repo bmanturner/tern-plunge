@@ -1,0 +1,20 @@
+# Particles (feature 13): Space bursts 40 sparks that live 0.75 s (all 40 alive right after, none a
+# second later) while the torch and brazier emitters keep running; a click bursts coin sprites.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key d
+expect-node "[data-text='#13 Particles']"
+wait 500
+expect-node "[data-text='emitters=2']"
+key Space
+wait 100
+expect-node "[data-text='sparks=40']"
+click .pl-game
+wait 100
+shot particles
+wait 1000
+expect-node "[data-text='sparks=0']"
+expect-node "[data-text='bursts=2']"

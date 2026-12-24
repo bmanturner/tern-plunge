@@ -101,8 +101,7 @@ t.test("sketch usage: hero:state each step plays each animation once", function(
 	local snap = snapOf(run, hero.id)
 	t.eq(snap.stateName, "idle")
 	t.eq(snap.stateTicks, 2)
-	t.eq(snap.states, nil, "the definition stays out of snapshots")
-	t.eq(snap.transitions, nil)
+	t.eq(snap.states, { idle = "hero/idle", run = "hero/run", jump = "hero/jump" })
 end)
 
 t.test("lock holds the state until the animation finishes, then next (transitions first)", function()
@@ -323,6 +322,108 @@ t.test("errors name the states", function()
 	t.errors(function()
 		plain:state("idle")
 	end, "needs states")
+	t.errors(function()
+		sc:spawn("hero", { states = "nope" })
+	end, 'no machine "nope"')
+end)
+
+-- A game whose hero machine lives in the config (functions survive restore), plus an inline machine.
+local function machineGame(): any
+	local game = plunge.game({
+		machines = {
+			hero = {
+				states = {
+					idle = { anim = "hero/idle", enter = function(e: any)
+						e.enters += 1
+					end },
+					run = { anim = "hero/run", min = 0.05 },
+					attack = { anim = "hero/attack", lock = true, next = "idle" },
+				},
+				transitions = {
+					{ from = "idle", to = "run", when = function(e: any): boolean
+						return e.moving
+					end },
+					{ from = "run", to = "idle", when = function(e: any): boolean
+						return not e.moving
+					end },
+				},
+			},
+		},
+	})
+	game.assets:add("atlas", "hero", heroAtlas())
+	local level: any = game:scene("level")
+	function level.enter(self: any)
+		self.hero = self:spawn("hero", { x = 10, y = 10, enters = 0 })
+		self.bat = self:spawn("bat", {
+			states = { idle = "hero/idle", jump = { anim = "hero/jump", next = "idle" } },
+			stateName = "jump",
+		})
+	end
+	function level.step(self: any, _dt: number)
+		local hero = self.hero
+		if self.game.tick % 20 == 5 then
+			hero:state("attack")
+		end
+		hero.moving = self.game.tick % 30 > 15
+	end
+	return game
+end
+
+local function core(snap: any): any
+	return { tick = snap.tick, entities = snap.entities, animstates = snap.features.animstates }
+end
+
+t.test("machines by entity kind from the config", function()
+	local run = plunge.headless(machineGame())
+	run:steps(1)
+	local hero = run:scene().hero
+	t.eq(hero.stateName, "idle")
+	t.eq(hero.enters, 1)
+	run:steps(17)
+	t.eq(hero.stateName, "run")
+end)
+
+t.test("restore: state, ticks, lock and unsettled machines round-trip; stepping stays identical", function()
+	local a = machineGame()
+	local runA = plunge.headless(a)
+	runA:steps(8) -- the hero attacks at tick 5: locked now
+	local late = runA:scene():spawn("hero", { x = 5, y = 5, enters = 0, sprite = { atlas = "hero", anim = "run" } })
+	t.eq(runA:scene().hero.stateName, "attack")
+	local snap = a:snapshot()
+	t.eq(snap.features.animstates, { unsettled = { { id = late.id, played = false } } })
+	local b = machineGame()
+	b:restore(snap)
+	t.eq(core(b:snapshot()), core(snap))
+	local hero = b._stack[1].hero
+	t.eq(hero.stateName, "attack")
+	t.eq(hero:state("run"), false, "still locked after restore")
+	local runB = plunge.headless(b)
+	runA:steps(1)
+	runB:steps(1)
+	t.eq(core(b:snapshot()), core(a:snapshot()))
+	runA:steps(70)
+	runB:steps(70)
+	t.eq(core(b:snapshot()), core(a:snapshot()))
+	t.eq(hero.enters, a._stack[1].hero.enters)
+end)
+
+t.test("restore of inline machines: plain parts come back, functions do not", function()
+	local _run, sc = start()
+	local game = sc.game
+	sc:spawn("bat", {
+		states = { idle = { anim = "hero/idle", min = 0.5 }, run = "hero/run" },
+		transitions = { { to = "run", when = function(_e: any): boolean
+			return true
+		end } },
+	})
+	local snap = game:snapshot()
+	local b = newGame()
+	b:scene("level")
+	b:restore(snap)
+	local bat = b._stack[1]._list[1]
+	t.eq(bat.stateName, "idle")
+	t.eq(bat:state("run"), false, "min survives")
+	t.eq(#bat._states.transitions, 0, "when functions are not in snapshots")
 end)
 
 t.done()

@@ -1,0 +1,28 @@
+# Pause: Escape in the level pushes the pause menu over the frozen level (Resume, Settings, Restart,
+# Quit to title); Escape again resumes.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend a
+# second of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Platformer"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-sel='start']"
+key Enter
+wait 1200
+expect-node "[data-scene='level']"
+keydown ArrowRight
+wait 500
+keyup ArrowRight
+key Escape
+wait 200
+expect-node "[data-scene='pause']"
+expect-node "[data-text='PAUSED']"
+expect-node "[data-sel='resume']"
+expect-node "[data-text='Quit to title']"
+shot pause
+key Escape
+wait 200
+expect-node "[data-scene='level']"

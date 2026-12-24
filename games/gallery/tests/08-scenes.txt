@@ -1,0 +1,32 @@
+# Scenes (feature 8): title -> level, P pushes and pops a pause overlay, Space -> game over, Enter ->
+# title again; every scene's enter/exit counts and the stack are mirrored in the HUD.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 8
+expect-node "[data-text='title in=1 out=0']"
+expect-node "[data-text='stack=title']"
+key Enter
+wait 300
+expect-node "[data-text='level in=1 out=0']"
+expect-node "[data-text='title in=1 out=1']"
+key p
+wait 300
+expect-node "[data-text='stack=level>pause']"
+expect-node "[data-text='pause in=1 out=0']"
+shot scenes-pause
+key p
+wait 300
+expect-node "[data-text='pause in=1 out=1']"
+expect-node "[data-text='stack=level']"
+key Space
+wait 300
+expect-node "[data-text='over in=1 out=0']"
+expect-node "[data-text='level in=1 out=1']"
+key Enter
+wait 300
+expect-node "[data-text='title in=2 out=1']"
+expect-node "[data-text='over in=1 out=1']"
+shot scenes

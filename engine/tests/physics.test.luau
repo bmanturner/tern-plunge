@@ -507,6 +507,62 @@ t.test("removed bodies drop out; the rest keep moving in spawn order", function(
 	t.eq(#inst._bodies, 2)
 end)
 
+-- A level with a body falling, one grounded on the floor, one riding a moving kinematic lift and one
+-- walking off a static ledge (coyote time running), for snapshot/restore round trips.
+local function roundTripGame(): any
+	local game = plunge.game({ physics = { gravity = 900 } })
+	local level = game:scene("level")
+	level.enter = function(self: any)
+		self.grids = { grid(ROOM) }
+		self.faller = hero(self, 40, 30)
+		self.stander = hero(self, 70, REST, { friction = 600 })
+		self.lift = self:spawn("lift", { x = 160, y = 120, body = { w = 48, h = 8, kinematic = true } })
+		self.rider = hero(self, 160, 109)
+		self:spawn("ledge", { x = 250, y = 120, body = { w = 32, h = 8, static = true } }) -- x 234..266
+		self.walker = hero(self, 255, 109)
+	end
+	level.restored = function(self: any)
+		self.grids = { grid(ROOM) } -- grids carry methods, which snapshots drop
+	end
+	level.step = function(self: any)
+		self.walker.vx = 120
+		if self.ticks == 3 then
+			self.stander.vx = 90
+			self.lift.vx, self.lift.vy = 30, -15 -- the rider stands on it by now
+		end
+	end
+	return game
+end
+
+local function bodiesOf(snap: any): any
+	return { tick = snap.tick, entities = snap.entities, state = snap.scenes[1].state }
+end
+
+t.test("snapshot → restore gives the same bodies, and both games step identically", function()
+	local a = roundTripGame()
+	steps(a, 8) -- the walker has just left the ledge; the faller is in the air
+	local la = a:current()
+	t.eq(la.faller.body.grounded, false)
+	t.eq(la.stander.body.grounded, true)
+	t.eq(la.rider.body.ground, la.lift)
+	t.eq(la.walker.body.grounded, false)
+	t.eq(la.walker.body:coyote(0.1), true)
+	local snap = a:snapshot()
+	local b = roundTripGame()
+	b:restore(snap)
+	t.eq(bodiesOf(b:snapshot()), bodiesOf(snap))
+	local lb = b:current()
+	t.truthy(lb.rider.body.ground == lb.lift, "ground is the restored entity")
+	t.eq(lb.walker.body:coyote(0.1), true)
+	for i = 1, 40 do
+		a:step()
+		b:step()
+		t.eq(bodiesOf(b:snapshot()), bodiesOf(a:snapshot()), `after step {i}`)
+	end
+	t.eq(lb.rider.body.grounded, true)
+	t.near(lb.rider.x, la.rider.x, 0)
+end)
+
 t.test("bad bodies and configs are refused", function()
 	local _, inst = start()
 	t.errors(function()

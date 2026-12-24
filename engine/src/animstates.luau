@@ -8,9 +8,12 @@
 --   })
 --   hero:state("run")   hero:inState("attack")   hero.stateName   hero.stateTicks
 --
+-- Machines can also live in the game config, by name or entity kind (they survive game:restore with
+-- their functions): plunge.game({ machines = { hero = { states = {…}, transitions = {…} } } }).
+--
 -- The current state is plain data on the entity (`stateName`, `stateTicks`), so snapshots include it.
--- The compiled definition lives in the private `e._states`; the `states` and `transitions` spawn fields
--- are taken off the entity. Entering a state plays its animation from the first frame (`e:play`).
+-- The compiled definition lives in the private `e._states`. Entering a state plays its animation from
+-- the first frame (`e:play`). A spawn with `stateTicks` (game:restore) resumes the state as saved.
 
 local registry = require("./registry")
 require("./sprite") -- e:play
@@ -35,11 +38,24 @@ type Transition = {
 	index: number,
 }
 
-type Machine = {
+type Def = {
 	states: { [string]: StateDef },
 	transitions: { Transition }, -- highest priority first, then list order
+	stateName: string?, -- the first state
+}
+
+-- Feature state: compiled config machines by name, and machines whose first state has not settled.
+type State = {
+	compiled: { [string]: Def },
+	pending: { [any]: boolean },
+}
+
+type Machine = {
+	states: { [string]: StateDef },
+	transitions: { Transition },
 	played: boolean, -- the initial state's animation has been played
 	entered: boolean, -- the initial state's enter has run
+	pending: { [any]: boolean }, -- the feature's pending set
 }
 
 local MODES: { [string]: boolean } = { loop = true, hold = true, pingpong = true }
@@ -60,6 +76,7 @@ local TRANSITION_KEYS: { [string]: boolean } = {
 	priority = true,
 	force = true,
 }
+local MACHINE_KEYS: { [string]: boolean } = { states = true, transitions = true, stateName = true }
 
 local function who(e: any): string
 	return `{tostring(e.kind)} #{tostring(e.id)}`
@@ -137,7 +154,8 @@ local function compileState(e: any, name: string, spec: any, rate: number): Stat
 	}
 end
 
-local function compileTransitions(e: any, list: any, states: { [string]: StateDef }): { Transition }
+-- `resume`: a restored inline spec, whose `when` functions were not saved; those transitions are dropped.
+local function compileTransitions(e: any, list: any, states: { [string]: StateDef }, resume: boolean): { Transition }
 	local out: { Transition } = {}
 	if list == nil then
 		return out
@@ -158,6 +176,9 @@ local function compileTransitions(e: any, list: any, states: { [string]: StateDe
 		local from, to, when, priority, force = spec.from, spec.to, spec.when, spec.priority, spec.force
 		if type(to) ~= "string" or states[to] == nil then
 			error(`{where}: to must name a state, got {tostring(to)} (states: {names(states)})`, 0)
+		end
+		if when == nil and resume then
+			continue
 		end
 		if type(when) ~= "function" then
 			error(`{where}: when must be a function (e) -> boolean`, 0)
@@ -211,6 +232,7 @@ local function settle(e: any, m: Machine)
 	if m.played and m.entered then
 		return
 	end
+	m.pending[e] = nil
 	local def = m.states[e.stateName]
 	if not m.played then
 		m.played = true
@@ -312,38 +334,93 @@ local function advance(e: any, m: Machine)
 	e.stateTicks += 1
 end
 
+-- Compiles inline `states` (+ `transitions`) from spawn fields.
+local function compileInline(e: any, spec: any, transitions: any, rate: number, resume: boolean): Def
+	if type(spec) ~= "table" then
+		error(who(e) .. ': states must map state names to "atlas/anim" or { anim = …, … }, or name a machine', 0)
+	end
+	local states: { [string]: StateDef } = {}
+	for k, v in spec do
+		if type(k) ~= "string" then
+			error(`{who(e)}: state names must be strings, got {tostring(k)}`, 0)
+		end
+		states[k] = compileState(e, k, v, rate)
+	end
+	if next(states) == nil then
+		error(`{who(e)}: states is empty`, 0)
+	end
+	for _, def in states do
+		local n = def.next
+		if n ~= nil and states[n] == nil then
+			error(`{who(e)}: state "{def.name}" next = "{n}" is not a state (states: {names(states)})`, 0)
+		end
+	end
+	return { states = states, transitions = compileTransitions(e, transitions, states, resume), stateName = nil }
+end
+
+-- The config machine `name` (game.config.machines), compiled once per game.
+local function machineDef(e: any, st: State, machines: any, name: string, rate: number): Def
+	local cached = st.compiled[name]
+	if cached ~= nil then
+		return cached
+	end
+	local spec = if type(machines) == "table" then machines[name] else nil
+	if type(spec) ~= "table" then
+		error(`{who(e)}: no machine "{name}" in the game config's machines`, 0)
+	end
+	for k in spec do
+		if type(k) ~= "string" or not MACHINE_KEYS[k] then
+			error(`{who(e)}: machine "{name}": unknown field {tostring(k)} (fields: states, transitions, stateName)`, 0)
+		end
+	end
+	local def = compileInline(e, spec.states, spec.transitions, rate, false)
+	local first = spec.stateName
+	if first ~= nil and (type(first) ~= "string" or def.states[first] == nil) then
+		error(`{who(e)}: machine "{name}": stateName {tostring(first)} is not a state (states: {names(def.states)})`, 0)
+	end
+	def.stateName = first
+	st.compiled[name] = def
+	return def
+end
+
 registry.feature({
 	name = "animstates",
 	order = 28,
-	spawn = function(e: any, fields: { [string]: any }, _state: any)
+	game = function(_game: any): any
+		local st: State = { compiled = {}, pending = {} }
+		return st
+	end,
+	spawn = function(e: any, fields: { [string]: any }, st: State)
 		local spec = fields.states
-		if spec == nil then
+		local game = e.scene.game
+		local machines = game.config.machines
+		local rate: number = game.rate
+		-- saved fields from game:restore carry stateTicks: resume the state as it was
+		local resume = fields.stateTicks ~= nil
+		local def: Def
+		if type(spec) == "string" then
+			if fields.transitions ~= nil then
+				error(`{who(e)}: transitions belong in machine "{spec}", not in the spawn fields`, 0)
+			end
+			def = machineDef(e, st, machines, spec, rate)
+		elseif spec ~= nil then
+			def = compileInline(e, spec, fields.transitions, rate, resume)
+		elseif type(machines) == "table" and machines[e.kind] ~= nil then
+			if fields.transitions ~= nil then
+				error(`{who(e)}: transitions belong in machine "{e.kind}", not in the spawn fields`, 0)
+			end
+			def = machineDef(e, st, machines, e.kind, rate)
+		else
 			if fields.transitions ~= nil then
 				error(who(e) .. ": transitions need states = { … }", 0)
 			end
 			return
 		end
-		if type(spec) ~= "table" then
-			error(who(e) .. ': states must map state names to "atlas/anim" or { anim = …, … }', 0)
-		end
-		local rate: number = e.scene.game.rate
-		local states: { [string]: StateDef } = {}
-		for k, v in spec do
-			if type(k) ~= "string" then
-				error(`{who(e)}: state names must be strings, got {tostring(k)}`, 0)
-			end
-			states[k] = compileState(e, k, v, rate)
-		end
-		if next(states) == nil then
-			error(`{who(e)}: states is empty`, 0)
-		end
-		for _, def in states do
-			local n = def.next
-			if n ~= nil and states[n] == nil then
-				error(`{who(e)}: state "{def.name}" next = "{n}" is not a state (states: {names(states)})`, 0)
-			end
-		end
+		local states = def.states
 		local initial: any = fields.stateName
+		if initial == nil then
+			initial = def.stateName
+		end
 		if initial == nil then
 			if states.idle == nil then
 				error(`{who(e)}: give the first state with stateName = … (states: {names(states)})`, 0)
@@ -354,24 +431,86 @@ registry.feature({
 		end
 		local m: Machine = {
 			states = states,
-			transitions = compileTransitions(e, fields.transitions, states),
-			played = false,
-			entered = false,
+			transitions = def.transitions,
+			played = resume,
+			entered = resume,
+			pending = st.pending,
 		}
 		e._states = m
-		e.states = nil
-		e.transitions = nil
 		e.stateName = initial
+		if resume then
+			local ticks = fields.stateTicks
+			if type(ticks) ~= "number" then
+				error(`{who(e)}: stateTicks must be a number, got {tostring(ticks)}`, 0)
+			end
+			e.stateTicks = ticks
+			return
+		end
 		e.stateTicks = 0
+		st.pending[e] = true
 		if fields.sprite == nil then
 			-- no sprite spawn field: the animation gives the entity its sprite now. With one, the sprite
 			-- feature (order 30) sets it up after this hook, so the animation waits for the first step.
 			m.played = true
-			local def = states[initial]
-			e:play(def.anim, def.play)
+			local first = states[initial]
+			e:play(first.anim, first.play)
 		end
 	end,
-	poststep = function(scene: any, _dt: number, _state: any)
+	remove = function(e: any, st: State)
+		st.pending[e] = nil
+	end,
+	exit = function(scene: any, st: State)
+		local pending = st.pending
+		for e in pending do
+			if e.scene == scene then
+				pending[e] = nil
+			end
+		end
+	end,
+	restart = function(_game: any, st: State)
+		table.clear(st.pending)
+	end,
+	-- Machines spawned between steps whose first state has not settled yet (plain ids, by id).
+	snapshot = function(_game: any, st: State): any
+		local list: { any } = {}
+		for e in st.pending do
+			if e.alive then
+				table.insert(list, { id = e.id, played = e._states.played })
+			end
+		end
+		if #list == 0 then
+			return nil
+		end
+		table.sort(list, function(a: any, b: any): boolean
+			return a.id < b.id
+		end)
+		return { unsettled = list }
+	end,
+	-- Spawn hooks resumed every machine as settled; put the unsettled ones back.
+	restore = function(game: any, data: any, st: State)
+		table.clear(st.pending)
+		if type(data) ~= "table" or type(data.unsettled) ~= "table" then
+			return
+		end
+		local want: { [number]: boolean } = {}
+		for _, item in data.unsettled do
+			if type(item) == "table" and type(item.id) == "number" then
+				want[item.id] = item.played == true
+			end
+		end
+		for _, inst in game._stack do
+			for _, e in inst._list do
+				local m: Machine? = e._states
+				local played = want[e.id]
+				if m ~= nil and played ~= nil then
+					m.played = played
+					m.entered = false
+					st.pending[e] = true
+				end
+			end
+		end
+	end,
+	poststep = function(scene: any, _dt: number, _st: State)
 		local list = scene._list
 		for i = 1, #list do
 			local e = list[i]

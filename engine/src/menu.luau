@@ -39,6 +39,8 @@ export type Menu = {
 	visible: boolean,
 	title: string?,
 	at: string,
+	x: number?,
+	y: number?,
 	class: string?,
 	wrap: boolean,
 	delay: number,
@@ -291,6 +293,8 @@ end
 local function draw(m: any, h: any)
 	local po = m._po
 	po.at = m.at
+	po.x = m.x
+	po.y = m.y
 	po.class = m.class
 	po.title = m.title
 	local sel = m.items[m.index]
@@ -395,6 +399,51 @@ local function number(key: string, opts: any, name: string, default: number): nu
 	return v
 end
 
+local function offset(key: string, opts: any, name: string): number?
+	local v = opts[name]
+	if v ~= nil and type(v) ~= "number" then
+		error(`menu "{key}": {name} must be a number (virtual px)`, 3)
+	end
+	return v
+end
+
+-- A live menu from checked plain fields (key, items already copied, index, visible, title, at, x, y,
+-- class, wrap, delay, rate, step, actions, hold), registered on the scene.
+local function make(menus: any, f: any): Menu
+	local m: any = {
+		key = f.key,
+		items = f.items,
+		index = f.index,
+		visible = f.visible,
+		title = f.title,
+		at = f.at,
+		x = f.x,
+		y = f.y,
+		class = f.class,
+		wrap = f.wrap,
+		delay = f.delay,
+		rate = f.rate,
+		step = f.step,
+		actions = f.actions,
+		_chosen = {} :: { string },
+		_changed = {} :: { string },
+		_back = false,
+		_hold = f.hold or {} :: { [string]: number }, -- direction action -> seconds to its next repeat
+		_prefix = f.key .. "/",
+		_po = {} :: { [string]: any }, -- panel options, reused each frame
+		_io = {} :: { [string]: any }, -- item options, reused each frame
+	}
+	for k, fn in Methods do
+		m[k] = fn
+	end
+	m._body = function(h: any)
+		drawItems(m, h)
+	end
+	menus.byKey[f.key] = m
+	table.insert(menus.list, m)
+	return m
+end
+
 -- scene:menu(key, opts) -> Menu: the scene's menu `key`, made on the first call (later calls return
 -- it as it is; change it with its methods). See docs/engine/hud.md for the options.
 local function newMenu(self: any, key: string, opts: { [string]: any }?): Menu
@@ -414,37 +463,80 @@ local function newMenu(self: any, key: string, opts: { [string]: any }?): Menu
 	for _, which in ACTION_KEYS do
 		(actions :: any)[which] = actionName(self, key, o, which)
 	end
-	local m: any = {
+	local items = copyItems(key, o.items or {})
+	return make(menus, {
 		key = key,
-		items = copyItems(key, o.items or {}),
-		index = 0,
+		items = items,
+		index = firstUsable(items),
 		visible = o.visible ~= false,
 		title = if o.title ~= nil then tostring(o.title) else nil,
 		at = if type(o.at) == "string" then o.at else "center",
+		x = offset(key, o, "x"),
+		y = offset(key, o, "y"),
 		class = o.class,
 		wrap = o.wrap ~= false,
 		delay = number(key, o, "delay", 0.4),
 		rate = number(key, o, "rate", 0.1),
 		step = number(key, o, "step", 0.1),
 		actions = actions,
-		_chosen = {} :: { string },
-		_changed = {} :: { string },
-		_back = false,
-		_hold = {} :: { [string]: number },
-		_prefix = key .. "/",
-		_po = {} :: { [string]: any }, -- panel options, reused each frame
-		_io = {} :: { [string]: any }, -- item options, reused each frame
-	}
-	for k, fn in Methods do
-		m[k] = fn
+	})
+end
+
+-- game:restore: rebuilds one scene's menus from its snapshot entry, in their creation order, and swaps
+-- the plain copies kept in the scene's own fields for the live menus.
+local function restoreScene(inst: any, saved: any)
+	local menus = inst._menus
+	if menus == nil or type(saved) ~= "table" then
+		return
 	end
-	m.index = firstUsable(m.items)
-	m._body = function(h: any)
-		drawItems(m, h)
+	local list: { any } = {}
+	for key, entry in saved do
+		if type(key) == "string" and type(entry) == "table" then
+			entry.key = key
+			table.insert(list, entry)
+		end
 	end
-	menus.byKey[key] = m
-	table.insert(menus.list, m)
-	return m
+	table.sort(list, function(a: any, b: any): boolean
+		return (tonumber(a.order) or 0) < (tonumber(b.order) or 0)
+	end)
+	for _, e in list do
+		if menus.byKey[e.key] == nil then
+			local actions: any = {}
+			if type(e.actions) == "table" then
+				for _, which in ACTION_KEYS do
+					local name = e.actions[which]
+					actions[which] = if type(name) == "string" then name else nil
+				end
+			end
+			local items = copyItems(e.key, if type(e.items) == "table" then e.items else {})
+			local index = tonumber(e.index) or firstUsable(items)
+			make(menus, {
+				key = e.key,
+				items = items,
+				index = if items[index] ~= nil then index else firstUsable(items),
+				visible = e.visible ~= false,
+				title = e.title,
+				at = if type(e.at) == "string" then e.at else "center",
+				x = tonumber(e.x),
+				y = tonumber(e.y),
+				class = e.class,
+				wrap = e.wrap ~= false,
+				delay = tonumber(e.delay) or 0.4,
+				rate = tonumber(e.rate) or 0.1,
+				step = tonumber(e.step) or 0.1,
+				actions = actions,
+				hold = if type(e.hold) == "table" then e.hold else nil,
+			})
+		end
+	end
+	for k, v in inst do
+		if type(v) == "table" and not v._entity and type(v.key) == "string" and type(v.items) == "table" and type(v.actions) == "table" then
+			local live = menus.byKey[v.key]
+			if live ~= nil and live ~= v then
+				inst[k] = live
+			end
+		end
+	end
 end
 
 -- The value of the last `change` HUD event for node `key` this step (toggle: boolean, slider: 0..1),
@@ -521,7 +613,7 @@ registry.feature({
 			local list = scene._menus.list
 			if #list > 0 then
 				local per: { [string]: any } = {}
-				for _, m in list do
+				for i, m in list do
 					local values: { [string]: any } = {}
 					for _, item in m.items do
 						if item.toggle or item.slider then
@@ -533,12 +625,35 @@ registry.feature({
 						index = m.index,
 						visible = m.visible,
 						values = values,
+						-- the rest is for game:restore
+						order = i,
+						items = m.items,
+						title = m.title,
+						at = m.at,
+						x = m.x,
+						y = m.y,
+						class = m.class,
+						wrap = m.wrap,
+						delay = m.delay,
+						rate = m.rate,
+						step = m.step,
+						actions = m.actions,
+						hold = m._hold,
 					}
 				end
 				out[scene.name] = per
 			end
 		end
 		return out
+	end,
+	-- game:restart discards the scenes (their menus go with them); game:restore rebuilds each scene's.
+	restore = function(game: any, data: any, _state: State)
+		if type(data) ~= "table" then
+			return
+		end
+		for _, inst in game._stack do
+			restoreScene(inst, data[inst.name])
+		end
 	end,
 	methods = {
 		scene = {

@@ -1,0 +1,19 @@
+# Sprites (feature 3): the hero's run animation has shown both frames, a copy is flipped, one draws the
+# red tint sheet; Space switches the hero to its jump animation.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 3
+expect-node "[data-text='#3 Sprites']"
+wait 1000
+expect-node "[data-text='hero anim=run']"
+expect-node "[data-text='frames seen=2']"
+expect-node "[data-text='flipX=yes']"
+expect-node "[data-text='tint=red']"
+shot sprites
+key Space
+wait 300
+expect-node "[data-text='hero anim=jump']"
+expect-node "[data-text='frames seen=1']"

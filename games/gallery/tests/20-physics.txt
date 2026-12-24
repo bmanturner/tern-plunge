@@ -1,0 +1,18 @@
+# Physics (feature 20): five crates drop, bounce and settle (grounded 5/5); Space jumps the hero (not
+# grounded in the air) and it lands again.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key k
+expect-node "[data-text='#20 Physics']"
+wait 4000
+expect-node "[data-text='crates grounded=5/5']"
+expect-node "[data-text='hero grounded=yes jumps=0']"
+key Space
+wait 100
+expect-node "[data-text='hero grounded=no jumps=1']"
+wait 1500
+expect-node "[data-text='hero grounded=yes jumps=1']"
+shot physics

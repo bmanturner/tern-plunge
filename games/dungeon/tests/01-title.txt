@@ -1,0 +1,17 @@
+# Title: loading hands over to the title, a "mode 7" flyover (perspective floor plane) over the Crypt's
+# floor plan with billboard torches and monsters, CRT filter on; the menu starts on Start.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend two
+# seconds of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Dungeon"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-scene='title']"
+expect-node "[data-text='PLUNGE DUNGEON']"
+expect-node "[data-sel='start']"
+expect-node ".pl-button[data-text='Start']"
+wait 1500
+shot title

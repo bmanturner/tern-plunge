@@ -1,0 +1,26 @@
+# Gameplay: Start enters room 1 (the Entry Hall, lit like the approved mock): three hearts top left,
+# coins and keys top right. Holding -> walks the hero onto the coin to the right (x01), Space swings.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend two
+# seconds of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Dungeon"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-scene='title']"
+key Enter
+wait 900
+expect-node "[data-scene='level']"
+expect-node "[data-text='Entry Hall']"
+expect-node "[data-value='6']"
+expect-node "[data-text='×00']"
+keydown ArrowRight
+wait 1300
+keyup ArrowRight
+wait 100
+expect-node "[data-text='×01']"
+key Space
+wait 80
+shot level

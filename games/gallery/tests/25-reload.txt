@@ -1,0 +1,34 @@
+# Hot reload (feature 25): R snapshots the game and restores it into itself between steps, the engine
+# half of the adapter's reload: the counter and the entities survive. Then a real reload of the plugin
+# (palette "Reload plugins"): the adapter restores its last snapshot and the page is back, counter kept.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key p
+expect-node "[data-text='#25 Hot reload']"
+wait 200
+key Space
+wait 150
+key Space
+wait 150
+expect-node "[data-text='counter=2']"
+key r
+wait 300
+expect-node "[data-text^='in place=1 ']"
+expect-node "[data-text='counter=2']"
+expect-node "[data-text='gems attached=4']"
+key Space
+wait 200
+expect-node "[data-text='counter=3']"
+shot reload
+wait 1500
+palette "Reload plugins"
+key Enter
+wait 1000
+expect-node "[data-loaded]"
+expect-node "[data-text='#25 Hot reload']"
+expect-node "[data-text='counter=3']"
+expect-node "[data-text='gems attached=4']"
+shot reload-after

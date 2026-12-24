@@ -50,7 +50,7 @@ as `[]`.
 | `save` | the emulated save slots and `snapshot.features.save` |
 | `store <slot> <json>` | put data in an emulated save slot (before the game loads it) |
 | `hash` | the state hash recordings compare |
-| `record [every]` | restart and start recording (checkpoint hash every `every` steps, default 60) |
+| `record [every]` | restart and start recording (checkpoint hash every `every` steps, default 60); commands run between steps, so it starts at once |
 | `recording [file]` | the recording so far; `play.py` writes it to `file` |
 | `replay <file\|json>` | restart and replay a recording; then `steps`, `until` or `verify` |
 | `verify` | run the rest of the replay; `value` is `{ok, steps, step?, tick, expected?, got?}` |
@@ -96,6 +96,11 @@ replays it on a fresh game and prints `verify` with `"ok":true`, or the first st
 differs (`every = 1` makes that exact). After a replay the game is live again: more commands continue
 from the replayed state. The file is the plain recording data described in [replay](replay.md); tests
 can load it with any JSON reader and call `plunge.replay(game, data)`.
+
+The tool's commands run between steps, so `record` and `replay` start at once. A game that starts a
+recording or replay itself from inside a step (a scene's `enter` or a menu) gets it at the end of that
+step ([replay](replay.md#from-inside-a-step)); `recording` right then errors ("has not started") until
+one more step has run, and another `record`/`replay` errors with "already recording or replaying".
 
 ## From a Luau test
 

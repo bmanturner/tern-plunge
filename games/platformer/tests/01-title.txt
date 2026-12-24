@@ -1,0 +1,18 @@
+# Title: the loading screen gives way to the title (the level under a slowly panning camera, the sky's
+# parallax strips, CRT filter on), with the menu on Start, the best-time pill and the controls hint.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend a
+# second of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Platformer"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-scene='title']"
+expect-node "[data-text='PLUNGE PLATFORMER']"
+expect-node "[data-sel='start']"
+expect-node "[data-text^='BEST']"
+expect-node "[data-text='Start']"
+expect-node "[data-text='Settings']"
+shot title

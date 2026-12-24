@@ -1,0 +1,27 @@
+# Agent playtesting (feature 16): six arrow presses walk the board and pick up two gems; the HUD shows
+# plunge.hash of the board's plain state, the same value the headless test computes for the same presses
+# (games/gallery/tests/gallery.test.luau, "agent play").
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key g
+expect-node "[data-text='#16 Agent play']"
+wait 200
+key ArrowRight
+wait 100
+key ArrowRight
+wait 100
+key ArrowDown
+wait 100
+key ArrowRight
+wait 100
+key ArrowDown
+wait 100
+key ArrowDown
+wait 200
+expect-node "[data-text='walker=3,3 moves=6']"
+expect-node "[data-text='gems=2/5']"
+expect-node "[data-text='hash=3403fa81c423859d']"
+shot agents

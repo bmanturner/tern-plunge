@@ -71,7 +71,19 @@ function scene:onPad(n, connected, name) end  -- the top scene hears connects an
   creation (the first `drain`); an `input:bind` that adds the first pad binding later sends it then.
   `audio` lines go to the helper's stdin verbatim, and the helper's protocol carries `pads on` on that
   same stdin.
-- Snapshots: `snapshot.features.gamepad = { lastDevice, pads = { { pad, name, connected }, … } }`.
+- **Connects start from rest.** After a connect (and after every `pads on`) the helper reports each
+  button and axis from 0 again, so a `padconnected` first releases what that pad held and zeroes its
+  axes; the presses that follow it count. `onPad` runs only on a change (a repeated connect with the
+  same name is silent).
+- **A new helper process.** The host forwards helper output as `{kind="helper", line}`. On
+  `exit <status>`, every connected pad is disconnected. A `ready` after an earlier `ready` or `exit` is
+  a new helper (a restart or hot reload): connected pads are disconnected, and if pads are bound
+  `pads on` is sent again, after which the helper announces the controllers that are plugged in.
+- Snapshots: `snapshot.features.gamepad = { lastDevice, pads = { { pad, name, connected }, … },
+  sticks = { "pad0:lx+", … } }` (the stick buttons held). `game:restore(snapshot)` rebuilds pads, stick
+  buttons and the last device from it, and the per-pad stick values from the restored input axes, so
+  a restored game steps exactly like the original. `game:restart()` keeps the pads (they are still
+  plugged in) and clears sticks, stick buttons and the last device, like the kernel clears input.
 
 A standalone input state (`plunge.input.new`) has none of this until
 `require("../engine/src/gamepad").attach(input, { deadzone = …, threshold = …, release = … })`.
@@ -106,8 +118,8 @@ run:receive({ kind = "helper", line = "pad 0 disconnected" }):steps(1)
 ```
 
 `engine/tests/gamepad.test.luau` covers analog axes, the radial deadzone, the threshold and release
-point, keys and stick combined, edges inside one step, connections, the last device, blur and the
-`pads on` request.
+point, keys and stick combined, edges inside one step, connections, the last device, blur, the
+`pads on` request, a new helper process, restore and restart.
 
 ## Tern side
 

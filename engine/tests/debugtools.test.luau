@@ -70,6 +70,7 @@ t.test("F1 toggles the overlay and is swallowed (no action, no input source)", f
 	t.truthy(node)
 	t.eq(node.kind, "text")
 	t.eq(node.class, "pl-debug")
+	t.eq(node.at, "bottom-left")
 	run:release("F1"):press("F1")
 	t.eq(game.debugtools.enabled, false)
 	frame = game:frame()
@@ -191,10 +192,7 @@ t.test("counters after N advances with one frame each", function()
 	t.eq(c.entities, 1)
 	t.eq(c.paused, false)
 	t.eq(c.stepped, 0)
-	t.eq(
-		debugNode(frame).text,
-		"tick 61  steps 1  frames 61  fp60 60  ents 1  dropped 0ms"
-	)
+	t.eq(debugNode(frame).text, "tick 61 +1\nframes 61 (60/60t)\nents 1 drop 0ms")
 	-- Two ticks per frame for the next window: 30 frames per 60 ticks.
 	for _ = 1, 30 do
 		game:advance(STEP_MS * 2)
@@ -203,9 +201,9 @@ t.test("counters after N advances with one frame each", function()
 	t.eq(svc.framesPer60, 30)
 	svc:pause()
 	-- `steps` is the last advance's count until an advance runs while paused.
-	t.eq(debugNode(game:frame()).text, "tick 121  steps 2  frames 92  fp60 30  ents 1  dropped 0ms  PAUSED")
+	t.eq(debugNode(game:frame()).text, "tick 121 +2\nframes 92 (30/60t)\nents 1 drop 0ms\nPAUSED")
 	game:advance(STEP_MS)
-	t.eq(debugNode(game:frame()).text, "tick 121  steps 0  frames 93  fp60 30  ents 1  dropped 0ms  PAUSED")
+	t.eq(debugNode(game:frame()).text, "tick 121 +0\nframes 93 (30/60t)\nents 1 drop 0ms\nPAUSED")
 end)
 
 t.test("frames drawn while paused do not count towards frames per 60 ticks", function()
@@ -234,6 +232,9 @@ t.test("custom keys, keys = false, and the snapshot", function()
 	t.eq(game.paused, false)
 	t.eq(run:snapshot().features.debug, { enabled = true, hitboxes = true, stepped = 0 })
 
+	local game3 = start({ enabled = true, at = "top-right" })
+	t.eq(debugNode(game3:frame()).at, "top-right")
+
 	local game2, run2 = start({ keys = false })
 	run2:press("F1"):steps(1)
 	t.eq(game2.debugtools.enabled, false)
@@ -256,6 +257,9 @@ t.test("bad config", function()
 	t.errors(function()
 		plunge.game({ debug = { colour = "#f00" } })
 	end, "unknown key")
+	t.errors(function()
+		plunge.game({ debug = { at = "middle" } })
+	end, "config.debug.at")
 end)
 
 t.done()

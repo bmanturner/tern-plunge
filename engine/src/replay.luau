@@ -78,6 +78,25 @@ local function stateHash(game: any): string
 end
 replay.stateHash = stateHash
 
+-- A recording or replay is active or about to start.
+local function busy(game: any): boolean
+	return game._tap ~= nil or game._tapPending == true
+end
+
+-- Runs `fn` now between steps, or at the end of the current step (game:restart and game:restore,
+-- which recordings and replays start with, belong between steps).
+local function betweenSteps(game: any, fn: () -> ())
+	if game._stepping then
+		game._tapPending = true
+		table.insert(game._later, function(_g: any)
+			game._tapPending = nil
+			fn()
+		end)
+	else
+		fn()
+	end
+end
+
 local function checkEvery(every: any): number
 	if type(every) ~= "number" or every < 0 or every ~= math.floor(every) then
 		error(`plunge.record: every must be a whole number of steps (0 = no checkpoints), got {tostring(every)}`, 3)
@@ -92,28 +111,23 @@ end
 --                  (the recording then carries a snapshot, and a replay restores it: see game:restore)
 -- Records every game:input and game:receive made from outside a step (with the number of steps
 -- recorded so far), and the hashes. One recording or replay per game at a time.
+-- Called inside a step (a scene's enter, step or menu handler), the recording starts at the end of that
+-- step, after its input has been applied (rec.pending until then).
 function replay.record(game: any, opts: { [string]: any }?): any
 	if type(game) ~= "table" or type(game.step) ~= "function" then
 		error("plunge.record needs a game made by plunge.game", 2)
 	end
-	if game._tap ~= nil then
+	if busy(game) then
 		error("plunge.record: the game is already recording or replaying (stop that first)", 2)
 	end
 	local o: { [string]: any } = opts or {}
 	local every = checkEvery(if o.every == nil then 60 else o.every)
 	local from = o.from or "start"
-	local start: { [string]: any }? = nil
-	local features: any = nil
-	if from == "start" then
-		game:restart(o.seed)
-		-- Game-level feature data at the start (save data, volumes, …): replays restore it.
-		features = game:snapshot().features
-	elseif from == "here" then
+	if from == "here" then
 		if o.seed ~= nil then
 			error('plunge.record: seed only applies with from = "start"', 2)
 		end
-		start = game:snapshot()
-	else
+	elseif from ~= "start" then
 		error(`plunge.record: from must be "start" or "here", got {tostring(from)}`, 2)
 	end
 	local rec: any = {
@@ -123,10 +137,11 @@ function replay.record(game: any, opts: { [string]: any }?): any
 		rate = game.rate,
 		steps = 0, -- steps recorded so far
 		active = true,
+		pending = true, -- not started yet (asked for inside a step)
 		events = {} :: { any },
 		hashes = {} :: { string },
-		start = start,
-		features = features,
+		start = nil :: { [string]: any }?,
+		features = nil :: any,
 		final = nil :: string?,
 	}
 	for k, fn in Recording do
@@ -150,7 +165,25 @@ function replay.record(game: any, opts: { [string]: any }?): any
 			end
 		end,
 	}
-	game._tap = rec._tap
+	betweenSteps(game, function()
+		if not rec.active then
+			return -- stopped before it started
+		end
+		rec.pending = false
+		if from == "start" then
+			game:restart(o.seed)
+			-- Game-level feature data at the start (save data, volumes, …): replays restore it.
+			rec.features = game:snapshot().features
+		else
+			rec.start = game:snapshot()
+			-- Input queued but not applied yet is not in the snapshot: it goes in before the first step.
+			for _, ev in game.controls.queue do
+				table.insert(events, { t = 0, input = plaindata.copy(ev) })
+			end
+		end
+		rec.seed = game.seed
+		game._tap = rec._tap
+	end)
 	return rec
 end
 
@@ -158,7 +191,9 @@ end
 function Recording.stop(self: any): any
 	if self.active then
 		self.active = false
-		self.final = stateHash(self.game)
+		if not self.pending then
+			self.final = stateHash(self.game)
+		end
 		if self.game._tap == self._tap then
 			self.game._tap = nil
 		end
@@ -173,6 +208,9 @@ end
 -- hashes[i]: the state hash after i * every steps; final: the hash now (or when stopped);
 -- features: snapshot.features right after the restart; start: the snapshot recorded from (from = "here").
 function Recording.data(self: any): { [string]: any }
+	if self.pending then
+		error("rec:data(): the recording has not started (it starts at the end of the current step)", 2)
+	end
 	return {
 		format = "plunge-replay",
 		version = 1,
@@ -236,6 +274,8 @@ end
 -- before originally. Steps run however the caller likes: run:steps(n), run:finish(), or
 -- game:step()/game:advance() (watch a replay live). While replaying, input and messages from
 -- anywhere else are ignored; after the last recorded step the game is live again.
+-- Called inside a step (a scene's step or menu handler), the replay starts at the end of that step
+-- (run.pending until then); run:steps/finish/verify step the game into it.
 function replay.replay(game: any, data: { [string]: any }): any
 	if type(game) ~= "table" or type(game.step) ~= "function" then
 		error("plunge.replay needs a game made by plunge.game", 2)
@@ -252,24 +292,14 @@ function replay.replay(game: any, data: { [string]: any }): any
 	if data.rate ~= nil and data.rate ~= game.rate then
 		error(`plunge.replay: recorded at {tostring(data.rate)} steps/s, the game runs at {game.rate}`, 2)
 	end
-	if game._tap ~= nil then
+	if busy(game) then
 		error("plunge.replay: the game is already recording or replaying (stop that first)", 2)
-	end
-	if type(data.start) == "table" then
-		game:restore(data.start)
-	else
-		game:restart(data.seed)
-		local saved = data.features
-		if type(saved) == "table" then
-			for _, f in registry.hooks.restore do
-				(f :: any).restore(game, plaindata.copy(saved[f.name]), game.features[f.name])
-			end
-		end
 	end
 	local run: any = {
 		game = game,
 		data = data,
 		played = 0, -- steps replayed so far
+		pending = true, -- not started yet (asked for inside a step)
 		done = false,
 		diverged = nil,
 		hash = nil :: string?,
@@ -307,11 +337,28 @@ function replay.replay(game: any, data: { [string]: any }): any
 			end
 		end,
 	}
-	game._tap = run._tap
-	inject(run)
-	if total <= 0 then
-		finish(run)
-	end
+	betweenSteps(game, function()
+		if run.done then
+			return -- stopped before it started
+		end
+		run.pending = false
+		if type(data.start) == "table" then
+			game:restore(data.start)
+		else
+			game:restart(data.seed)
+			local saved = data.features
+			if type(saved) == "table" then
+				for _, f in registry.hooks.restore do
+					(f :: any).restore(game, plaindata.copy(saved[f.name]), game.features[f.name])
+				end
+			end
+		end
+		game._tap = run._tap
+		inject(run)
+		if total <= 0 then
+			finish(run)
+		end
+	end)
 	return run
 end
 

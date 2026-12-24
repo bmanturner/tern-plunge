@@ -53,6 +53,7 @@ A body without a hitbox moves freely (no collisions, no contacts).
 | `body.landed` | true on the step `grounded` became true (including a body's first step on the ground) |
 | `body.groundedTicks` | steps grounded in a row (0 in the air) |
 | `body.airTicks` | steps in the air in a row (0 on the ground) |
+| `body.walkedOff` | in the air after leaving the ground without moving up (what `coyote` needs) |
 | `body:coyote(seconds)` | grounded, or walked (not jumped or bounced) off the ground at most `seconds` ago |
 | `body.onWall` | -1 / 0 / 1: blocked on x this step, or touching a solid tile or entity on the left / right |
 | `body.onCeiling` | hit something moving up this step |
@@ -134,6 +135,14 @@ bounce (rebound speed and settling), `maxFall`, `maxSpeed`, one-way entities and
 bodies, carrying, coyote time, pushing by mass, removal and bad specs. In a game test, step a headless run
 and assert on `hero.y`, `hero.vy` and `hero.body.grounded`; `run:snapshot()` holds each body's plain fields
 (`grounded`, `onWall`, … ; `ground` as an entity id; the `coyote` method and `_` fields are left out).
+
+## Snapshots and hot reload
+
+The body is plain data on the entity, so `game:snapshot()` holds it (`ground` as an id, re-linked to the
+entity by `game:restore`). The spawn hook accepts a saved body (its contact fields and the `coyote`
+method or `_` fields of a live body are fine) and rebuilds the rest: a restored game steps exactly like
+the original. Grids live in scene fields with methods, so a level sets `self.grids` again in
+`restored()` (or loads its tilemap by asset name).
 
 ## Tern side
 

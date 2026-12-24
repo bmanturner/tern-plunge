@@ -1,0 +1,46 @@
+{
+	"animations": {
+		"coin": {
+			"fps": 4,
+			"frames": [
+				"coin",
+				"coin_side"
+			],
+			"loop": true
+		},
+		"flag": {
+			"fps": 4,
+			"frames": [
+				"flag1",
+				"flag2"
+			],
+			"loop": true
+		}
+	},
+	"columns": 20,
+	"count": 180,
+	"format": "plunge-atlas",
+	"frames": {
+		"coin": 152,
+		"coin_side": 153,
+		"dirt": 123,
+		"dirt_right": 124,
+		"flag1": 112,
+		"flag2": 113,
+		"gem": 68,
+		"grass": 23,
+		"grass_right": 24,
+		"heart": 45,
+		"heart_empty": 47,
+		"heart_half": 46,
+		"question": 11
+	},
+	"image": "platformer",
+	"imageHeight": 162,
+	"imageWidth": 360,
+	"margin": 0,
+	"spacing": 0,
+	"tileHeight": 18,
+	"tileWidth": 18,
+	"version": 1
+}

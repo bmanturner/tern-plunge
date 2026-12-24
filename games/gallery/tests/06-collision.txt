@@ -1,0 +1,18 @@
+# Collision (feature 6): holding -> drives the probe through the coin (overlap, coins=1/1) into the east
+# wall, where moveAndCollide stops it flush (x=298); the shapes have bounced off walls meanwhile.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 6
+expect-node "[data-text='#6 Collision']"
+wait 300
+keydown ArrowRight
+wait 3000
+keyup ArrowRight
+wait 200
+expect-node "[data-text='probe x=298 wall=yes']"
+expect-node "[data-text='coins=1/1']"
+expect-node "[data-text='bounced=yes']"
+shot collision

@@ -1,0 +1,29 @@
+# Game over: the hero walks up to the slime and stands still; each touch costs half a heart (with a
+# second of safety after each), and at zero the hero falls and the game-over screen shows. Watch replay
+# (selected) plays the recorded run back.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend two
+# seconds of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Dungeon"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-scene='title']"
+key Enter
+wait 900
+expect-node "[data-scene='level']"
+keydown ArrowLeft
+wait 900
+keyup ArrowLeft
+wait 16000
+expect-node "[data-scene='gameover']"
+expect-node "[data-text='YOU FELL']"
+expect-node "[data-sel='watch']"
+shot gameover
+key Enter
+wait 1500
+expect-node "[data-scene='watch']"
+expect-node ".dg-replay"
+shot replay

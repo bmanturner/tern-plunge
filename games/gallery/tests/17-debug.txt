@@ -1,0 +1,24 @@
+# Debug tools (feature 17): F1 shows the overlay (hitbox outlines on top, the counters pill), F3 pauses,
+# F4 runs exactly one step while paused, F3 resumes. (A pause draws no new frame until a step runs, so
+# the paused state is checked after F4's step.)
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key h
+expect-node "[data-text='#17 Debug tools']"
+wait 300
+key F1
+wait 200
+expect-node "[data-text='overlay=on hitboxes=on']"
+expect-node ".pl-debug"
+key F3
+wait 300
+key F4
+wait 200
+expect-node "[data-text='paused=yes single steps=1']"
+shot debug
+key F3
+wait 200
+expect-node "[data-text='paused=no single steps=1']"

@@ -1,0 +1,66 @@
+{
+	"id": "plunge-gallery",
+	"name": "Plunge Gallery",
+	"version": "0.1.0",
+	"description": "Every Plunge feature on its own page, each driven by a headless scenario with a screenshot.",
+	"entry": "main.luau",
+	"blocks": [
+		{
+			"id": "gallery",
+			"title": "Plunge Gallery"
+		}
+	],
+	"images": [
+		"assets/chars_red.png"
+	],
+	"styles": [
+		"gallery.css"
+	],
+	"files": [
+		"licenses/tiny-dungeon-License.txt",
+		"licenses/pixel-platformer-License.txt",
+		"fixtures/pads.txt"
+	],
+	"helper": true,
+	"helperArgs": [
+		"--max-gain",
+		"0",
+		"--fake-pads",
+		"fixtures/pads.txt"
+	],
+	"assets": {
+		"atlases": {
+			"chars": {
+				"atlas": "atlases/chars.json",
+				"png": "assets-src/kenney/pixel-platformer/Tilemap/tilemap-characters_packed.png"
+			},
+			"dungeon": {
+				"atlas": "atlases/dungeon.json",
+				"png": "assets-src/kenney/tiny-dungeon/Tilemap/tilemap.png"
+			},
+			"tiles": {
+				"atlas": "atlases/tiles.json",
+				"png": "assets-src/kenney/pixel-platformer/Tilemap/tilemap_packed.png"
+			}
+		},
+		"maps": {
+			"sample": {
+				"tmx": "assets-src/kenney/tiny-dungeon/Tiled/sampleMap.tmx",
+				"solid": [
+					"1-36,40-41,44-48,55-132"
+				],
+				"collide": [
+					"Dungeon"
+				],
+				"image": {
+					"tilemap": "dungeon"
+				}
+			}
+		},
+		"sounds": {
+			"click": "assets-src/kenney/interface-sounds/Audio/click_001.ogg",
+			"laser": "assets-src/kenney/digital-audio/Audio/laser1.ogg",
+			"jingle": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES00.ogg"
+		}
+	}
+}

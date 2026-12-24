@@ -1,0 +1,24 @@
+# Menu: the gallery opens on its menu (one line per page, keyed by feature number), arrows + Enter open
+# the selected page, Escape returns, and a letter key opens a page past 9 (c = feature 12).
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+expect-node "[data-text='1 Game loop']"
+expect-node "[data-text='c Tweens and timers']"
+wait 200
+shot menu
+key ArrowDown
+wait 100
+key ArrowDown
+wait 100
+key Enter
+wait 200
+expect-node "[data-text='#3 Sprites']"
+key Escape
+wait 200
+expect-node "[data-text='PLUNGE GALLERY']"
+key c
+wait 200
+expect-node "[data-text='#12 Tweens and timers']"

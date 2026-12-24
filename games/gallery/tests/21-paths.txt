@@ -1,0 +1,16 @@
+# Pathfinding (feature 21): the bat's A* search on the dungeon map is spread over steps (40 nodes each),
+# finds a path into the east room, and the bat follows it there (arrived=yes).
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key l
+expect-node "[data-text='#21 Pathfinding']"
+wait 500
+expect-node "[data-text^='goal=1 status=found']"
+expect-node "[data-text^='points=']"
+shot paths
+wait 9000
+expect-node "[data-text='arrived=yes arrivals=1']"
+shot paths-arrived

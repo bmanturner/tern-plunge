@@ -1,0 +1,47 @@
+{
+	"animations": {
+		"coin_spin": {
+			"fps": 4,
+			"frames": [
+				"coin",
+				"coin",
+				"coin_side"
+			],
+			"loop": true
+		},
+		"flag": {
+			"fps": 5,
+			"frames": [
+				"flag_a",
+				"flag_b"
+			],
+			"loop": true
+		}
+	},
+	"columns": 20,
+	"count": 180,
+	"format": "plunge-atlas",
+	"frames": {
+		"coin": 152,
+		"coin_side": 153,
+		"flag_a": 112,
+		"flag_b": 113,
+		"heart": 45,
+		"heart_empty": 47,
+		"plat_l": 2,
+		"plat_m": 3,
+		"plat_r": 4,
+		"pole": 132,
+		"sign": 86,
+		"spikes": 69,
+		"sprout": 125
+	},
+	"image": "pf_tiles",
+	"imageHeight": 162,
+	"imageWidth": 360,
+	"margin": 0,
+	"spacing": 0,
+	"tileHeight": 18,
+	"tileWidth": 18,
+	"version": 1
+}

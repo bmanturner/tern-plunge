@@ -263,6 +263,134 @@ t.test("pads on is sent once, only when a pad is bound", function()
 	t.eq(audioLines(keys), {})
 end)
 
+t.test("a new helper process gets pads on again; the old one's controllers go away", function()
+	local game = newGame()
+	local s = game:scene("s")
+	function s.enter(self: any)
+		self.log = {}
+	end
+	function s.onPad(self: any, n: number, connected: boolean, _name: string)
+		table.insert(self.log, `{n} {connected}`)
+	end
+	t.eq(audioLines(game), { "pads on" })
+	game:receive({ kind = "helper", line = "ready 0.1.0" })
+	t.eq(audioLines(game), {}, "the first helper got the request already")
+	game:receive({ kind = "helper", line = "pad 0 connected Pad" })
+	button(game, "a", true)
+	game:step()
+	t.eq(game.controls:held("jump"), true)
+	game:receive({ kind = "helper", line = "exit 1" })
+	game:step()
+	t.eq(game.pads[0].connected, false)
+	t.eq(game.controls:released("jump"), true)
+	game:receive({ kind = "helper", line = "ready 0.1.0" })
+	t.eq(audioLines(game), { "pads on" })
+	game:receive({ kind = "helper", line = "pad 0 connected Pad" })
+	game:step()
+	t.eq(game.pads[0].connected, true)
+	-- A restart without an `exit` line (hot reload of the helper): the same, ready alone suffices.
+	game:receive({ kind = "helper", line = "ready 0.1.0" })
+	t.eq(audioLines(game), { "pads on" })
+	game:step()
+	t.eq(game.pads[0].connected, false)
+	t.eq(game:current().log, { "0 true", "0 false", "0 true", "0 false" })
+
+	local keys = plunge.game({ actions = { left = { "ArrowLeft" } } })
+	keys:receive({ kind = "helper", line = "ready 0.1.0" })
+	keys:receive({ kind = "helper", line = "ready 0.1.0" })
+	t.eq(audioLines(keys), {}, "nothing bound, nothing asked")
+end)
+
+t.test("a repeated connect starts the pad from rest; onPad hears only changes", function()
+	local game = newGame()
+	local s = game:scene("s")
+	function s.enter(self: any)
+		self.calls = 0
+	end
+	function s.onPad(self: any)
+		self.calls += 1
+	end
+	game:receive({ kind = "helper", line = "pad 0 connected Pad" })
+	button(game, "a", true)
+	axis(game, "lx", 0.9)
+	game:step()
+	t.eq(game.controls:held("jump"), true)
+	game:receive({ kind = "helper", line = "pad 0 connected Pad" }) -- e.g. after `pads on` was sent again
+	game:step()
+	t.eq(game.controls:held("jump"), false, "the helper reports held buttons again after a connect")
+	t.eq(game.controls:held("right"), false)
+	t.eq({ game.controls:stick("left") }, { 0, 0 })
+	t.eq(game:current().calls, 1)
+end)
+
+local function restoreGame(): any
+	local game = newGame()
+	local s = game:scene("s")
+	function s.enter(self: any)
+		self.x = 0
+	end
+	function s.step(self: any)
+		self.x += self.input:axis("left", "right")
+		if self.input:pressed("right") then
+			self.presses = (self.presses or 0) + 1
+		end
+	end
+	return game
+end
+
+local function view(snap: any): any
+	return { tick = snap.tick, state = snap.state, input = snap.input, gamepad = snap.features.gamepad }
+end
+
+t.test("restore rebuilds pads, sticks and stick buttons; both games then step alike", function()
+	local a = restoreGame()
+	a:receive({ kind = "helper", line = "pad 0 connected Pad" })
+	a:receive({ kind = "helper", line = "pad 1 connected Other" })
+	a:step()
+	axis(a, "lx", 0.9, 0)
+	axis(a, "ly", 0.3, 0)
+	button(a, "a", true, 1)
+	a:step()
+	a:receive({ kind = "pad", pad = 1, connected = false })
+	a:step()
+	local snap = a:snapshot()
+	local b = restoreGame()
+	b:restore(snap)
+	t.eq(view(b:snapshot()), view(snap))
+	t.eq(b.pads, a.pads)
+	t.eq({ b.controls:stick("left") }, { a.controls:stick("left") })
+	t.eq(b.controls:lastDevice(), "pad")
+	for _, g in { a, b } do
+		axis(g, "lx", 0.2, 0) -- below the release point: the restored stick button releases
+		g:step()
+		t.eq(g.controls:released("right"), true)
+		axis(g, "lx", 0.8, 0)
+		g:input({ type = "blur" })
+		g:step()
+		axis(g, "lx", 1, 0)
+		g:step()
+	end
+	t.eq(view(b:snapshot()), view(a:snapshot()))
+end)
+
+t.test("restart keeps controllers, clears sticks and the last device", function()
+	local game = newGame()
+	game:receive({ kind = "helper", line = "pad 0 connected Pad" })
+	axis(game, "lx", 0.9)
+	game:step()
+	t.eq(game.controls:held("right"), true)
+	game:restart()
+	game:step()
+	t.eq(game.controls:held("right"), false)
+	t.eq({ game.controls:stick("left") }, { 0, 0 })
+	t.eq(game.controls:axis("left", "right"), 0)
+	t.eq(game.controls:lastDevice(), "keyboard")
+	t.eq(game.pads[0], { name = "Pad", connected = true })
+	axis(game, "lx", 0.9)
+	game:step()
+	t.eq(game.controls:pressed("right"), true, "stick buttons work again")
+end)
+
 t.test("blur releases stick buttons; standalone attach", function()
 	local input = plunge.input.new({ right = { "pad:lx+" } })
 	gamepad.attach(input, { deadzone = 0 })

@@ -1,0 +1,28 @@
+# Gameplay: Start leads (through a dissolve) into the level with three hearts, the clock and no coins.
+# Run right to the ? block and jump into it; the shot catches the hero in the air.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend a
+# second of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Platformer"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-sel='start']"
+key Enter
+wait 1200
+expect-node "[data-scene='level']"
+expect-node "[data-value='3']"
+expect-node "[data-text$='00']"
+expect-node "[data-text^='0:0']"
+keydown ArrowRight
+wait 1000
+keyup ArrowRight
+keydown Space
+wait 250
+shot gameplay
+keyup Space
+wait 800
+expect-node "[data-scene='level']"
+shot gameplay-landed

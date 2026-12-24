@@ -1,0 +1,52 @@
+{
+	"id": "plunge-platformer",
+	"name": "Plunge Platformer",
+	"version": "0.1.0",
+	"description": "A one-level side-scrolling platformer: run, jump, stomp, collect coins and reach the flag.",
+	"entry": "main.luau",
+	"blocks": [{ "id": "platformer", "title": "Plunge Platformer" }],
+	"images": ["assets/pf_backdrop.png", "assets/pf_chars_white.png"],
+	"styles": ["platformer.css"],
+	"files": ["licenses/pixel-platformer-License.txt"],
+	"helper": true,
+	"assets": {
+		"atlases": {
+			"pf_chars": {
+				"atlas": "atlases/pf_chars.json",
+				"png": "assets-src/kenney/pixel-platformer/Tilemap/tilemap-characters_packed.png"
+			},
+			"pf_tiles": {
+				"atlas": "atlases/pf_tiles.json",
+				"png": "assets-src/kenney/pixel-platformer/Tilemap/tilemap_packed.png"
+			}
+		},
+		"maps": {
+			"pf_level": {
+				"tmx": "maps/pf_level.tmx",
+				"solid": ["1-180"],
+				"collide": ["Ground"],
+				"image": { "tilemap_packed": "pf_tiles" }
+			}
+		},
+		"sounds": {
+			"jump": "assets-src/kenney/digital-audio/Audio/phaseJump1.ogg",
+			"land": "assets-src/kenney/impact-sounds/Audio/footstep_grass_000.ogg",
+			"coin": "assets-src/kenney/digital-audio/Audio/highUp.ogg",
+			"bump": "assets-src/kenney/impact-sounds/Audio/impactPlank_medium_000.ogg",
+			"stomp": "assets-src/kenney/impact-sounds/Audio/impactPunch_medium_000.ogg",
+			"hurt": "assets-src/kenney/digital-audio/Audio/lowDown.ogg",
+			"fall": "assets-src/kenney/digital-audio/Audio/phaserDown2.ogg",
+			"checkpoint": "assets-src/kenney/digital-audio/Audio/threeTone1.ogg",
+			"respawn": "assets-src/kenney/digital-audio/Audio/phaserUp1.ogg",
+			"flag": "assets-src/kenney/digital-audio/Audio/powerUp7.ogg",
+			"select": "assets-src/kenney/interface-sounds/Audio/select_001.ogg",
+			"confirm": "assets-src/kenney/interface-sounds/Audio/confirmation_001.ogg",
+			"back": "assets-src/kenney/interface-sounds/Audio/back_001.ogg",
+			"toggle": "assets-src/kenney/interface-sounds/Audio/toggle_001.ogg",
+			"music_title": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES00.ogg",
+			"music_level": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES13.ogg",
+			"jingle_win": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES03.ogg",
+			"jingle_over": "assets-src/kenney/music-jingles/Audio/8-Bit jingles/jingles_NES08.ogg"
+		}
+	}
+}

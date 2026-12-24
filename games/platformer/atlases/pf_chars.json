@@ -1,0 +1,76 @@
+{
+	"animations": {
+		"fall": {
+			"fps": 1,
+			"frames": [
+				"hero_a"
+			],
+			"loop": false
+		},
+		"hurt": {
+			"fps": 1,
+			"frames": [
+				"hero_b"
+			],
+			"loop": false
+		},
+		"idle": {
+			"fps": 1,
+			"frames": [
+				"hero_a"
+			],
+			"loop": true
+		},
+		"jump": {
+			"fps": 1,
+			"frames": [
+				"hero_b"
+			],
+			"loop": false
+		},
+		"land": {
+			"fps": 15,
+			"frames": [
+				"hero_b",
+				"hero_a"
+			],
+			"loop": false
+		},
+		"run": {
+			"fps": 10,
+			"frames": [
+				"hero_a",
+				"hero_b"
+			],
+			"loop": true
+		},
+		"walk": {
+			"fps": 5,
+			"frames": [
+				"walker_a",
+				"walker_b"
+			],
+			"loop": true
+		}
+	},
+	"columns": 9,
+	"count": 27,
+	"format": "plunge-atlas",
+	"frames": {
+		"hero_a": 1,
+		"hero_b": 2,
+		"walker_a": 19,
+		"walker_b": 20
+	},
+	"image": "pf_chars",
+	"imageHeight": 72,
+	"imageWidth": 216,
+	"margin": 0,
+	"spacing": 0,
+	"tileHeight": 24,
+	"tileWidth": 24,
+	"tints": {
+		"flash": "pf_chars_white"
+	},
+	"version": 1
+}

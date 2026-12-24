@@ -37,7 +37,8 @@ type State = {
 	sources: { [number]: { [string]: string } }, -- pad -> button -> "pad<n>:<button>" (cache)
 	ev: { type: string, pad: number, button: string, down: boolean }, -- scratch event
 	device: string,
-	padsSent: boolean,
+	padsSent: boolean, -- `pads on` was requested (some action binds a pad)
+	helperSeen: boolean, -- a helper `ready` or `exit` arrived (the next `ready` is a new process)
 	origApply: (any, any) -> (),
 }
 
@@ -231,29 +232,9 @@ local function notify(st: State, n: number, connected: boolean, name: string)
 	end
 end
 
-local function connect(st: State, n: number, name: string)
-	local info = st.pads[n]
-	if info == nil then
-		info = { name = name, connected = true }
-		st.pads[n] = info
-	else
-		info.name = name
-		info.connected = true
-	end
-	track(st, n)
-	notify(st, n, true, name)
-end
-
 -- Releases everything pad `n` holds (with released edges) and forgets its axes.
-local function disconnect(st: State, n: number)
+local function releasePad(st: State, n: number)
 	local input = st.input
-	local info = st.pads[n]
-	if info == nil then
-		info = { name = "gamepad", connected = false }
-		st.pads[n] = info
-		track(st, n)
-	end
-	info.connected = false
 	local prefix = `pad{n}:`
 	local held: { string } = {}
 	for src in input.down do
@@ -273,7 +254,40 @@ local function disconnect(st: State, n: number)
 		end
 		table.clear(axes)
 	end
-	notify(st, n, false, info.name)
+end
+
+-- The helper reports every button and axis from 0 again after a connect (and after each `pads on`),
+-- so a connect starts the pad from rest. onPad hears only real changes.
+local function connect(st: State, n: number, name: string)
+	releasePad(st, n)
+	local info = st.pads[n]
+	local was = info ~= nil and info.connected and info.name == name
+	if info == nil then
+		info = { name = name, connected = true }
+		st.pads[n] = info
+	else
+		info.name = name
+		info.connected = true
+	end
+	track(st, n)
+	if not was then
+		notify(st, n, true, name)
+	end
+end
+
+local function disconnect(st: State, n: number)
+	releasePad(st, n)
+	local info = st.pads[n]
+	if info == nil then
+		info = { name = "gamepad", connected = false }
+		st.pads[n] = info
+		track(st, n)
+		return
+	end
+	if info.connected then
+		info.connected = false
+		notify(st, n, false, info.name)
+	end
 end
 
 -- Releases the stick buttons this feature holds (a blur; the kernel released the rest).
@@ -368,6 +382,7 @@ function gamepad.attach(input: any, opts: Options?): any
 		ev = { type = "pad", pad = 1, button = "", down = false },
 		device = "keyboard",
 		padsSent = false,
+		helperSeen = false,
 		origApply = input.apply,
 	}
 	input._gamepad = st
@@ -377,9 +392,18 @@ function gamepad.attach(input: any, opts: Options?): any
 	local origAxis: (any, string, string) -> number = input.axis
 	local origBind: (any, string, { string }) -> () = input.bind
 
+	-- The kernel's begin clears the edges and applies the queue; it runs here on an empty queue so that
+	-- each event is applied and then seen by this feature in order (a connect resets a pad, then the
+	-- presses after it in the same step count). `applied` keeps its meaning: this step's events.
+	local spare: { any } = {}
 	input.begin = function(self: any)
+		local events = self.queue
+		self.queue = spare
 		origBegin(self)
-		for _, ev in self.applied do
+		spare = self.applied
+		self.applied = events
+		for _, ev in events do
+			st.origApply(self, ev)
 			process(st, ev)
 		end
 	end
@@ -502,11 +526,36 @@ registry.feature({
 		return st
 	end,
 	-- Connection lines become input events, so they apply at the next step (and replay with it).
-	receive = function(game: any, msg: any, _st: any)
+	-- A helper that exits takes its controllers with it; a `ready` after an earlier `ready` or `exit` is
+	-- a new helper process, which knows nothing until it gets `pads on` again (it then announces the
+	-- controllers that are plugged in).
+	receive = function(game: any, msg: any, st: any)
 		local ev = connectionEvent(msg)
 		if ev then
 			game:input(ev)
+			return
 		end
+		local line = msg.line
+		if msg.kind ~= "helper" or type(line) ~= "string" then
+			return
+		end
+		local exited = string.sub(line, 1, 5) == "exit "
+		local ready = line == "ready" or string.sub(line, 1, 6) == "ready "
+		if not exited and not ready then
+			return
+		end
+		if exited or st.helperSeen then
+			for _, n in st.padList do
+				local info = st.pads[n]
+				if info and info.connected then
+					game:input({ type = "paddisconnected", pad = n })
+				end
+			end
+		end
+		if ready and st.helperSeen and st.padsSent then
+			game:send({ kind = "audio", line = "pads on" })
+		end
+		st.helperSeen = true
 	end,
 	snapshot = function(_game: any, st: any): any
 		local list = {}
@@ -516,7 +565,64 @@ registry.feature({
 				table.insert(list, { pad = n, name = info.name, connected = info.connected })
 			end
 		end
-		return { lastDevice = st.device, pads = list }
+		local synth = {}
+		for src in st.synth do
+			table.insert(synth, src)
+		end
+		table.sort(synth)
+		return { lastDevice = st.device, pads = list, sticks = synth }
+	end,
+	-- After the kernel restored the input state (held sources and axes): pads, the stick buttons this
+	-- feature holds and the last device; the per-pad axis view is rebuilt from the restored axes.
+	restore = function(_game: any, data: any, st: any)
+		table.clear(st.pads)
+		table.clear(st.padList)
+		table.clear(st.axes)
+		table.clear(st.synth)
+		st.device = "keyboard"
+		if type(data) == "table" then
+			local device = data.lastDevice
+			if device == "keyboard" or device == "pointer" or device == "pad" then
+				st.device = device
+			end
+			local pads: any = data.pads
+			if type(pads) == "table" then
+				for _, p in pads do
+					local n = if type(p) == "table" then tonumber(p.pad) else nil
+					if n ~= nil then
+						st.pads[n] = {
+							name = if type(p.name) == "string" then p.name else "gamepad",
+							connected = p.connected == true,
+						}
+						track(st, n)
+					end
+				end
+			end
+			local sticks: any = data.sticks
+			if type(sticks) == "table" then
+				for _, src in sticks do
+					if type(src) == "string" and st.input.down[src] then
+						st.synth[src] = true
+					end
+				end
+			end
+		end
+		for key, value in st.input.axes do
+			local n, axis = string.match(key, "^pad(%d+):(.+)$")
+			if n and axis and type(value) == "number" then
+				axesOf(st, padNumber(n))[axis] = value
+			end
+		end
+	end,
+	-- The kernel cleared the input state; controllers stay connected (they still are), the rest resets.
+	restart = function(_game: any, st: any)
+		table.clear(st.axes)
+		table.clear(st.synth)
+		table.clear(st.padList)
+		for n in st.pads do
+			track(st, n)
+		end
+		st.device = "keyboard"
 	end,
 })
 

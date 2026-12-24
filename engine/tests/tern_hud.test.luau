@@ -249,7 +249,7 @@ t.test("each kind becomes elements in its corner or container, in order, with mi
 	t.eq(ui.kids["hud/vol"], { "hud/vol/~l", "hud/vol/~t" })
 	t.eq(ui.texts["hud/vol/~l"], "Volume")
 	t.eq(ui.attrs["hud/vol data-text"], "Volume")
-	t.eq(ui.binds["hud/vol/~t change"], true)
+	t.eq(ui.binds["hud/vol/~t change"], nil, "a native slider reports change by itself; binding it faults")
 	local s = ui.sliders["hud/vol/~t"]
 	t.eq({ s.label, s.value, s.disabled, #s.steps, s.steps[1], s.steps[11], s.steps[21] }, {
 		"Volume",

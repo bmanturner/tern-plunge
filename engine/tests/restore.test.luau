@@ -177,6 +177,32 @@ t.test("a deep plain copy of a snapshot restores the same state", function()
 	t.eq(core(b:snapshot()), core(a:snapshot()))
 end)
 
+t.test("plain fields that shadow scene methods are saved and win after restore", function()
+	local function make(): any
+		local game = plunge.game({ actions = {} })
+		local level = game:scene("level")
+		function level.enter(self: any)
+			self:spawn("coin", {})
+			self:spawn("coin", {})
+			self.count = self:count("coin") -- shadows the kernel's scene:count on this instance
+			self.first = { picked = false } -- shadows scene:first
+		end
+		return game
+	end
+	local a = make()
+	a:step()
+	local snap = a:snapshot()
+	t.eq(snap.state.count, 2)
+	t.eq(snap.scenes[1].state.first, { picked = false })
+	local b = make()
+	b:restore(snap)
+	local lvl = b:current()
+	t.eq(lvl.count, 2)
+	t.eq(lvl.first, { picked = false })
+	t.eq(type(lvl.named), "function") -- methods not shadowed stay
+	t.eq(b:snapshot().scenes, snap.scenes)
+end)
+
 t.test("restore refuses unknown scenes and runs only between steps", function()
 	local a = played()
 	local snap = a:snapshot()

@@ -56,7 +56,7 @@ game:loadingScene({ next = "menu" })   -- or require("…/engine/src/assets").lo
 
 Defines a scene (`opts.name`, default `"loading"`) that calls `assets:preload(opts.list, { perStep =
 opts.perStep })` on enter, shows `Loading n/total` (a HUD text node keyed `loading`, `at = "center"`,
-class `pl-loading`), and calls `game:go(opts.next, opts.params)` once `ready()`. It returns the scene
+class `pl-loadtext`), and calls `game:go(opts.next, opts.params)` once `ready()`. It returns the scene
 definition, so a game can replace `hud` with its own. Define it first (or set `config.start`) so the game
 starts there. With 3 assets and `perStep = 1`: step 1 enters and loads one, steps 2 and 3 load the rest
 and step 3 asks for the switch, step 4 runs `next`.

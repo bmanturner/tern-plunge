@@ -1,0 +1,31 @@
+# Settings: from the title, Settings opens the menu with the CRT filter on; Enter switches it off (the
+# filter leaves the game box at once and the choice is saved), Escape returns to the title.
+size 1600 1000
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it. Spend a
+# second of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge Platformer"
+key Enter
+expect-node "[data-loaded]"
+wait 1000
+expect-node "[data-sel='start']"
+key ArrowDown
+wait 100
+expect-node "[data-sel='settings']"
+key Enter
+wait 200
+expect-node "[data-scene='settings']"
+expect-node "[data-text='SETTINGS']"
+expect-node "[data-text='CRT filter'][data-on='1']"
+expect-node "[data-text='Music']"
+expect-node "[data-text='Sound']"
+key Enter
+wait 200
+expect-node "[data-text='CRT filter'][data-on='0']"
+shot settings-crt-off
+key Escape
+wait 200
+expect-node "[data-scene='title']"
+expect-node "[data-sel='settings']"
+shot title-crt-off

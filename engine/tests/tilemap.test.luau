@@ -505,6 +505,79 @@ t.test("snapshots hold tile and solid edits; restore replays them", function()
 	t.eq(#run:snapshot().features.tilemap.maps, 0)
 end)
 
+-- A game whose scene loads "level1" by asset name and edits it while it runs.
+local function editingGame(): any
+	local game = plunge.game({ size = { 32, 24 }, layers = { "bg", "world", "fg" }, layer = "world" })
+	game.assets:add("map", "level1", sampleMap)
+	local level: any = game:scene("level")
+	function level.enter(self: any)
+		self.map = self:tilemap("level1", { layers = SPLIT, solidOutside = false, collide = { "Walls" } })
+		self.hero = self:spawn("hero", { x = 4, y = 12, rect = { w = 2, h = 2 } })
+	end
+	function level.step(self: any, _dt: number)
+		local n = self.ticks
+		if n == 2 then
+			self.map:setTile("Walls", 2, 2, 6, 1, 2)
+			self.map:setSolid(5, 5, true)
+		elseif n == 4 then
+			self.map:setTile("Walls", 0, 1, 0)
+		elseif n == 9 then
+			self.map:setTile("Ground", 1, 1, 2)
+		end
+	end
+	return game
+end
+
+local function tileParts(snap: any): any
+	return { tick = snap.tick, state = snap.state, entities = snap.entities, tilemap = snap.features.tilemap }
+end
+
+t.test("game:restore brings maps back: edits, grids, scene fields, drawing", function()
+	local a = editingGame()
+	for _ = 1, 6 do
+		a:step()
+	end
+	local snap = a:snapshot()
+	t.eq(snap.features.tilemap.maps[1].stack, 1)
+	t.eq(snap.features.tilemap.maps[1].opts.solidOutside, false)
+
+	local b = editingGame()
+	b:restore(snap)
+	t.eq(tileParts(b:snapshot()), tileParts(snap))
+	local sb = b:current()
+	t.eq(type(sb.map.setTile), "function") -- the live map, not a plain copy
+	t.eq(#sb._tilemaps, 1)
+	t.truthy(sb._tilemaps[1] == sb.map)
+	t.eq(#sb.grids, 1)
+	t.truthy(sb.grids[1] == sb.map.grid)
+	t.eq(sb.map:solidAt(-1, 0), false)
+	t.eq({ sb.map:tileAt("Walls", 2, 2) }, { 6, 1, 2 })
+	t.eq(sb.map:solidAt(0, 1), false)
+	t.eq(sb.map:solidAt(5, 5), true)
+	t.eq(sb.map:layer("Walls").target, "world")
+
+	for _ = 1, 6 do
+		a:step()
+		b:step()
+	end
+	t.eq(tileParts(b:snapshot()), tileParts(a:snapshot()))
+	t.eq({ b:current().map:tileAt("Ground", 1, 1) }, { 2, 1, 0 })
+	t.eq(b:frame().layers, a:frame().layers)
+
+	-- A map loaded from a table (not by asset name) cannot be loaded again.
+	local c = plunge.game({ size = { 32, 24 } })
+	local level: any = c:scene("level")
+	function level.enter(self: any)
+		self.map = self:tilemap(sampleMap())
+	end
+	c:step()
+	local other = plunge.game({ size = { 32, 24 } })
+	other:scene("level")
+	t.errors(function()
+		other:restore(c:snapshot())
+	end, "not loaded by an asset name")
+end)
+
 -- No converted Kenney sample ships as a Luau module yet (tools/tests/fixtures holds .tmx only); the
 -- build's generated map modules get their own test when a game uses one.
 

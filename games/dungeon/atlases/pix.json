@@ -1,0 +1,31 @@
+{
+	"animations": {
+		"coin_spin": {
+			"fps": 4,
+			"frames": [
+				"coin",
+				"coin_b"
+			],
+			"loop": true
+		}
+	},
+	"columns": 20,
+	"count": 180,
+	"format": "plunge-atlas",
+	"frames": {
+		"coin": 152,
+		"coin_b": 153,
+		"heart": 45,
+		"heart_empty": 47,
+		"heart_half": 46,
+		"key": 28
+	},
+	"image": "platformer",
+	"imageHeight": 162,
+	"imageWidth": 360,
+	"margin": 0,
+	"spacing": 0,
+	"tileHeight": 18,
+	"tileWidth": 18,
+	"version": 1
+}

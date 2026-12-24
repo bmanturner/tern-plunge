@@ -109,7 +109,7 @@ function level:enter()
 	self.map = self:tilemap("level1")
 	self.hero = self:spawn("hero", { x = 40, y = 120 })
 	self.camera:follow(self.hero, { lerp = 0.15, deadzone = { 24, 16 } })
-	self.camera:clampTo(0, 0, self.map.width * self.map.tileWidth, self.map.height * self.map.tileHeight)
+	self.camera:clampTo(0, 0, self.map.width, self.map.height) -- map width/height are in px
 	self.camera:parallax("bg", 0.3)
 end
 

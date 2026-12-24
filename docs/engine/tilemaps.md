@@ -123,11 +123,19 @@ entity kind. A kind spawns at `map:center(obj)` with the object's name and its c
 
 ## Snapshots
 
-`snapshot.features.tilemap = { maps = { { scene, name, asset, tiles, solid } } }`, one entry per live map:
-`tiles` lists cells that differ from the source (`{ layer, x, y, id, tileset, flips }`), `solid` the solid
-flags that differ (`{ x, y, solid }`). Restore a map with `map:restore(entry)` after loading it again.
-Maps leave the snapshot when their scene exits or on `map:remove()`. Draw caches are private (`_` fields)
-and never show up in snapshots.
+`snapshot.features.tilemap = { maps = { { scene, stack, name, asset, opts, tiles, solid } } }`, one entry per
+map of every scene on the stack (`stack` = the scene's index, bottom first): `opts` the plain-data options
+(`layers`, `solidOutside`, `collide`, `parallax`, `name`), `tiles` the cells that differ from the source
+(`{ layer, x, y, id, tileset, flips }`), `solid` the solid flags that differ (`{ x, y, solid }`). Maps leave
+the snapshot when their scene exits or on `map:remove()`. Draw caches are private (`_` fields) and never show
+up in snapshots.
+
+`game:restore(snapshot)` (hot reload, replays) loads each map again by its asset name with the saved
+options, registers its grid in `scene.grids`, replays its edits, and points scene fields that held a map
+(`self.map`; top-level fields only, matched by map name) at the live map. Limits: only maps loaded **by asset
+name** can come back (a map passed as a table errors on restore: add it with `game.assets:add("map", name,
+data)` and load it by name); `opts.spawn` does not run again (the spawned entities are restored by the
+kernel). `game:restart` discards the scenes and their maps; the start scene loads them afresh.
 
 ## Example
 

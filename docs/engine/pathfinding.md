@@ -33,7 +33,7 @@ local req = self.paths:find(fromX, fromY, toX, toY, {   -- world px; every optio
 local req = self.paths:findNow(fromX, fromY, toX, toY, opts)   -- same, finished on return
 
 req.status     -- "pending" | "found" | "none" | "cancelled"
-req.path       -- when found: { {x, y}, … } world-point cell centres after the start, ending at the goal's
+req.path       -- when found: { { x = wx, y = wy }, … } (keyed fields, read p.x and p.y) world-point cell centres after the start, ending at the goal's
 req.cost       -- when found: the grid path's cost (sum of step length × entered cell's cost)
 req.expanded   -- nodes expanded so far
 req:cancel()   -- stop a pending search (no onDone); nothing for a finished one

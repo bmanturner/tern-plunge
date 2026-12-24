@@ -23,6 +23,11 @@ local function layer(game: any, name: string): { any }
 	error(`no layer {name}`)
 end
 
+-- Bands the plane named `name` drew in the last frame.
+local function drawn(game: any, name: string): number?
+	return game:current().planes.stats.bands[name]
+end
+
 -- Items counted with their children, and the deepest nesting level.
 local function countItems(items: { any }): (number, number)
 	local n, depth = 0, 0
@@ -73,7 +78,7 @@ t.test("floor bands: one clip per band around the band's perspective transform o
 	end)
 	local items = layer(game, "floor")
 	t.eq(#items, 10)
-	t.eq(plane.drawn, 10)
+	t.eq(drawn(game, "floor"), 10)
 	for i, clip in items do
 		t.eq(clip[1], "clip")
 		t.eq({ clip[2], clip[3], clip[4], clip[5] }, { 0, 70 + 10 * i, 320, 10 })
@@ -121,13 +126,12 @@ t.test("defaults: horizon at a third of the view, fov 1 radian, bands capped at 
 	t.eq({ plane.height, plane.bands, plane.near, plane.far }, { 32, 60, 1, math.huge })
 	t.near(plane:focalLength(), 160 / math.tan(0.5))
 	t.eq({ plane.x, plane.y, plane.angle }, { 32, 32, 0 })
-	local ref: any
 	local game = start(function(self: any)
-		ref = refFloor(self, { bands = 500 }):view(256, 400, 0)
+		refFloor(self, { bands = 500 }):view(256, 400, 0)
 	end)
 	local items = layer(game, "floor")
 	-- 100 one-row bands; rows 80 and 81 lie at depths beyond 500, past the texture's top edge (400 ahead).
-	t.eq(ref.drawn, 98)
+	t.eq(drawn(game, "floor"), 98)
 	t.eq(#items, 98)
 	t.eq(items[1][3], 82)
 	for _, clip in items do
@@ -144,22 +148,21 @@ t.test("bands whose footprint misses the texture are culled; fill and sky add on
 		{ "rect", 0, 80, 320, 100, fill = "#123" },
 		{ "rect", 0, 0, 320, 80, fill = "#89a" },
 	})
-	t.eq(plane.drawn, 0)
+	t.eq(drawn(game, "floor"), 0)
 	-- Just below the texture's bottom edge, facing it: only the two far bands reach the texture.
 	plane:view(256, 600, 0)
 	local items = layer(game, "floor")
 	t.eq(#items, 4)
 	t.eq({ items[3][3], items[4][3] }, { 80, 90 })
-	t.eq(plane.drawn, 2)
+	t.eq(drawn(game, "floor"), 2)
 end)
 
 t.test("a wrapping floor tiles the texture over each band's footprint, up to `far`", function()
-	local plane: any
 	local game = start(function(self: any)
-		plane = refFloor(self, { image = "tile", w = 64, h = 64, wrap = true, far = 150 }):view(0, 0, 0)
+		refFloor(self, { image = "tile", w = 64, h = 64, wrap = true, far = 150 }):view(0, 0, 0)
 	end)
 	local items = layer(game, "floor")
-	t.eq(plane.drawn, 9) -- the far band's middle row lies at depth 200 > 150
+	t.eq(drawn(game, "floor"), 9) -- the far band's middle row lies at depth 200 > 150
 	t.eq(items[1][3], 90)
 	-- The near band covers texels x -16.8..16.8, y -11.1..-10: two tiles.
 	t.eq(items[9][6][1][3], { { "image", -64, -64, 64, 64, "tile" }, { "image", 0, -64, 64, 64, "tile" } })
@@ -224,7 +227,7 @@ t.test("ceiling: the texture above the horizon, mirrored projection", function()
 		plane:view(128, 250, 0)
 	end)
 	local items = layer(game, "bg")
-	t.eq(plane.drawn, 5)
+	t.eq(drawn(game, "bg"), 5)
 	for i, clip in items do
 		t.eq({ clip[2], clip[3], clip[4], clip[5] }, { 0, 20 * (i - 1), 320, 20 })
 	end
@@ -289,7 +292,7 @@ t.test("billboards: projected, scaled by depth, sorted far to near (ties by id),
 	t.eq(scales, { 0.5, 1, 1, 2 })
 	-- c: depth 200 → scale 0.5, its foot (0, -200) lands at (160, 80 + 10·0.5).
 	t.eq(items[2], { "transform", { 0.5, 0, 0, 0.5, 160, 185 }, { { "rect", -5, -205, 10, 10, fill = "c" } } })
-	t.eq(inst.planes.stats, { billboards = 4, culled = 2 })
+	t.eq({ inst.planes.stats.billboards, inst.planes.stats.culled }, { 4, 2 })
 end)
 
 t.test("billboards: own draw, elevation, hidden, switched off, and the camera leaves their layer alone", function()
@@ -352,7 +355,7 @@ t.test("deterministic frames, reused tables, item count and nesting within budge
 	local first = floor1[2]
 	local n, depth = countItems(floor1)
 	local plane = g1:current().planes:get("floor")
-	t.eq(n, 1 + 3 * plane.drawn) -- fill + (clip, transform, image) per band
+	t.eq(n, 1 + 3 * (drawn(g1, plane.name) :: number)) -- fill + (clip, transform, image) per band
 	t.eq(depth, 3)
 	t.truthy(layer(g1, "floor")[2] == first, "band items are reused frame to frame")
 	local _, bdepth = countItems(layer(g1, "world"))
@@ -387,11 +390,9 @@ t.test("snapshot lists the top scene's planes; remove() drops one", function()
 		refFloor(self):view(256, 400, 0)
 		self.planes:strips({ image = "hills", w = 64, h = 40, layer = "bg" }):view(100)
 	end)
-	t.eq(game:snapshot().features.planes, {
-		planes = {
-			{ name = "floor", kind = "floor", x = 256, y = 400, angle = 0, height = 10, horizon = 80 },
-			{ name = "bg", kind = "strips", scroll = 100 },
-		},
+	t.eq(game:snapshot().features.planes.planes, {
+		{ name = "floor", kind = "floor", x = 256, y = 400, angle = 0, height = 10, horizon = 80 },
+		{ name = "bg", kind = "strips", scroll = 100 },
 	})
 	inst.planes:remove("floor")
 	t.eq(inst.planes.main, nil)
@@ -417,6 +418,53 @@ t.test("bad options are refused with the option's name", function()
 			self.planes:floor({ image = "g", w = 8, h = 8 })
 		end)
 	end, 'a plane named "floor" already exists')
+end)
+
+t.test("restore: planes come back with options and view, scene fields point at them, billboards draw", function()
+	local function make(): any
+		local game = plunge.game({ size = { 320, 180 }, layers = { "floor", "world", "bg" }, layer = "world", seed = 5 })
+		local s = game:scene("level")
+		s.enter = function(self: any)
+			self.ground = refFloor(self, { image = "tile", w = 64, h = 64, wrap = true, far = 300, fill = "#000", sky = "#111" })
+			self.ground:view(40, 50, 0.3)
+			self.roof = self.planes:ceiling({ image = "roof", w = 128, h = 128, layer = "bg", name = "roof", horizon = 100 })
+			self.roof.visible = false
+			self.hills = self.planes:strips({ image = "hills", w = 64, h = 40, layer = "bg", name = "hills", near = 0.9 })
+			self.hills:view(30)
+			for i = 1, 6 do
+				self:spawn("tree", { x = 30 + i * 7, y = 10 - i * 9, rect = { w = 4, h = 8 }, billboard = true, elevation = i })
+			end
+		end
+		s.step = function(self: any, _dt: number)
+			self.ground:turn(0.02):move(1.5)
+			self.hills:view(self.hills.scroll + 2)
+		end
+		return game
+	end
+	local a = make()
+	for _ = 1, 3 do
+		a:step()
+	end
+	a:frame()
+	local snap = a:snapshot()
+	local b = make()
+	b:restore(snap)
+	t.eq(b:snapshot(), snap)
+	local inst = b:current()
+	t.truthy(inst.ground == inst.planes:get("floor"), "scene field holds the live floor")
+	t.truthy(inst.roof == inst.planes:get("roof"), "scene field holds the live ceiling")
+	t.truthy(inst.hills == inst.planes:get("hills"), "scene field holds the live strips")
+	t.truthy(inst.planes.main == inst.ground)
+	t.eq({ inst.ground.far, inst.ground.wrap, inst.roof.visible, inst.hills.near }, { 300, true, false, 0.9 })
+	t.eq(b:frame().layers, a:frame().layers)
+	t.truthy(inst.planes.stats.billboards > 0, "billboards draw after restore")
+	for _ = 1, 4 do
+		a:step()
+		b:step()
+	end
+	t.eq(b:snapshot(), a:snapshot())
+	t.eq(b:frame().layers, a:frame().layers)
+	t.eq(inst.planes.stats, a:current().planes.stats)
 end)
 
 t.done()

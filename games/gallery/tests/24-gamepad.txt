@@ -1,0 +1,20 @@
+# Gamepad (feature 24): opening the page binds pad buttons and the stick and starts the helper's fake
+# controller (fixtures/pads.txt): it connects, presses A and B and pushes the stick, driving the same
+# actions as the keyboard. Space then makes the keyboard the last device.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key o
+expect-node "[data-text='#24 Gamepad']"
+expect-node "[data-text='action: Space pad:a']"
+wait 2500
+expect-node "[data-text='pad 0=Plunge Gallery Pad connected']"
+expect-node "[data-text='pad A=yes B=yes']"
+expect-node "[data-text='stick moved=yes']"
+expect-node "[data-text='last device=pad']"
+shot gamepad
+key Space
+wait 200
+expect-node "[data-text='last device=keyboard']"

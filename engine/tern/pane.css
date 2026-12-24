@@ -173,7 +173,9 @@
 	font-size: calc(6px * var(--s, 1));
 }
 .pl-toggle.pl-on::after { content: "ON"; background: #3fa34d; color: #fff; }
-.pl-track { flex: none; width: calc(56px * var(--s, 1)); }
+/* The native slider fills the track's content box and draws its value ("70%", 12px native text, not
+   scaled) just past it: the right padding keeps that inside the row, so the panel grows to fit it. */
+.pl-track { flex: none; box-sizing: content-box; width: calc(56px * var(--s, 1)); padding-right: 48px; }
 
 /* Staged loading (tools/plunge_bundle.py): shown until the engine has loaded and the game mounted. */
 .pl-loading {
@@ -220,4 +222,15 @@
 	font: 11px Menlo, monospace;
 	cursor: pointer;
 	user-select: none;
+}
+
+/* debug: the debug tools' counters pill (engine/src/debugtools.luau), small and see-through. */
+.pl-pill.pl-debug {
+	padding: calc(1px * var(--s, 1)) calc(2px * var(--s, 1));
+	border-radius: calc(2px * var(--s, 1));
+	background: rgb(0 0 0 / 60%);
+	font: 400 calc(5px * var(--s, 1))/1.2 "SF Mono", Menlo, monospace;
+	color: #b8f5c0;
+	text-shadow: none;
+	white-space: pre;
 }

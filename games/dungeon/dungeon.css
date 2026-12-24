@@ -1,0 +1,12 @@
+/* Plunge Dungeon: title, hint and replay styles (appended after the engine's pane.css). */
+.dg-logo {
+	padding: calc(2px * var(--s, 1)) calc(7px * var(--s, 1));
+	background: rgb(10 8 16 / 72%);
+	color: #f4d35e;
+	font-size: calc(16px * var(--s, 1));
+	letter-spacing: calc(1px * var(--s, 1));
+}
+.dg-sub { color: #d8c8e8; font-weight: 400; }
+.dg-dim { color: #b8b0c8; font-weight: 400; }
+.dg-hint { background: rgb(10 8 16 / 78%); color: #f4d35e; }
+.dg-replay { background: #b3362b; color: #fff; text-shadow: none; letter-spacing: calc(1px * var(--s, 1)); }

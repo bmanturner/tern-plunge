@@ -1,0 +1,28 @@
+# HUD and menus (feature 11): the settings panel is Tern elements: Down selects CRT (data-sel), Enter
+# flips the toggle (data-on), Down + Right moves the slider (data-value); Space takes half a heart from
+# the bar of heart icons (data-value 4.5).
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key b
+expect-node "[data-text='#11 HUD and menus']"
+expect-node "[data-sel='heal']"
+expect-node "[data-text='CRT'][data-on='1']"
+key ArrowDown
+wait 150
+expect-node "[data-sel='crt']"
+key Enter
+wait 150
+expect-node "[data-text='CRT'][data-on='0']"
+key ArrowDown
+wait 150
+key ArrowRight
+wait 150
+expect-node "[data-value='0.70']"
+key Space
+wait 200
+expect-node "[data-value='4.5']"
+expect-node "[data-text='crt=off volume=0.7 heals=0']"
+shot hud

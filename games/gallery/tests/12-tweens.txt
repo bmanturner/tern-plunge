@@ -1,0 +1,21 @@
+# Tweens and timers (feature 12): after 3 s all six eased tweens have ended exactly at x=290, the 0.5 s
+# timer has fired its 4 times, the 2.5 s one-shot has fired and the sequence is done. Space restarts.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key c
+expect-node "[data-text='#12 Tweens and timers']"
+wait 3000
+expect-node "[data-text='done=6/6']"
+expect-node "[data-text='timer=4/4']"
+expect-node "[data-text='after 2.5s=yes']"
+expect-node "[data-text='sequence=done']"
+expect-node "[data-text='linear x=290']"
+expect-node "[data-text='outElastic x=290']"
+expect-node "[data-text='outBounce x=290']"
+key Space
+wait 700
+expect-node "[data-text='done=0/6']"
+shot tweens

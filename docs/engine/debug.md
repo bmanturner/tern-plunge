@@ -25,6 +25,7 @@ plunge.game({
 		enabled = false,     -- overlay shown at start
 		hitboxes = true,     -- outlines shown while the overlay is
 		color = "#0f0",      -- outline colour (default: collide's "#0f0")
+		at = "bottom-left",  -- where the counters sit (any HUD `at` position)
 		keys = { toggle = "F1", hitboxes = "F2", pause = "F3", step = "F4" },
 	},
 })
@@ -74,9 +75,17 @@ With the overlay on:
   wrapped in one `{ "transform", { zoom, 0, 0, zoom, ex, ey }, items }` item (reused every frame), the
   same matrix the camera gives the scene's world layers (parallax factor 1). The layer is absent while
   the overlay or the outlines are off.
-- **Counters**: one HUD text node, key `"pl-debug"`, class `"pl-debug"`, at `top-right`, reading
-  `tick 61  steps 1  frames 61  fp60 60  ents 1  dropped 0ms` (plus `  PAUSED`). The node table is
-  reused; it is appended to `frame.hud` after every scene's and feature's HUD nodes.
+- **Counters**: one HUD text node, key `"pl-debug"`, class `"pl-debug"`, at `config.debug.at`
+  (default `bottom-left`), a few short lines:
+
+  ```
+  tick 61 +1             tick, +steps run by the last advance
+  frames 61 (60/60t)     frames drawn (frames per 60 ticks, "-" until measured)
+  ents 1 drop 0ms        entities drawn, dropped ms
+  PAUSED                 only while paused
+  ```
+
+  The node table is reused; it is appended to `frame.hud` after every scene's and feature's HUD nodes.
 
 ## Example
 
@@ -115,5 +124,6 @@ enabled and through the camera, the counters and frames per 60 ticks after N adv
 ## Tern side
 
 Nothing Tern-specific: the adapter draws `"debug-overlay"` like any other layer (an extra canvas on top)
-and the counters like any other HUD text node. F1–F4 arrive as ordinary `keydown`/`keyup` events. The
-`pl-debug` class is there for the adapter's stylesheet (e.g. a small monospace pill).
+and the counters like any other HUD text pill (line breaks kept). F1–F4 arrive as ordinary
+`keydown`/`keyup` events. The `/* debug */` section of `engine/tern/pane.css` styles `.pl-debug`: small
+monospace text (`5px × --s`) on a dark translucent background.

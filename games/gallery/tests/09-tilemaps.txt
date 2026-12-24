@@ -1,0 +1,26 @@
+# Tilemaps (feature 9): the Tiny Dungeon sample map converted at build time: 32x20 cells, three layers,
+# 340 solid cells from the wall ids, tile ids and solid flags read back at two cells. S overlays the solid
+# cells, O hides the Objects layer.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 9
+expect-node "[data-text='#9 Tilemaps']"
+wait 300
+expect-node "[data-text='map=32x20 solid=340']"
+expect-node "[data-text='layers=Dungeon,Objects,Carts']"
+expect-node "[data-text='cell 13,9 id=58 solid=yes']"
+expect-node "[data-text='cell 6,10 id=49 solid=no']"
+expect-node "[data-text='objects=on carts=on solid=off']"
+shot tilemaps
+key s
+key o
+wait 300
+expect-node "[data-text='objects=off carts=on solid=on']"
+keydown ArrowDown
+wait 600
+keyup ArrowDown
+wait 200
+shot tilemaps-solid

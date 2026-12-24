@@ -1,0 +1,12 @@
+# Fake controller for the gallery's gamepad page (`plunge-helper --fake-pads fixtures/pads.txt`, set by
+# game.json helperArgs; format in docs/engine/helper.md). Times are ms after each `pads on`; the page sends
+# `pads off` + `pads on` when it opens, so the list replays then. Connect, press A, press B, push the
+# left stick right and back, and stay connected.
+@0    pad 0 connected Plunge Gallery Pad
+@300  pad 0 button a 1
+@450  pad 0 button a 0
+@700  pad 0 button b 1
+@850  pad 0 button b 0
+@1100 pad 0 axis lx 0.4
+@1150 pad 0 axis lx 0.9
+@1600 pad 0 axis lx 0

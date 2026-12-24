@@ -1,0 +1,126 @@
+{
+	"animations": {
+		"bat": {
+			"fps": 10,
+			"frames": [
+				"bat",
+				"bat_b"
+			],
+			"loop": true
+		},
+		"boss": {
+			"fps": 4,
+			"frames": [
+				"boss",
+				"boss_b"
+			],
+			"loop": true
+		},
+		"ghost": {
+			"fps": 3,
+			"frames": [
+				"ghost",
+				"ghost_b"
+			],
+			"loop": true
+		},
+		"hero_idle": {
+			"fps": 1,
+			"frames": [
+				"hero"
+			],
+			"loop": true
+		},
+		"hero_walk": {
+			"fps": 7,
+			"frames": [
+				"hero_b",
+				"hero"
+			],
+			"loop": true
+		},
+		"slime": {
+			"fps": 3,
+			"frames": [
+				"slime",
+				"slime_b"
+			],
+			"loop": true
+		},
+		"spider": {
+			"fps": 8,
+			"frames": [
+				"spider",
+				"spider_b"
+			],
+			"loop": true
+		}
+	},
+	"columns": 12,
+	"count": 132,
+	"format": "plunge-atlas",
+	"frames": {
+		"bat": 121,
+		"bat_b": {
+			"h": 15,
+			"w": 16,
+			"x": 0,
+			"y": 161
+		},
+		"boss": 111,
+		"boss_b": {
+			"h": 15,
+			"w": 16,
+			"x": 32,
+			"y": 144
+		},
+		"door": 46,
+		"door2": {
+			"h": 16,
+			"w": 32,
+			"x": 160,
+			"y": 48
+		},
+		"ghost": 122,
+		"ghost_b": {
+			"h": 15,
+			"w": 16,
+			"x": 16,
+			"y": 161
+		},
+		"hero": 98,
+		"hero_b": {
+			"h": 15,
+			"w": 16,
+			"x": 16,
+			"y": 129
+		},
+		"potion": 116,
+		"slime": 109,
+		"slime_b": {
+			"h": 15,
+			"w": 16,
+			"x": 0,
+			"y": 145
+		},
+		"spider": 123,
+		"spider_b": {
+			"h": 15,
+			"w": 16,
+			"x": 32,
+			"y": 160
+		},
+		"sword": 104
+	},
+	"image": "dungeon",
+	"imageHeight": 176,
+	"imageWidth": 192,
+	"margin": 0,
+	"spacing": 0,
+	"tileHeight": 16,
+	"tileWidth": 16,
+	"tints": {
+		"flash": "dungeon_flash"
+	},
+	"version": 1
+}

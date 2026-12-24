@@ -1,0 +1,23 @@
+# 2.5D planes (feature 23): a mode-7 floor (45 bands drawn), five billboards standing on it, a parallax
+# ground strip below; holding -> turns the view.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key n
+expect-node "[data-text='#23 2.5D planes']"
+wait 300
+expect-node "[data-text='floor bands=45']"
+expect-node "[data-text='billboards=5 culled=0']"
+shot planes
+keydown ArrowRight
+wait 400
+keyup ArrowRight
+wait 200
+expect-node "[data-text$='turned=yes']"
+keydown ArrowUp
+wait 600
+keyup ArrowUp
+wait 200
+shot planes-turned

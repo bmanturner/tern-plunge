@@ -18,6 +18,17 @@ local HUD_CLASS = "pl-debug" -- and its CSS class
 local WINDOW = 60 -- ticks per frames-per-60-ticks measurement
 
 local ACTIONS = { "toggle", "hitboxes", "pause", "step" }
+local POSITIONS: { [string]: boolean } = {
+	["top-left"] = true,
+	top = true,
+	["top-right"] = true,
+	left = true,
+	center = true,
+	right = true,
+	["bottom-left"] = true,
+	bottom = true,
+	["bottom-right"] = true,
+}
 local DEFAULT_KEYS: { [string]: string } = { toggle = "F1", hitboxes = "F2", pause = "F3", step = "F4" }
 
 local Service: { [string]: any } = {}
@@ -227,9 +238,10 @@ local function drawCounters(self: any, fr: any, dbg: any)
 	local fp60 = self.framesPer60
 	local rate = if fp60 == nil then "-" else tostring(fp60)
 	local dropped = math.floor(dbg.droppedMs or 0)
-	local text = `tick {dbg.tick}  steps {dbg.steps}  frames {self.frames}  fp60 {rate}  ents {dbg.entities}  dropped {dropped}ms`
+	-- Short lines (the pill keeps line breaks): tick +steps this advance; frames (per 60 ticks); entities, dropped ms.
+	local text = `tick {dbg.tick} +{dbg.steps}\nframes {self.frames} ({rate}/60t)\nents {dbg.entities} drop {dropped}ms`
 	if dbg.paused then
-		text ..= "  PAUSED"
+		text ..= "\nPAUSED"
 	end
 	local node = self._node
 	node.text = text
@@ -246,9 +258,13 @@ local spec = registry.feature({
 		end
 		local c: { [string]: any } = cfg or {}
 		for k in c do
-			if k ~= "keys" and k ~= "enabled" and k ~= "hitboxes" and k ~= "color" then
-				error(`config.debug: unknown key "{tostring(k)}" (keys, enabled, hitboxes, color)`, 0)
+			if k ~= "keys" and k ~= "enabled" and k ~= "hitboxes" and k ~= "color" and k ~= "at" then
+				error(`config.debug: unknown key "{tostring(k)}" (keys, enabled, hitboxes, color, at)`, 0)
 			end
+		end
+		local at = c.at
+		if at ~= nil and (type(at) ~= "string" or not POSITIONS[at]) then
+			error(`config.debug.at must be a HUD position like "bottom-left", got {tostring(at)}`, 0)
 		end
 		local color = c.color
 		if color ~= nil and (type(color) ~= "string" or color == "") then
@@ -269,7 +285,7 @@ local spec = registry.feature({
 			_scenes = {} :: { any }, -- the scene stack, bottom first (scene/exit hooks)
 			_layer = { name = LAYER, items = {} :: { any } },
 			_wraps = {} :: { any },
-			_node = { kind = "text", key = HUD_KEY, text = "", at = "top-right", class = HUD_CLASS },
+			_node = { kind = "text", key = HUD_KEY, text = "", at = at or "bottom-left", class = HUD_CLASS },
 			_counters = {} :: { [string]: any },
 		}
 		for k, fn in Service do

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Plunge Dungeon: Entry Hall. Hand-laid in Tiny Dungeon tiles (Kenney, CC0); 16 px cells. -->
+<map version="1.8" tiledversion="1.8.2" orientation="orthogonal" renderorder="right-down" width="20" height="11" tilewidth="16" tileheight="16" infinite="0" nextlayerid="5" nextobjectid="12">
+ <properties>
+  <property name="title" value="Entry Hall"/>
+ </properties>
+ <tileset firstgid="1" name="dungeon" tilewidth="16" tileheight="16" tilecount="132" columns="12">
+  <image source="../../../assets-src/kenney/tiny-dungeon/Tilemap/tilemap_packed.png" width="192" height="176"/>
+ </tileset>
+ <layer id="1" name="Floor" width="20" height="11">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,49,0,0,0,0,0,0,0,0,0,
+0,1610612789,51,51,51,52,51,51,51,51,51,51,52,51,51,51,52,51,51,0,
+0,1610612787,49,49,49,50,49,49,49,49,49,50,49,49,49,49,50,49,49,0,
+0,1610612787,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,49,0,
+0,1610612787,50,49,49,49,49,50,49,49,49,49,49,50,49,43,49,49,50,0,
+0,1610612787,49,49,49,49,49,49,50,49,49,50,49,49,49,49,49,49,49,0,
+0,1610612787,49,50,49,49,43,49,49,49,49,49,50,49,50,49,49,49,49,0,
+0,1610612787,49,50,49,49,49,49,49,49,50,49,49,49,50,49,49,49,49,0,
+0,1610612787,50,49,49,49,49,49,49,49,49,49,50,50,49,49,49,49,49,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="2" name="Walls" width="20" height="11">
+  <data encoding="csv">
+2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,
+14,41,41,41,29,41,41,41,41,41,10,41,41,41,41,29,41,41,41,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,
+26,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,27,28
+</data>
+ </layer>
+ <layer id="3" name="Props" width="20" height="11">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,83,83,0,0,0,0,0,0,0,0,0,0,0,0,0,0,90,0,0,
+0,64,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,74,73,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <objectgroup id="4" name="Spawns">
+  <object id="1" name="coin" type="coin" x="136" y="56">
+   <point/>
+  </object>
+  <object id="2" name="spider" type="spider" x="280" y="56">
+   <point/>
+  </object>
+  <object id="3" name="coin" type="coin" x="184" y="72">
+   <point/>
+  </object>
+  <object id="4" name="key" type="key" x="264" y="72">
+   <point/>
+  </object>
+  <object id="5" name="slime" type="slime" x="88" y="88">
+   <point/>
+  </object>
+  <object id="6" name="coin" type="coin" x="56" y="104">
+   <point/>
+  </object>
+  <object id="7" name="hero" type="hero" x="184" y="104">
+   <point/>
+  </object>
+  <object id="8" name="coin" type="coin" x="264" y="104">
+   <point/>
+  </object>
+  <object id="9" name="coin" type="coin" x="152" y="136">
+   <point/>
+  </object>
+  <object id="10" name="coin" type="coin" x="72" y="152">
+   <point/>
+  </object>
+  <object id="11" name="door" type="door" x="160" y="16" width="16" height="16">
+   <properties>
+    <property name="need" value="key"/>
+    <property name="to" type="int" value="2"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

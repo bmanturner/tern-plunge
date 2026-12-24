@@ -1,0 +1,27 @@
+# Game loop (feature 1): P pauses through game:pause(); while paused no step runs however much time
+# passes (since pause stays 0), N runs exactly one step each (game:step()), P resumes.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 1
+expect-node "[data-text='#1 Game loop']"
+wait 500
+expect-node "[data-text='paused=no']"
+key p
+wait 300
+expect-node "[data-text='paused=yes']"
+expect-node "[data-text='since pause=0']"
+wait 500
+expect-node "[data-text='since pause=0']"
+key n
+key n
+key n
+wait 300
+expect-node "[data-text='since pause=3']"
+expect-node "[data-text='single steps=3']"
+shot loop
+key p
+wait 300
+expect-node "[data-text='paused=no']"

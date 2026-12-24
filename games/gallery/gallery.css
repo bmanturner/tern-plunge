@@ -1,0 +1,27 @@
+/* Plunge Gallery: menu, caption and label styles (appended after the engine's pane.css). */
+.g-title {
+	font-size: calc(10px * var(--s, 1));
+	background: #e8b04a;
+	color: #1a1424;
+	text-shadow: none;
+	letter-spacing: calc(1px * var(--s, 1));
+}
+.g-cap {
+	background: rgb(232 176 74 / 90%);
+	color: #1a1424;
+	text-shadow: none;
+}
+.g-sel {
+	background: #e8b04a;
+	color: #1a1424;
+	text-shadow: none;
+}
+.g-hint { color: #d8c8e8; font-weight: 400; }
+.g-item { box-sizing: border-box; min-width: calc(100px * var(--s, 1)); }
+.g-dim { color: #8a7a9a; }
+.g-c1 { color: #ff7a7a; }
+.g-c2 { color: #ffb84a; }
+.g-c3 { color: #f4e05a; }
+.g-c4 { color: #7ee07a; }
+.g-c5 { color: #6ac8ff; }
+.g-c6 { color: #c89aff; }

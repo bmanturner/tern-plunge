@@ -1,0 +1,26 @@
+# Audio (feature 10): Space plays the click (its load line goes first), X the laser, M starts the jingle,
+# Down lowers the master volume. The helper runs with --max-gain 0 (silent) and its replies show in the
+# HUD: "loaded click <frames>" proves the line reached the helper and the file decoded.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key a
+expect-node "[data-text='#10 Audio']"
+wait 300
+key Space
+wait 500
+expect-node "[data-text='clicks=1 lasers=0']"
+expect-node "[data-text^='helper: loaded click ']"
+key x
+wait 200
+key m
+wait 200
+key ArrowDown
+wait 500
+expect-node "[data-text='clicks=1 lasers=1']"
+expect-node "[data-text='music=jingle']"
+expect-node "[data-text='master=0.9']"
+expect-node "[data-text^='sent music jingle']"
+shot audio

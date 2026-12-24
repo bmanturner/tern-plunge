@@ -1,0 +1,25 @@
+# Camera (feature 4): holding -> walks the knight east along the dungeon map's corridor; the camera
+# follows with lerp, scrolls past its starting x and lands on the hero (follow=locked). Z zooms to 2.
+size 1600 1000
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-text='PLUNGE GALLERY']"
+key 4
+expect-node "[data-text='#4 Camera']"
+wait 300
+expect-node "[data-text='hero=104,168']"
+expect-node "[data-text='cam=160,168']"
+keydown ArrowRight
+wait 1500
+keyup ArrowRight
+wait 1000
+expect-node "[data-text='moved=yes']"
+expect-node "[data-text='scrolled=yes']"
+expect-node "[data-text='follow=locked']"
+shot camera
+key z
+wait 1000
+expect-node "[data-text='zoom=2']"
+expect-node "[data-text='follow=locked']"
+shot camera-zoom
