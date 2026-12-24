@@ -162,6 +162,12 @@ review before the first live run" (added this cycle after the first review).
 - Live session 2 (13:02, quota 2/20): gates passed, teardown clean (our panes closed by id after the window
   exited, nothing left). Aborted after the 20 s readiness wait: `tern ctl tree` truncates node text at about
   200 characters, so status keys after `stale-ms` never appear. Fix: status split over several nodes.
+- Waited ~3 h for an idle window (user active; postponed checks count nothing).
+- Live session 3 (15:03, quota 3/20): **ok**, all checks passed; numbers in `docs/engine/tern-adapter.md`
+  ("Live-window results"). Open problems 1–3 confirmed in a real window: sim ÷ host 1.000 at ~41
+  `ui.every`/s, relay p95 3.5 ms (8.8 ms with 2,000 sprites), 31/31 keys during relays, fit follows the
+  window. Teardown clean, app pid 671 alive, plugin unlinked, `tern ls` shows only the user's sessions.
+  Window shots kept locally in `out/live/…/shots/` (they show the account handle, so not committed).
 
 ## Choices made alone
 

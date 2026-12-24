@@ -266,3 +266,29 @@ deltas), `data-sim`, `data-host`, `data-count`, `data-steps`, `data-relay-req`, 
 
 Also to look at live: a focus ring or scroll jump on the hidden spans, VoiceOver announcing each hop,
 IME state across relays, the CSS-transform vs canvas-transform crispness at the real device scale.
+
+## Live-window results (measured 2026-12-24, Tern 1.0.3, this Mac, 120 Hz display)
+
+One unattended session with `tools/live/live.py --game bench --measure clock` (report kept locally under
+`out/live/`). Each window is 5 s of real time.
+
+| window | `ui.every`/s | `update`/s | steps/s | sim ÷ host | drawn/s | CPU p50/p95 ms | GPU p50/p95 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| idle, heartbeat 16 ms | 40.8 | 71.6 | 60.08 | 1.000 | 47.3 | 1.22 / 2.64 | 1.03 / 3.52 |
+| idle, heartbeat 8 ms | 48.7 | 134.1 | 60.01 | 1.000 | 69.8 | 0.88 / 1.79 | 0.85 / 2.67 |
+| a message every step | 51.4 | 119.3 | 59.93 | 1.000 | 60.0 | 1.23 / 2.30 | 0.95 / 3.87 |
+| 2,000 sprites + messages | 48.0 | 120.3 | 59.94 | 1.000 | 58.0 | 0.62 / 0.97 | 13.6 / 17.1 |
+
+- **Clock (open problem 1): solved in a real window.** `ui.every(16)` fires about 41 times a second, as the
+  spike found, but the game steps 60 times a second and simulated time equals host time (1.000) because the
+  heartbeat drives it. Counting callbacks would have run at 0.68× (`count ÷ host`).
+- **Bundle → host relay (open problem 2):** one relay per step (57/s) all fired; delay host-side 2.3 / 3.5 /
+  5.4 ms (p50/p95/max), 0 beats late; helper write → reply 0.14 / 0.29 / 1.43 ms. With 2,000 sprites:
+  6.7 / 8.8 / 11.1 ms. All under two frames (33 ms).
+- **Keys during relays:** 31 key downs and 31 key ups arrived during relaying, none lost.
+- **Host stall:** a 300 ms busy host half gave one 300 ms `t` jump; the game caught up and sim ÷ host stayed 1.000.
+- **Pane fit (open problem 3):** the measured pane followed three window sizes (394×614 → scale 1,
+  634×874 → 1, 894×923 → 2).
+- **Cost to note:** 2,000 sprites cost 13.6 ms of GPU at p50, more than the perf spike's small-PNG sprites
+  (2.4 ms), because every sprite draws its whole sheet under a clip. Drawing stayed at 58 frames a second.
+  Keep demos well under that (they draw a few hundred).
