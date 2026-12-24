@@ -23,6 +23,8 @@ WINDOW_S = 5.0
 SIZES = ((1000, 640), (1480, 900), (2000, 1200))
 BENCH_KEYS = frozenset(("1", "2", "3", "4", "5", "6", "r", "x"))
 REQUIRED = ("tick", "every", "upd", "sim", "host", "stale-n")
+LOADED = ".pl-root[data-loaded]"
+READY_S = 20.0
 
 
 def _json(out):
@@ -46,21 +48,47 @@ def _find_text(obj):
     return None
 
 
+def _parse(text):
+    values = {}
+    for part in text.split():
+        if "=" in part:
+            k, v = part.split("=", 1)
+            values[k] = v
+    return values
+
+
 def status(session):
     """The bench status as a dict of strings; stops the session when it cannot be read."""
     _, out = session.ctl("tree", ".bench-status")
     text = _find_text(_json(out))
     if text is None:
         session.abort("no .bench-status line in the focused block")
-    values = {}
-    for part in text.split():
-        if "=" in part:
-            k, v = part.split("=", 1)
-            values[k] = v
+    values = _parse(text)
     missing = [k for k in REQUIRED if k not in values]
     if missing:
         session.abort(".bench-status lacks %s" % ", ".join(missing))
     return values
+
+
+def wait_ready(session, timeout=READY_S):
+    """The bundle loads in stages: wait (reads only, no input) until the stage reports `data-loaded` and
+    `.bench-status` has every required key. Stops the session when that does not happen within `timeout`."""
+    why = "never polled"
+    deadline = time.monotonic() + timeout
+    while True:
+        code, _ = session.ctl("tree", LOADED, allow_fail=True)
+        if code != 0:
+            why = "stage not loaded"
+        else:
+            code, out = session.ctl("tree", ".bench-status", allow_fail=True)
+            text = _find_text(_json(out)) if code == 0 else None
+            missing = [k for k in REQUIRED if k not in _parse(text or "")]
+            if text is not None and not missing:
+                return
+            why = "no .bench-status line" if text is None else ".bench-status lacks %s" % ", ".join(missing)
+        if time.monotonic() >= deadline:
+            session.abort("bench block not ready after %g s: %s" % (timeout, why))
+        time.sleep(0.5)
 
 
 def _num(values, key):
@@ -144,7 +172,7 @@ def measure(session):
     if getattr(session.args, "game", None) != "bench":
         session.abort("the clock measure runs on the bench game only (got %r)" % getattr(session.args, "game", None))
     r = {}
-    status(session)  # the bench block answers before any input
+    wait_ready(session)  # the bench block has loaded and answers before any input
     session.ctl("perf", "on")
     # focus the game box (a click inside the block), then start idle at P=16
     session.ctl("click", ".pl-game")

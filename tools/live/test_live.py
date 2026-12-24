@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import plistlib
+import re
 import shutil
 import sys
 import tempfile
@@ -78,6 +79,8 @@ class World:
         self.touch_at_after_wake = None  # seconds after the wake when someone touches it once
         self.stubborn = False  # the window process ignores quit, terminate and kill
         self.signal_in_launch = None  # a signal delivered while the process is being created
+        self.key_gone_after_quit = False  # our window's key stops resolving once it has exited
+        self.shell_moves_after_quit = False  # our shell pane no longer looks like ours after the exit
         self.lock_after_wake = False
         self.socket_never = False  # the window never answers on its socket
         self.interrupt_in_startup = False  # Ctrl-C while we wait for the socket
@@ -148,8 +151,16 @@ class World:
             return
         self.alive = False
         self.proc.returncode = 0
-        self.detached = [s for s in self.ours if s["tabs"]]
-        self.ours = []
+        # as seen live: the closed window's sessions stay parked in the daemon under its key
+        if self.key_gone_after_quit:
+            self.detached = [s for s in self.ours if s["tabs"]]
+            self.ours = []
+        if self.shell_moves_after_quit:
+            for s in self.ours:
+                for t in s["tabs"]:
+                    for b in t["blocks"]:
+                        if b["id"] == 102:
+                            b["cwd"] = "/elsewhere"
 
     def _close(self, pane):
         for s in self.ours:
@@ -231,7 +242,7 @@ class World:
         assert cmd[0] == "tern", cmd
         if cmd[1] == "ls":
             if "--window" in cmd:
-                if not self.alive:
+                if self.proc is None or (not self.alive and self.key_gone_after_quit):
                     return 1, "", "no window 3"
                 if self._armed:
                     self._armed = False
@@ -355,8 +366,13 @@ class LiveTest(unittest.TestCase):
             return json.load(f)["used"]
 
     def assert_abort_path(self):
-        """Abort: nothing closed, nothing but quit after the stop, unlinked, quota counted."""
-        self.assertEqual(self.w.closes(), [])
+        """Abort: nothing closed while the window runs, nothing but quit after the stop, after its exit closes
+        only of our own pane ids, unlinked, quota counted."""
+        quit_call = ("tern", "ctl", "--control", self.w.sock, "quit")
+        self.assertIn(quit_call, self.w.calls)
+        quit_at = self.w.index(quit_call)
+        self.assertEqual([c for c in self.w.calls[:quit_at] if c[:2] == ("tern", "close")], [])
+        self.assertTrue({c[4] for c in self.w.closes()} <= {"102", "104"})
         self.assertIn("quit", self.w.ctl_verbs())
         quit_at = self.w.ctl_verbs().index("quit")
         self.assertEqual(self.w.ctl_verbs()[quit_at:], ["quit"])
@@ -465,9 +481,35 @@ class LiveTest(unittest.TestCase):
         self.assertNotIn("palette", self.w.ctl_verbs())
         r = self.report()
         self.assertIn("prompt line", r["result"])
-        self.assertTrue(r["needs_user"])  # our session was left for the user, never closed by us
-        self.assertTrue(any("left something behind" in n for n in self.w.notes))
-        self.assertIn("Needs the user", r["progress_line"])
+        # after the exit our verified shell is closed by id under our key; nothing is left
+        self.assertEqual(self.w.closes(), [("tern", "close", "--window", "3", "102")])
+        self.assertEqual(r["facts"]["leftover"], [])
+        self.assertEqual(r["needs_user"], [])
+
+    def test_abort_closes_our_verified_panes_after_the_exit_block_first(self):
+        self.w.idle_after_open = 10.0
+        self.measure("keys", "def measure(s):\n    s.ctl('key', '1')\n    return {}\n")
+        self.assertEqual(self.run_live("--measure", "keys", "--size", ""), live.EXIT_FAILED)
+        self.assert_abort_path()
+        self.assertEqual([c[4] for c in self.w.closes()], ["104", "102"])
+        exit_check = max(i for i, c in enumerate(self.w.calls) if c[:2] == ("pgrep", "-f"))
+        self.assertLess(exit_check, self.w.index(self.w.closes()[0]))
+        r = self.report()
+        self.assertEqual(r["facts"]["leftover"], [])
+        self.assertEqual(r["needs_user"], [])
+
+    def test_abort_leaves_panes_when_the_key_is_gone_or_they_are_not_verifiably_ours(self):
+        for flag, left in (("key_gone_after_quit", "pane:102"), ("shell_moves_after_quit", "pane:102")):
+            with self.subTest(flag=flag):
+                self.tearDown_world()
+                setattr(self.w, flag, True)
+                self.w.prompt_at_launch = True
+                self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+                self.assertEqual(self.w.closes(), [])
+                r = self.report()
+                self.assertIn(left, r["facts"]["leftover"])
+                self.assertIn("Needs the user", r["progress_line"])
+                self.assertTrue(any("left something behind" in n for n in self.w.notes))
 
     def test_user_coming_back_mid_measure_aborts_before_the_next_input(self):
         self.w.idle_after_open = 59.0  # any idle under 60 s is the user, whatever happened before
@@ -695,7 +737,8 @@ class LiveTest(unittest.TestCase):
         self.assertIn(("terminate", 900), self.w.calls)  # quit blew up: our own child is stopped instead
         self.assertTrue(r["facts"]["window_exited"])
         self.assertTrue(any("link state" in n for n in r["needs_user"]))
-        self.assertEqual(self.w.closes(), [])
+        self.assertEqual(self.w.closes(), [("tern", "close", "--window", "3", "102")])  # after the exit only
+        self.assertLess(self.w.index(("terminate", 900)), self.w.index(self.w.closes()[0]))
 
     def test_failed_post_session_inspection_is_a_failure(self):
         self.w.ls_after_fails = True
@@ -715,16 +758,38 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(any("app pid 671" in n for n in self.report()["needs_user"]))
 
 
+FULL = "tick=1 every=40 upd=40 sim=1000 host=1000 stale-ms=1/2/3 stale-n=4 dt=1/2/3"
+
+
 class ClockMeasureTest(unittest.TestCase):
     class Session:
-        def __init__(self, tree, game="bench"):
-            self.tree = tree
+        """Reads only `tree`: the stage is unloaded for `loading` polls, then `.bench-status` answers each
+        text of `texts` in turn (the last one for good)."""
+
+        def __init__(self, texts, game="bench", loading=0):
+            self.texts = list(texts)
+            self.loading = loading
             self.args = type("A", (), {"game": game, "size": None})()
             self.sent = []
 
         def ctl(self, *args, allow_fail=False):
             self.sent.append(args)
-            return 0, json.dumps(self.tree) if args[0] == "tree" else '{"ok":true}'
+            if args[0] != "tree":
+                return 0, '{"ok":true}'
+            if args[1] == clock_measure.LOADED:
+                if self.loading > 0:
+                    self.loading -= 1
+                    return self._fail(allow_fail)
+                return 0, '{"ok":true,"count":1,"nodes":[{"tag":"div"}]}'
+            text = self.texts.pop(0) if len(self.texts) > 1 else (self.texts[0] if self.texts else None)
+            if text is None:
+                return self._fail(allow_fail)
+            return 0, json.dumps({"ok": True, "nodes": [{"text": text}]})
+
+        def _fail(self, allow_fail):
+            if not allow_fail:
+                raise live.Stop("ctl failed")
+            return 1, '{"ok":false,"error":"no element matches"}'
 
         def abort(self, reason):
             raise live.Stop(reason)
@@ -732,31 +797,58 @@ class ClockMeasureTest(unittest.TestCase):
         def log(self, *a, **k):
             pass
 
-    def test_missing_bench_status_or_other_game_stops_before_input(self):
-        s = self.Session({"ok": True, "nodes": []})
-        with self.assertRaisesRegex(live.Stop, "bench-status"):
-            clock_measure.measure(s)
-        self.assertEqual([a[0] for a in s.sent], ["tree"])
-        s = self.Session({"ok": True, "nodes": []}, game="dungeon")
+    class FakeTime:
+        def __init__(self):
+            self.t = 0.0
+
+        def sleep(self, s):
+            self.t += s
+
+        def monotonic(self):
+            return self.t
+
+    def setUp(self):
+        real = clock_measure.time
+        clock_measure.time = self.FakeTime()
+        self.addCleanup(setattr, clock_measure, "time", real)
+
+    def test_waits_for_the_staged_load_and_a_complete_status_before_any_input(self):
+        s = self.Session(["tick=1 every=1 upd=1", "tick=2 every=2 upd=2 sim=1 host=1", FULL], loading=3)
+        clock_measure.measure(s)
+        first_other = next(i for i, a in enumerate(s.sent) if a[0] != "tree")
+        self.assertEqual(s.sent[first_other][0], "perf")
+        reads = s.sent[:first_other]
+        self.assertEqual(sum(1 for a in reads if a[1] == clock_measure.LOADED), 6)  # 3 unloaded + 3 status polls
+        self.assertLess(clock_measure.time.t, 60)
+
+    def test_never_ready_stops_after_20_s_with_no_input(self):
+        for texts, loading, why in (([FULL], 10 ** 6, "stage not loaded"),
+                                    (["tick=1 every=1 upd=1 sim=1 host=1"], 0, "lacks stale-n"),
+                                    ([], 0, "no .bench-status")):
+            with self.subTest(why=why):
+                clock_measure.time = self.FakeTime()
+                s = self.Session(texts, loading=loading)
+                with self.assertRaisesRegex(live.Stop, "not ready after 20 s: .*%s" % re.escape(why)):
+                    clock_measure.measure(s)
+                self.assertTrue(all(a[0] == "tree" for a in s.sent))
+                self.assertGreaterEqual(clock_measure.time.t, 20)
+
+    def test_other_games_are_refused_before_anything_is_sent(self):
+        s = self.Session([FULL], game="dungeon")
         with self.assertRaisesRegex(live.Stop, "bench game only"):
             clock_measure.measure(s)
         self.assertEqual(s.sent, [])
 
     def test_only_bench_keys_are_sent(self):
-        s = self.Session({})
+        s = self.Session([FULL])
         with self.assertRaisesRegex(live.Stop, "not a bench key"):
             clock_measure.key(s, "m")
         self.assertEqual(s.sent, [])
 
     def test_no_staleness_samples_fail_the_check(self):
         text = "tick=1 every=40 upd=40 sim=1000 host=1000 stale-ms=- stale-n=- dt=1/2/3"
-        s = self.Session({"ok": True, "nodes": [{"text": text}]})
-        clock_measure.time = type("T", (), {"sleep": staticmethod(lambda _s: None)})
-        try:
-            r = clock_measure.measure(s)
-        finally:
-            import time as _time
-            clock_measure.time = _time
+        s = self.Session([text])
+        r = clock_measure.measure(s)
         self.assertFalse(r["pass"]["stale_samples_p16"])
         self.assertFalse(r["idle_p8"]["pass_stale"])
         sent_keys = {a[1] for a in s.sent if a[0] in ("key", "keydown", "keyup")}

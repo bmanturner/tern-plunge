@@ -25,7 +25,8 @@ Ownership and limits:
   * the frozen package is built with `--max-gain 0.2` (the brief's speaker limit); a game whose helper
     cannot take the cap is refused.
 
-Gates (any failure is an abort: send only `quit`, then unlink, then inspect; never close anything):
+Gates (any failure is an abort: send only `quit` to the window; once its process has exited, close by id
+only our verified panes still listed under its key, then unlink and inspect):
   * screen unlocked and user idle >= 300 s before starting (a failed probe closes the gate; a woken display
     must see idle back at >= 65 s); idle and lock checked again before every input; under 60 s or locked:
     abort, with no exemption for the wake.
@@ -648,6 +649,24 @@ class Session:
         if wpids != [self.proc.pid] or self.proc.pid == self.app_pid or self.proc.poll() is not None:
             raise Stop("not exactly one new window process, separate from the user's app")
 
+        # our window's key first (read-only): even an abort at the first state can then find what it left
+        new = []
+        for _ in range(50):
+            after_clients = window_clients()
+            if after_clients is None:
+                raise Stop("tern inspect failed")
+            new = sorted(after_clients - before_clients, key=str)
+            if new:
+                break
+            sleep(0.1)
+        self.log("clients", new=new)
+        if len(new) != 1:
+            raise Stop("could not identify our window client")
+        if not isinstance(new[0][1], str):
+            raise Stop("window key %r is not a string" % (new[0][1],))
+        self.client = new[0]
+        self.window = new[0][1]
+
         # our tab: the first state, then the daemon's view of its pane
         d = self.state()
         f = d.get("focused") or {}
@@ -659,17 +678,6 @@ class Session:
             raise Stop("state gate: focused tab is not ours")
         self.shell = self.expect = f["id"]
         self.created.add(("pane", self.shell))
-        after_clients = window_clients()
-        if after_clients is None:
-            raise Stop("tern inspect failed")
-        new = sorted(after_clients - before_clients, key=str)
-        self.log("clients", new=new)
-        if len(new) != 1:
-            raise Stop("could not identify our window client")
-        self.client = new[0]
-        self.window = new[0][1]
-        if not isinstance(self.window, str):
-            raise Stop("window key %r is not a string" % (self.window,))
         lw = ls_json(self.window)
         if lw is None:
             raise Stop("tern ls --window %s failed" % self.window)
@@ -769,6 +777,31 @@ class Session:
                 raise Stop("close of pane %s failed" % pane)
         return True
 
+    def close_after_exit(self):
+        """After our window process has exited: close, by exact id, our verified panes still listed under our
+        window's key (block first, then the shell). These are daemon-side closes of our own panes; nothing
+        goes to a window. A key that no longer resolves or a pane not verifiably ours is left alone (the
+        leftover check then reports it). Returns the closed ids."""
+        lw = ls_json(self.window)
+        if lw is None:
+            self.log("close-after-exit", skipped="window key %r no longer resolves" % self.window)
+            return []
+        index = pane_index(lw)
+        closed = []
+        for pane, tab, check in ((self.block, self.block_tab, self.block_matches),
+                                 (self.shell, self.tab_id, lambda b: same_path(b.get("cwd"), self.rundir))):
+            if pane is None or pane not in index:
+                continue
+            sid, tid, b = index[pane]
+            if self.session_id is None or sid != self.session_id or tid != tab or not check(b):
+                self.log("close-after-exit", pane=pane, skipped="not verifiably ours")
+                continue
+            code, out, err = sh(["tern", "close", "--window", self.window, str(pane)])
+            self.log("close-after-exit", pane=pane, code=code, out=(out + err).strip()[:200])
+            if code == 0:
+                closed.append(pane)
+        return closed
+
     def send_quit(self):
         code, out, err = sh(["tern", "ctl", "--control", self.sock, "quit"], timeout=15)
         self.log("quit", code=code, out=(out + err).strip()[:200])
@@ -859,6 +892,8 @@ class Session:
             facts["terminated"] = self._stage("terminate", self.terminate)
             exited = self._stage("window-exit", self.wait_exit)
         facts["window_exited"] = bool(exited) if self.launched else None
+        if facts["window_exited"] and self.window is not None:
+            facts["closed_after_exit"] = self._stage("close-after-exit", self.close_after_exit)
         facts["unlink_ok"] = self._stage("unlink", self.unlink) if self.link_pending else None
         if self.sock_ours:
             if facts["window_exited"] is not False:
@@ -916,6 +951,8 @@ class Session:
         if self.launched:
             if not facts.get("window_exited"):
                 needs_user.append("window process %s still running or unverified" % getattr(self.proc, "pid", "?"))
+        if self.launched and self.window is None:
+            needs_user.append("our window's key was never identified, so what it left could not be checked")
         if facts.get("socket_kept"):
             needs_user.append("control socket %s kept: its window did not exit" % facts["socket_kept"])
         if self.link_pending:
