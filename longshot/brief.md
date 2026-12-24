@@ -1,174 +1,159 @@
-# Plunge: longshot brief
+# Plunge for tinkerers: longshot brief
 
-Settled with the user (Brendan, GitHub `bmanturner`) on 2026-12-24 with `longshot-aim`. A fresh session must be able to work from this file, `progress.md`, `checklist.md` and the folders named here.
+Settled with the user (Brendan Turner, GitHub `bmanturner`) on 2026-12-24 with `longshot-aim`, after the first job (the engine, 25 features, two demos) was finished and verified. That job's brief is at `git show 26a7331:longshot/brief.md`; its lessons are in `checklist.md`. A fresh session must be able to work from this file, `progress.md`, `checklist.md` and the files named here.
 
 ## Goal
 
-Build **Plunge**, a 2D game engine for Tern plugins, plus two demo games that use every feature. Tern is a GPU-drawn terminal with a Luau plugin system (`tern`, version 1.0.3 at the time of writing; manual built in: `tern docs`, `tern docs PAGE`, `tern docs search WORD…`, developer tooling in `tern help dev`).
+Make Plunge easy for first-time users: developers who use Tern and want to play with or make a small game in idle minutes, often with their AI agent (`PRODUCT.md`). Success, in the user's words: a newcomer has their own little game running and changed within about ten minutes, and keeps tinkering. Free and open source (MIT). Community sharing of games is for later, not this run.
 
-Project root: `~/Code/Personal/tern-plunge` (git, branch `main`, private remote `git@github.com:bmanturner/tern-plunge.git`). Run fire from this folder.
+Every decision should improve the game author's, the player's and an AI agent's experience together (the user's standing rule). Anything the launcher does, the CLI does too.
 
-Every decision should improve the game author's experience, the player's experience and an AI agent's experience together (the user's standing rule).
+### What to build (all approved by the user)
 
-### The 25 features
-
-Essential:
-1. Game loop: fixed timestep, separate from drawing, pause, catch-up limit.
-2. Scene tree: entities with position, rotation, scale, layer and parent.
-3. Sprites: atlases, frame animation, flip, tint.
-4. Camera and viewport: scroll, zoom, fit to the pane at a whole-number scale.
-5. Input: named actions over keys and pointer, with pressed / held / released.
-6. Collision: boxes, circles, tiles, a spatial grid.
-7. Assets: a manifest, preloading, caching.
-8. Scenes: menu, level, game-over as switchable states with enter and exit.
-
-Expected:
-9. Tilemaps: layered grids with collision flags, loaded from Tiled maps. Tiled is not installed and the Kenney packs ship `.tmx`/`.tsx` only, so write your own converter from those to the JSON the engine loads.
-10. Audio: sound effects and music with volume control.
-11. HUD and menus: built from Tern's native UI elements.
-12. Tweens and timers.
-13. Particles.
-14. Save data.
-15. Determinism and replay: seeded RNG, recorded inputs, exact replays.
-16. Agent playtesting: game state readable as plain data and drivable by commands, without Tern.
-17. Debug tools: hitbox overlay, frame and tick counters, pause and single-step.
-
-Nice to have:
-18. Post effects: Tern's CSS filters over the whole game (`retro()`, `crt()`, `ripple()`, `dissolve()`, blur, `color-matrix()`).
-19. Animation state machines.
-20. Physics: gravity, velocity, friction, simple bodies.
-21. Pathfinding: A* on the tile grid, spread over ticks.
-22. Lighting: a darkness layer with lights cut through it.
-23. 2.5D: perspective planes (no meshes).
-24. Gamepad.
-25. Hot reload that keeps game state.
-
-Out of scope: multiplayer, a level editor, touch controls, real 3D, custom shaders.
+1. **Launcher block** "Plunge" in Tern's command palette: play the demos and gallery, make a new game from a starter, edit your games, learn (the tutorial), copy a starter prompt for your agent. Look and layout: the approved launcher mock (below).
+2. **`plunge` CLI**, commands exactly as approved:
+   ```
+   plunge new NAME [--starter blank|topdown|platformer|tiny]   make a game in ./NAME
+   plunge play [DIR]     build, link into Tern, rebuild on save (hot reload)
+   plunge stop [DIR]     unlink it
+   plunge test [DIR]     Luau tests + headless Tern scenarios
+   plunge list           your games and their state
+   plunge setup          link the launcher; check Tern, luau, cargo
+   plunge doctor         say what's missing and how to fix it
+   ```
+   Flags and output details are fire's, including machine-readable output for agents (for example `--json`). The seven names stay as approved. So that the CLI can do everything the launcher does, fire may add commands for the launcher's other actions (for example `plunge prompt` for the agent prompt, `plunge config` for the games folder, `plunge play --demo dungeon`), and lists each addition in `progress.md` for the user's review (the user's choice).
+3. **Starters:** blank, top-down, platformer, tiny. Each runs as made, has a test, and is small enough to read in one sitting.
+4. **"Tiny" preset:** 160×90 virtual pixels (half of 320×180, so it fills panes the same way), one fixed 16-color palette, the limits are defaults the author can change, never enforced.
+5. **First-game tutorial** (`docs/`) that ends with the reader's own changed game running, plus the **agent prompt** the launcher copies.
+6. **Silent without the helper:** a game runs, silently, when the Rust helper is missing; `plunge` builds the helper only when `cargo` is on PATH. No binaries go into git.
+7. **Pause on focus loss** by default in every game (a setting turns it off).
+8. **Docs for tinkerers:** `README.md` rewritten for the audience in `PRODUCT.md` (voice: playful but brief); the 25 reference pages stay; a CLI reference page.
+9. **`LICENSE`:** MIT, copyright 2026 Brendan Turner. Spell it "License" (American spelling) everywhere.
 
 ### How fire can tell it is done
 
-A feature is done when all four hold:
-- unit tests for it pass under the plain `luau` CLI (`/opt/homebrew/bin/luau`, `luau-analyze` for types);
-- a headless Tern scenario (`tern plugin test`) exercises it and takes a screenshot that fire has opened and looked at;
-- it has a docs page;
-- one of the two demos really uses it.
-
-The goal is reached when all 25 are done, one command runs every test green, both demos are playable from start to end, and the final report lists the planned waits below. Verified on this Mac (arm64) only.
+1. **CLI:** every command works and has unit tests; `plunge --help` lists them.
+2. **Fresh clone:** clone the repo into a temp folder and run, inside the **sandbox** (defined under Limits): `plunge doctor`, `plunge setup`, `plunge new` with each starter, `plunge test` on each (green), `plunge play` (the game builds and shows as linked in the sandbox's `tern plugin list --json`), an edit while `play` runs (rebuilt), `plunge stop`. Once with `cargo` hidden from PATH (games silent, nothing fails) and once with it.
+3. **Launcher, headless:** `tern plugin test` scenarios reach every state in the approved mock (and the states fire adds). A headless run loads only the package under test plus what a scenario loads with `plugins load DIR`, and has no daemon, so for the flows that open another plugin the headless proof is: the launcher sends the right request (block kind, `how`, path; mirror it into a `data-…` attribute) and, through the CLI in the sandbox, the game is created, built and linked; where `plugins load` can load the built game into the same run, also prove the game opens. Flows: Enter on a demo; N → starter → name; E on an own game; a build error shown as in the mock, and cleared when a fixed build lands; the agent-prompt copy request (never a real copy, see Limits); Esc. Fire opens every shot.
+4. **Launcher, real window:** at least one live session (rules below) runs Enter on a demo (the pane becomes the game, closing it brings the launcher back) and New game → the game opens with `main.luau` beside it → an edit is saved → the game reloads keeping its state, in the user's Tern. If no live window has come by the time everything else is done, keep checking for one for 24 more hours, then report criterion 4 as a planned wait.
+5. **Newcomer test:** a fresh subagent given only the repo (README first, no other context) and the sandbox goes from clone to its own changed, running game; "running" means `plunge play` linked it in the sandbox and a headless screenshot scenario of the changed game passes. A stumble is a failed command, a step the docs don't give, or a guess the subagent had to make, that the repo can fix (Tern's own behavior gets a documented workaround). Fix every stumble and run a new subagent; stop after a run with no stumble or after 4 rounds, and report what remains. Separately, a fresh subagent given only the agent prompt (from `plunge prompt` or its source file) and a new game folder builds a small game that passes `plunge test`.
+6. **Launcher finish review:** disposition `ship` (process below). If the one unattended fix round still ends in another verdict, the open findings go under "Needs the user" with a recommendation, and the run carries on.
+7. **One command:** `python3 tools/test.py` ALL PASSED, with steps added for the CLI, starters and launcher.
+8. The final report lists the planned waits below. Verified on this Mac (arm64) only.
 
 ## Decisions and their reasons
 
-1. **Name and ids.** Engine `plunge`, repo and folder `tern-plunge`. Chosen by the user; plugin ids derive from it.
-2. **Form.** A Luau library for Tern plugins. A game is a Tern plugin that contains the engine. Reason: plugins already get a canvas, timers, key-down/key-up and pointer events, a host half that can run processes, and storage; a pty program gets none of the input.
-3. **Where the simulation runs.** In the plugin's client-side UI bundle, as pure Luau that also runs unchanged under the `luau` CLI. Reasons: lowest input latency, nothing serialized per frame, and tests, replays and agent play need no Tern. Accepted cost: each window showing the pane runs its own copy.
-   - Keep the simulation core free of any `ui`/`tern` call, behind a small runner interface, so that where it runs stays an adapter choice.
-   - If a bundle limit (see "Open problems") cannot be met, fire may add a second adapter that runs the same core in the host half and report it. Changing the default is the user's call: park it, don't block on it.
-4. **Drawing.** `ui.canvas` for the world (sprites, tiles, particles), ordinary elements for HUD and menus, CSS filters on the game root for post effects, lighting as a layer over the canvas. Reason: measured, canvas holds several times more sprites than elements. Budget: design for at most 4,000 canvas sprites and a few hundred elements; keep the demos under 2,000.
-5. **Audio and gamepads.** One small Rust helper binary shipped inside the plugin and started by the host half with `tern.process.spawn` (stdin kept open, stdout streamed). It mixes effects and music and reads gamepads. Reason: Tern has no API for either, and the bridge measured under 0.5 ms headless. The helper must exit when its stdin closes, and the host half must kill it in `unmount` and `unload` (children survive block close and plugin reload). Sound plays on the machine that runs the pane. Build and test for this Mac (arm64). For Linux, Windows and Intel write the code paths and a build script only, marked unverified: add no rustup targets and install no cross linkers. The helper opens game controllers only, never keyboards, mice or the microphone.
-6. **API style.** Plain scenes and entities with fields, typed Luau (`--!strict`), named actions, fixed steps, a headless runner. Approved from `longshot/approved/api-sketch.luau`. Not an entity-component-system.
-7. **Demos.** Two small games: a top-down dungeon room (tilemap, pathfinding enemies, lighting, particles, HUD, save) and a one-level platformer (key-up for variable jump, physics, animation states, camera). Between them they must use all 25 features. Also ship a bench block with on-screen controls and an on-screen tick counter, so frame rate can be read in a real window.
-8. **Art and sound.** CC0 packs from Kenney, already downloaded to `assets-src/kenney/` (see `SOURCES.md` there for versions and the fetch method). Reason: consistent quality and no licence duties.
-9. **Design sources.** Use Tern's own manual and its SDK examples only. Do **not** read or imitate the other plugin projects on this machine (`~/Code/Personal/tern-*`, `puppet-league-*`, anything under `~/Library/Application Support/Tern/plugins` or `plugin-data`). The user asked for a design that does not lean on them.
+From the first job (still binding; details in `git show 26a7331:longshot/brief.md` and `docs/design/architecture.md`):
 
-## Ground facts (measured in the spikes; details and reproduction in `longshot/spikes/*/FINDINGS.md`)
+1. **Names.** Engine `plunge`, repo `tern-plunge`.
+2. **Form.** A game is a Tern plugin that contains the engine; the simulation is pure Luau in the UI bundle and also runs under the plain `luau` CLI. Typed Luau, plain scenes and entities (`longshot/approved/api-sketch.luau`).
+3. **Drawing, audio, art.** Canvas for the world, elements for HUD and menus, CSS filters for post effects; a Rust helper for sound and gamepads (controllers only, never keyboards, mice or microphone); CC0 Kenney packs in `assets-src/kenney/` (method in `SOURCES.md`).
+4. **Design sources.** Tern's own manual and SDK examples only. Do not read or imitate the other plugin projects on this machine (`~/Code/Personal/tern-*` other than this one, `puppet-league-*`, anything under `~/Library/Application Support/Tern/plugins` or `plugin-data`).
 
-UI bundle:
-- Events: `keydown`, `keyup` (value is the DOM key name, `" "` for Space), pointer and wheel with node-relative coordinates. The node needs `tabindex="0"` and `ui.focus` in `mount`. A repeated `keydown` carries no repeat flag; keep a held-key set.
-- No clock (`os` is nil), no storage, no files, no network. `ui.send` to the host half works only inside an event handler; from a timer or `update` it raises.
-- Every hook has 50 ms; an overrun kills that bundle instance until Reload. Module loading counts: about 450 KiB at startup works, 600 KiB faults.
-- At most 32 modules, 1 MiB of source in total; `require` goes by file stem only. So the engine must be bundled into few modules by a build step.
-- Inline `style` is refused (the instance faults). Custom properties can be set (`ui.attr(k, "--x", "12px")`) and used from CSS.
-- The bundle's own CSS cannot use `url()`. Canvas images are PNGs declared in `[ui.<name>] images`: at most 32 files, 262,144 bytes each, 1 MiB in total. No source rectangle: draw a frame as a clip plus an offset image. Put `image-rendering: pixelated` on the canvas node.
-- `ui.canvas` takes the whole item list each time; at most 4,096 items per call, so split layers across canvas nodes. About 8,192 nodes per bundle.
-- Scaling a canvas with CSS `transform` blurs it; scale with a canvas `transform` item. Moving a camera with one class or custom-property change on the canvas node is nearly free.
-- The bundle gets no resize event. Fitting the pane is an open problem below.
-- `ui.every` accepts 16 ms at the least. Headless it fires at 60 Hz. **In a real window on this 120 Hz display it fires about 40 times a second.**
+New, settled with the user in this session:
 
-Host half: real under `tern plugin test`; has `os.clock`, `tern.kv` storage, `tern.process.spawn`. Updates from the host half reach the bundle merged per drawn frame (the latest value always arrives), so anything event-like needs a queue in the model.
+5. **Audience and voice:** `PRODUCT.md` (confirmed by the user). Voice: playful but brief, never cute at the cost of clarity.
+6. **Launcher behaviour:** the first screen shows everything at once, equally weighted (play, yours, learn). Picking a game turns the launcher pane into the game; for New and Edit the code opens in a pane beside it. It must not feel like a settings dialog or a file picker, and nothing slow (intro, animation) may stand before the first action. Layout: "List and preview", picked by the user from three sketches. **CRT only on the preview picture; the menu renders crisp** (the user's change on reviewing the mock). Every action pill is clickable and does what its key does; Enter on a game that failed to build opens its code, it never retries the build.
+7. **Default folder** for games made from the launcher: `~/Plunge/<name>` (changeable in the launcher's settings). The CLI uses the current folder.
+8. **CLI names** as listed above (approved as written).
+9. **Tiny preset** as above (160×90, 16 colors, soft limits).
+10. **License:** MIT, holder Brendan Turner, written now; publishing stays with the user.
 
-Rendering cost in a real window (this Mac): canvas with 2,000 PNG sprites CPU 6.3 / 9.8 ms p50/p95, 4,000 sprites 8.2 / 14.3 ms; the CRT filter adds about 2 ms of GPU. `@keyframes` sprites are the worst option; never use them for sprites.
+Technical, decided here because they follow from measured limits (fire may refine anything that stays reversible):
 
-Testing: `tern plugin test DIR [SCENARIO…] --out DIR` runs each scenario twice (light and dark), headless, on the real Metal path, without touching the user's Tern. Keep `--out` outside the package. `plugins expect` does not see bundle text: mirror values into a `data-…` attribute and assert with `expect-node`. `perf` works only through a control socket (`tern serve`), not in scenarios. `longshot/spikes/loop/min` is the smallest working plugin with a test.
+11. **Each game is its own Tern plugin.** A UI bundle cannot load code (`loadstring` is nil) or images at runtime, and is capped at 32 modules and 1 MiB, so one plugin cannot host the user's games. Consequences: making a game links a new plugin (Tern reloads plugins on link; `tern plugin reload ID` reloads one); own games show their starter's art in the launcher, not a screenshot.
+12. **The launcher is a plugin** (id `plunge`, palette title "Plunge") with a host half and a window half. The host half runs the `plunge` CLI with `tern.process.run`/`spawn` and can copy to the clipboard (`cx:copy`). Opening panes is the **window half's** job (checked in `tern docs reference/api-window`): `cx:new_block(kind, args, "over")` puts the game in the launcher pane's slot until the game closes (that is how "the launcher becomes the game", and closing the game brings the launcher back); `cx:open(path, "beside")` opens `main.luau` in a file block (an editor) beside it. The host half reaches the window half by message. `tern plugin link` reloads every plugin, the launcher included, so a flow that links must survive its own reload (save its state with the block and resume).
+13. **The CLI** is Python 3.9 standard library (as the existing tools; macOS ships `python3`), at `bin/plunge` in the repo. It finds the engine relative to its own path. `plunge setup` links the launcher and prints the line that puts `plunge` on PATH; it never edits shell startup files.
+14. **A user's game** is a folder anywhere with `game.json`, `main.luau` and assets. Build output goes in a git-ignored folder inside it, which is what gets linked. Plugin ids for user games are `plunge-<slug>`.
+15. **Who rebuilds.** New and E start a `plunge play` watcher for that game, spawned by the launcher's host half. Tern reloads every plugin on any change in a linked package and on every link (`tern docs concepts/lifecycle`), so the watcher's first rebuild reloads the launcher too: spawned children run on across reloads, but their output callbacks end with the old VM. So the watcher survives plugin reloads; the reloaded launcher finds it again from saved state and reads build results from a file or `tern.kv`, not from stdout callbacks. It exits on `plunge stop`, when the launcher is unlinked, or when its game's folder disappears; a live session stops its watchers before it ends. A build that succeeds after an error clears the error in the launcher; Enter never retries a build by itself.
 
-## Open problems fire must solve early (technical, fire's to decide)
+## Ground facts (measured; see the first brief and `docs/engine/tern-adapter.md` for detail)
 
-1. **Clock and cadence.** The simulation must advance by real time, not by counting callbacks, or games run at 2/3 speed in a real window. Leads: a heartbeat from the host half (`cx:render()` with a timestamp; `update` runs once per drawn frame), the helper process as a clock, pointer events' `time`. Condition: a unit test shows equal simulated time at 40, 60 and 120 callbacks a second, and a live check (below) reports the real callback and draw rate.
-2. **Bundle to host half outside an event.** Sounds and saves triggered from a simulation step need a path that does not wait for the next key press. Condition: a sound triggered in a step reaches the helper within two frames, measured headless. If no clean path exists, use the best one, document its delay, and draft a request (see "Requests for Stencil").
-3. **Fitting the pane** at a whole-number scale without a resize event, crisp at 1x and 2x.
-4. **Packaging:** the build step that turns the engine plus a game into a plugin within the module, size and load-time limits.
+- UI bundle: `keydown`/`keyup`/pointer events; no clock, storage, files or network; `ui.send` only inside event handlers; 50 ms per hook (about 450 KiB of modules loads at startup, 600 KiB faults, hence staged loading); ≤32 modules, 1 MiB source; no inline `style` (custom properties via `ui.attr` work); no `url()` in CSS (no web fonts); canvas images are manifest-declared PNGs (≤32 files, 256 KiB each, 1 MiB total); ≤4,096 items per `ui.canvas` call; no resize event; no `setmetatable`, `loadstring`, `getfenv` (the lint in `tools/test.py` rejects missing builtins).
+- `ui.every` fires about 41 times a second in a real window; the engine steps by real time from a host heartbeat (solved, 60 steps a second measured live).
+- Canvas paths draw nothing; lighting is made of rectangles.
+- Host half: `os.clock`, `tern.kv`, `tern.process.run`/`spawn`; updates reach the bundle merged per drawn frame.
+- Tern CLI: `tern plugin link DIR`, `tern plugin reload [ID]`, `tern plugin list --json`, `tern plugin install ./dir | github.com/…` (install copies; useful once public).
+- Headless: `tern plugin test DIR [SCENARIO…] --out DIR` (twice, light and dark; `--out` outside the package); `plugins expect` cannot see bundle text, so mirror values into `data-…` attributes. Scenarios for games with hot reload wait out Tern's one-time package reload (`run "sleep 2; clear" done`).
+- `tern docs`, `tern docs PAGE`, `tern docs search WORD…`, `tern help dev` hold the manual.
+
+## The launcher's design process (impeccable)
+
+- Inputs: `PRODUCT.md`, `DESIGN.md` (the incumbent system, documented this session), `.impeccable/surfaces/games-launcher.md` (scope, confirmed answers and the binding direction contract), and the approved mock `longshot/approved/launcher-mock/` (`shots/*.png` and the plugin that drew them).
+- Build the real launcher from the approved mock, with the engine's HUD and menu code where it fits. Read `/Users/needz/.agents/skills/impeccable/reference/craft-floor.md` before UI edits.
+- Finish review: capture every state into `.impeccable/review/`, then spawn a fresh `reviewer` subagent with `/Users/needz/.agents/skills/impeccable/reference/degraded/finish-reviewer.md` as its instructions and the packet that file names (request, confirmed answers, captures, direction contract, approved mock shots, craft floor; "no detector ran: Tern UI, not web"). Act on its disposition word; one fix round (unattended), then report the verdict as given.
+- If the launcher adds durable system pieces (new components or tokens), update `DESIGN.md` and `.impeccable/design.json` following `/Users/needz/.agents/skills/impeccable/reference/degraded/documenter.md` in extension mode: add, don't rewrite.
+- Starter thumbnails, starter art and the tiny palette are fire's to author from Kenney art in the same style; author the palette yourself (no outside palettes, so no license checks are needed). List them for review; nothing waits on them.
 
 ## What fire may do alone
 
-- Anything inside `~/Code/Personal/tern-plunge`: create, edit, delete, commit.
-- Commit after every cycle and `git push origin main`. Use omp's `commit` namespace. The repository stays private.
-- Network: Tern and library docs, crates.io for the helper's dependencies, more CC0 Kenney packs (method in `assets-src/kenney/SOURCES.md`; keep each `License.txt`). Nothing else.
-- Run headless Tern freely: `tern plugin test`, `tern shot`, `tern serve` on its own control socket.
-- Play sound through the speakers quietly at any hour (helper gain at most 0.2, a few seconds at a time). Automated tests render to a file and check the samples; they stay silent, since `tern plugin test` runs every scenario twice.
-- Hold off idle sleep with `caffeinate -i` while working (the Mac is a laptop on power; the display may still sleep).
-- Write project tooling in Luau, Rust or Python's standard library, inside the project.
-- Decide everything technical that this brief leaves open and that can be changed later.
+- Anything inside `~/Code/Personal/tern-plunge`: create, edit, delete, commit. Commit after every cycle and `git push origin main` (omp's `commit` namespace). The repository stays private.
+- Network: Tern and library docs, crates.io for the helper, more CC0 Kenney packs. Nothing else.
+- Headless Tern freely: `tern plugin test`, `tern shot`, `tern serve` on its own control socket. Headless `serve` and the CLI run in the sandbox (see Limits).
+- Quiet sound through the speakers at any hour (helper gain at most 0.2, a few seconds at a time); automated tests stay silent.
+- `caffeinate -i` while working.
+- Spawn subagents, including the newcomer testers and the finish reviewer.
+- Decide everything technical this brief leaves open that can be changed later.
 
 ### Limits
 
-- Spend nothing. Create no accounts. Never sign in to anything; never answer a Tern onboarding, tool-install, keychain or permission prompt.
-- If a macOS system dialog appears because of something you started (for example the helper asking for input access): kill that process, leave the dialog alone, notify the user and park that piece.
-- Install nothing outside the project folder: no brew, no global pip or npm, no rustup components or targets. `tern plugin install` is off limits too; read Tern's SDK examples with `tern docs examples/…`.
-- Never force-push or rewrite pushed history. If something must leave history, park it.
-- Publish nothing, make nothing public, message nobody, file no issues or requests anywhere.
-- Delete nothing outside the project folder. Never write under `~/Library/Application Support/Tern` except through the linking procedure below.
-- Do not start a real Tern window with its own config folder or daemon (`TERN_CONFIG_DIR`, sandboxed `HOME`): it signs in to the user's account and installs tools into system folders. Headless `tern serve` with a sandboxed `HOME` is fine.
-- Never touch the user's remote host or its sessions ("Foglet Home", `neo-foglet-home`), never run `session new`, never switch sessions, never send keys or text while a pane that is not yours has focus, never `tern restart`.
+- Spend nothing; create no accounts; never sign in to anything; never answer a Tern onboarding, tool-install, keychain or permission prompt. If a macOS dialog appears because of something you started, kill that process, leave the dialog alone, notify the user and park that piece.
+- Install nothing outside the project folder: no brew, no global pip or npm, no rustup components or targets, no `tern plugin install`. `plunge doctor` tells users how to install what is missing; fire does not install it.
+- **Never write to `~/Plunge`, the user's shell startup files, or the user's real Tern config** (`tern plugin dir`), except through the live-check procedure below.
+- **The sandbox.** Every test, scenario, newcomer subagent or tool run that runs `plunge setup`, `play`, `stop`, or anything that links, unlinks, reloads or creates games runs in a sandbox: every inherited `TERN_*` variable removed (this pane exports `TERN_WINDOW_SOCKET`, `TERN_PANE_SOCKET`, `TERN_WINDOW_KEY` and others, which can route `tern` commands to the live Tern), and `HOME`, `TERN_CONFIG_DIR` and `TERN_DAEMON_SOCKET` pointed at a temp folder, plus a temp games folder (the pattern is `longshot/spikes/perf/senv.sh`). Pass the real `RUSTUP_HOME` and `CARGO_HOME` so `cargo` works; its crate cache writing there is allowed. Before trusting a sandboxed run, check that the user's `tern plugin list` did not change. The launcher and CLI take the games folder, settings and Tern config from settings or environment so this works.
+- **Never trigger a real clipboard copy** in any test or live session: whether a headless window's clipboard is isolated from the Mac's is not documented. Test the agent prompt's text with unit tests and the launcher's copy request through a test setting that records the request (for example into a `data-…` attribute) instead of copying.
+- Never force-push or rewrite pushed history. Publish nothing, make nothing public, message nobody, file nothing anywhere.
+- Delete nothing outside the project folder, except temp folders you created and the live sessions' own `plunge-dev*` plugin data (below).
+- Never start a real Tern window with its own config folder or `HOME` (it signs in and installs tools into system folders).
+- Never touch the user's remote host or its sessions, never run `session new`, never switch sessions, never send keys or text while a pane that is not yours has focus, never `tern restart`.
 - Nothing runs on the home server.
 
 ### Real-window checks in the user's live Tern (allowed, with care)
 
-The user chose to allow linking a dev plugin into their running Tern, knowing it can touch their sessions. It reloads all their plugins once per link and once per unlink and opens a window on their screen.
+The user allowed this again for the launcher, knowing that linking reloads all their plugins and opens a window on their screen.
 
-- The model is the 10-step procedure in `longshot/spikes/perf/FINDINGS.md`, section "Real window, live daemon", with `live_state_check.py` beside it. It ran clean once with the user present. Before the first live session, write your own version of it as a script in the project. Keep every gate and the order of steps; adapt only what is specific to the spike: the paths (the spike's `/tmp/tern-engine-spike` is gone after a reboot), the plugin id (`plunge-dev`, the only id you may link), the tab label and directory the state check expects, the block's palette title, and the measuring step (your own bench block and counters).
-- Link a frozen build copy of the plugin, never the working tree: a linked package reloads on every file change.
-- Do not hardcode the user's app pid. Record it at the start of each session with `pgrep -xf /Applications/Tern.app/Contents/MacOS/tern` and check at the end that the same pid is alive.
-- The before/after gate compares sessions, tabs and pane ids from `tern ls`, not titles or sizes (other agents work in the user's sessions and titles change). It fails only if a session, tab or pane you created is still there. On failure: notify the user and list it under "Needs the user".
-- Continue past the first `state` only when the shown, focused tab is your own local tab. On any prompt line in the window's log, or anything unexpected, send only `quit`, then unlink, and park the check.
-- After closing your own tab the user's remote session becomes the shown one: send nothing but `quit` after that.
-- When: only while the screen is unlocked and the user has not touched keyboard or mouse for 5 minutes. Idle seconds: `ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print $NF/1000000000; exit}'`. Locked if `ioreg -n Root -d1 -a | grep -c CGSSessionScreenIsLocked` prints 1. If the display is asleep, check idle time first, then wake it with `caffeinate -u -t 5` (do not recheck idle time after that, since waking may reset it) and check the lock again; never try to unlock. Otherwise postpone; a postponed check does not count. If no chance comes, the real-window numbers become a planned wait.
-- During a session, check idle time before every command that sends input to the window. If it has dropped under 60 seconds (the user is back) or the screen has locked, send only `quit`, unlink, and count the session.
-- At most 20 live sessions in the whole run. Spend them on open problem 1 first, then one at the end of each tier, then the final numbers. Batch what you need into each one.
-- Always finish unlinked. The final report gives the user the exact `tern plugin link …` command to play the demos themselves.
+- Use and extend `tools/live/` (reviewed five times in the first job). Keep every gate and its order: frozen build copies only (never the working tree), the app pid recorded with `pgrep -xf /Applications/Tern.app/Contents/MacOS/tern` and checked alive at the end, the before/after `tern ls` comparison of sessions, tabs and pane ids, `quit` and unlink on anything unexpected, closing only panes proven to be your own.
+- **Before the first live run of any changed live script, an independent `reviewer` subagent audits it against these rules;** launch only after it reports no blockers.
+- Plugin ids you may link: `plunge-dev` (the launcher under test), `plunge-dev-<slug>` (games made in the session) and `plunge-dev-<demo>` (demo builds, so Enter on a demo can be tested; the user allowed this). Unlink every id the session linked, at the end and on every abort path. Games made in a live session go into a folder under the project's `out/live/`, never `~/Plunge`: point the launcher's games folder, settings and game list there for the session, so test games never appear in the user's own launcher.
+- The pane gate changes from "exactly the shell and the block" to "exactly the panes verified as ours" (the launcher, the game it opened, the file block beside it, the shell): record each pane id as it appears, and close only those, by id, before the session ends. The independent review of the changed script checks this.
+- After each session, fire may delete the `plunge-dev*` plugin data folders under `~/Library/Application Support/Tern` that the session itself created (the user allowed this); nothing else there.
+- When: only while the screen is unlocked and the user has been idle at least 5 minutes (`ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print $NF/1000000000; exit}'`; locked if `ioreg -n Root -d1 -a | grep -c CGSSessionScreenIsLocked` prints 1). The display-wake rule in `tools/live/live.py` stands (wake with `caffeinate -u -t 5`, then any idle reading below the time since the wake counts as the user being back). Check idle before every command that sends input; under 60 s or locked: send only `quit`, unlink, count the session.
+- **At most 8 new live sessions** in this run: reset `out/live/quota.json` to `max 8`, `used 0` at the start (it holds the first job's 5 of 20). Always finish unlinked. The final report gives the user the exact commands to try the launcher themselves (`plunge setup`).
 
 ## Late doors (all stay with the user)
 
-- Making the repository public, choosing a licence, publishing or sharing the plugin.
-- Sending anything to Stencil. **Requests for Stencil:** write each as a file under `docs/requests/` (what is missing, the measured evidence, the proposed API): audio, gamepads, and whatever the open problems show (a clock or per-frame callback in UI bundles, `ui.send` outside event handlers, a resize event).
+- Making the repository public, publishing or sharing the plugin or the launcher, community sharing.
+- Sending the drafted requests in `docs/requests/` to Stencil.
 
 ## Access
 
 | What | Where it lives | Check |
 | --- | --- | --- |
-| Push to the private repo | the user's SSH key, used by git | `git -C ~/Code/Personal/tern-plunge ls-remote origin` exits 0 |
-| GitHub CLI as `bmanturner` (not needed for the work; only if the remote must be inspected) | macOS keyring; the token refreshes itself, the refresh token lasts until 2027-06 | `gh auth status`, and only when needed, not at the start |
-| Rust toolchain | `~/.cargo/bin` (cargo 1.100.1; targets `aarch64-apple-darwin`, `x86_64-apple-darwin`) | `cargo --version` |
+| Push to the private repo | the user's SSH key, used by git | `git -C ~/Code/Personal/tern-plunge ls-remote origin` exits 0 (checked 2026-12-24) |
+| Rust toolchain | `~/.cargo/bin` (cargo 1.100.1) | `cargo --version` |
+| Luau CLI | `/opt/homebrew/bin/luau`, `luau-analyze` (the user's Homebrew install) | `luau --version` or `which luau` |
 
 No other credentials are needed, and none are created during the run.
 
 ## Approved work and how far it extends
 
-- `longshot/approved/api-sketch.luau`: the API's feel. Names may be refined; every other feature's API follows the same style.
-- `longshot/approved/mock/` (`shots/*.png`, the plugin that drew them): the demos' look. Approved: Kenney "Tiny Dungeon" and "Pixel Platformer", 320×180 virtual pixels at a whole-number scale, HUD as small dark pills in the corners. The two `-crt` shots are stored at half size. `shots.sh` there needs Pillow for its cropping step, which is not installed; `tern plugin test pkg` works without it.
-- **CRT filter on by default** in both demos, at the strength shown in `platformer-crt.png` (`filter: retro(4px 12 .3) crt(.25 .3 .3)`, the grid equal to one art pixel), with a switch in each demo's settings menu.
-- Fire may add CC0 Kenney art and sounds in the same style. For anything else of taste that the user has not seen (menus, music choice, lighting mood, the 2.5D showcase), make the version closest to what was approved and list it in `progress.md` for review. Nothing waits for that.
+- `PRODUCT.md`: product truth (confirmed by the user).
+- `DESIGN.md`, `.impeccable/design.json`: the incumbent visual system, documented from the approved game mock and shipped code. Its "Creative North Star" name ("The Cabinet in the Pane") was inferred, not confirmed; nothing depends on it.
+- `.impeccable/surfaces/games-launcher.md`: the launcher's direction contract.
+- `longshot/approved/launcher-mock/`: the launcher's look, approved by the user on 2026-12-24 after impeccable's finish review said `ship` (states 1–8 in `shots/`; keys, synthetic data and deviations from the sketch in its `README.md`; `bash longshot/approved/launcher-mock/shots.sh` regenerates the shots). It is a mock: its plugin id `plunge-launcher-mock` is never linked, and its F9 key and toasts are mock-only. Extend it to any state the mock lacks in the same system (for example settings, an empty-name error, a game folder that already exists, Tern or luau missing).
+- `longshot/approved/api-sketch.luau`, `longshot/approved/mock/` (game look, CRT on by default): unchanged from the first job.
+- Taste the user has not seen (starter content and art, the tiny palette, tutorial wording, the agent prompt): make the version closest to what was approved and list it in `progress.md` for review. Nothing waits for that.
 
 ## The run
 
 - This Mac, omp in a Tern pane, default approval mode (no prompts). If the session ends, the user restarts it with `/longshot-fire` in the project folder; resume from `progress.md`.
-- To reach the user about a parked item: `osascript -e 'display notification "<one line>" with title "Plunge longshot" sound name "Glass"'` (the user confirmed seeing it), and write the item under "Needs the user" in `progress.md`. Then carry on.
-- `progress.md` does not exist yet; create it in `longshot/`. `checklist.md` is there with aim's lessons.
-- Record `tern --version` at the start of every cycle. Tern may update itself during the run; if the version changes, rerun the tests and recheck the ground facts you rely on before going on.
-- The spike scripts under `longshot/spikes/` still point at `/tmp/tern-engine-spike` and `/tmp/tern-docs`, which do not survive a reboot. Treat them as reference; use `tern docs` for the manual.
-- The first commit (`a8e10b6`) is pushed. `.gitignore` excludes the pack zips and a Unity sample; commit everything else you write.
-- `longshot/spikes/perf/FINDINGS.md` names the user's remote host and a tab title in its incident record. That is accepted in this private repository; leave it, and keep such details out of new files.
+- To reach the user: `osascript -e 'display notification "<one line>" with title "Plunge longshot" sound name "Glass"'`, and write the item under "Needs the user" in `progress.md`. Then carry on.
+- Record `tern --version` at the start of every cycle (1.0.3 at hand-over); if it changes, rerun the tests and recheck the ground facts you rely on.
+- `progress.md` starts empty for this job; the first job's log is in git history (`git show 26a7331:longshot/progress.md`).
 
 ## Planned waits (nothing blocks on them; list them in the final report)
 
-- A physical gamepad: test with a fake event source; the hardware check is the user's.
-- How the audio sounds, and how the demos feel to play.
+- How the launcher, starters and tiny palette feel in daily use; the user's taste review of the listed items.
+- A physical gamepad; how the audio sounds.
 - Linux, Windows and Intel builds of the helper; other platforms in general.
-- Sending the requests to Stencil; going public.
+- Sending the requests to Stencil; going public; community sharing.

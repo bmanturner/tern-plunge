@@ -8,6 +8,7 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 - Never isolate a real Tern window with its own config folder or `HOME`. (Aim, try 2: the "sandboxed" Tern showed onboarding, installed an `omp` link into `/opt/homebrew/bin` and signed in to the user's account.)
 - Before anything that puts a window or dialog on the user's screen, tell them it is coming and to click nothing in it. (Aim: the user was told only that a window would open, and an "Install" prompt in it got answered.)
 - Before trusting a headless number for a real window, check whether it depends on timing. (Aim: `ui.every(16)` fires 60 times a second headless and about 40 in a real 120 Hz window.)
+- Before running anything that links, unlinks or reloads plugins outside a live session, strip every inherited `TERN_*` variable and point `HOME`, `TERN_CONFIG_DIR` and `TERN_DAEMON_SOCKET` at a temp folder; then check the user's `tern plugin list` is unchanged. (Aim's first draft sandboxed only `HOME` and `TERN_CONFIG_DIR`; the pane's `TERN_WINDOW_SOCKET` and friends can reach the live daemon.)
 
 ## Claims and recommendations
 
@@ -38,3 +39,7 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 - Aim: settle what may be installed and from where, and what "support other platforms" means in builds versus code. (The fresh reader caught this late.)
 - Before a procedure written in one place is reused in another, list everything in it that is specific to the first (paths, pids, labels, titles). (The live procedure hardcoded the user's app pid and the spike's tab label.)
 - Before copying tool output into the repository, remove files that hold the user's hostnames or session titles and anything over 4 MiB. (The spike copy held a state dump with the user's tailnet host.)
+- Aim: for any taste decision, run the impeccable flow (PRODUCT.md, DESIGN.md, concept-seed structures, a mock in Tern's real renderer, finish review) rather than offering canned style options. impeccable's decision page cannot open a browser under omp: show rendered PNGs through the ask tool. (Aim offered three style lanes; the user redirected to `/impeccable`.)
+- Write files, docs and UI text in American English ("License", "color"). (The user corrected "Licence".)
+- Aim: before handing over, check each API the brief names against the plugin half it will be called from (host or window). (The first draft put `cx:new_block` and `cx:open(…, "beside")` on the host half; they are window-half calls.)
+- Aim: make every done-criterion checkable by fire alone: headless where the harness allows (it loads only the package under test), otherwise a live check with a give-up rule; give any "repeat until clean" criterion a definition and a round cap. (The fresh reader found a headless criterion the harness cannot meet, a live check with no fallback, and an unbounded newcomer loop.)

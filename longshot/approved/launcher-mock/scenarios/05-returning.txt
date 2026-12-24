@@ -1,0 +1,14 @@
+size 2620 860 2
+# The harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it; spend
+# two seconds of real time in the shell first, so that reload is over before the block opens.
+ready
+run "sleep 2; clear" done
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+key F9
+expect-node "[data-v='home:moon']"
+boxes .lc-root
+wait 300
+shot returning

@@ -1,0 +1,18 @@
+schema = 1
+id = "plunge-launcher-mock"
+name = "Plunge Launcher Mock"
+version = "0.1.0"
+description = "Static-state mock of the Plunge launcher (list and preview), for look approval."
+
+[ui.main]
+entry = "ui.luau"
+styles = ["pane.css"]
+modules = ["art.luau"]
+# Kenney "Tiny Dungeon" and "Pixel Platformer" packed tilemaps, unmodified (CC0; licenses beside them),
+# and three 170x96 previews downscaled from the demos' own headless screenshots (see ../README.md).
+images = ["dungeon.png", "platformer.png", "chars.png", "backgrounds.png",
+          "shot-dungeon.png", "shot-platformer.png", "shot-gallery.png"]
+
+[[blocks]]
+id = "launcher"
+title = "Plunge"
