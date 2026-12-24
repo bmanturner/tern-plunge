@@ -29,6 +29,8 @@ export type Input = {
 	bindingsOf: (self: Input, action: string) -> { string },
 	actions: (self: Input) -> { string },
 	snapshot: (self: Input) -> { [string]: any },
+	reset: (self: Input) -> (),
+	restore: (self: Input, state: { [string]: any }) -> (),
 	push: (self: Input, ev: any) -> (),
 	begin: (self: Input) -> (),
 	apply: (self: Input, ev: any) -> (),
@@ -355,13 +357,61 @@ function Input.actions(self: any): { string }
 	return sortedKeys(self.bindings)
 end
 
--- Plain-data view for snapshots: held actions, down sources, pointer.
+-- Plain-data view for snapshots: held actions, down sources, pointer, gamepad axes ("pad<n>:<axis>").
 function Input.snapshot(self: any): { [string]: any }
 	return {
 		held = sortedKeys(self.count),
 		down = sortedKeys(self.down),
 		pointer = { x = self.pointer.x, y = self.pointer.y },
+		axes = table.clone(self.axes),
 	}
+end
+
+-- Forgets everything but the bindings: held sources, queued and applied events, edges, pointer,
+-- wheel and axes (game:restart).
+function Input.reset(self: any)
+	table.clear(self.queue)
+	table.clear(self.applied)
+	table.clear(self.down)
+	table.clear(self.aliasCount)
+	table.clear(self.aliasPressed)
+	table.clear(self.aliasReleased)
+	table.clear(self.count)
+	table.clear(self.pressedSet)
+	table.clear(self.releasedSet)
+	table.clear(self.axes)
+	self.pointer.x, self.pointer.y = 0, 0
+	self.wheel.dx, self.wheel.dy = 0, 0
+end
+
+-- Back to a state from `snapshot()` (game:restore): the held sources and actions, pointer and axes,
+-- without edges. Sources no binding uses are kept (bindings may come later).
+function Input.restore(self: any, state: { [string]: any })
+	Input.reset(self)
+	local down = state.down
+	if type(down) == "table" then
+		for _, src in down do
+			if type(src) == "string" and not self.down[src] then
+				self.down[src] = true
+				for _, alias in self:_aliases(src) do
+					self.aliasCount[alias] = (self.aliasCount[alias] or 0) + 1
+				end
+			end
+		end
+	end
+	rebuild(self) -- recounts held actions from the sources down
+	local p = state.pointer
+	if type(p) == "table" then
+		self.pointer.x, self.pointer.y = tonumber(p.x) or 0, tonumber(p.y) or 0
+	end
+	local axes = state.axes
+	if type(axes) == "table" then
+		for k, v in axes do
+			if type(k) == "string" and type(v) == "number" then
+				self.axes[k] = v
+			end
+		end
+	end
 end
 
 return input

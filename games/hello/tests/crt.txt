@@ -1,0 +1,9 @@
+# Post effects: C turns on the CRT preset; the game box gets --pl-filter (shot to look at).
+size 1600 1000
+palette "New Plunge Hello"
+key Enter
+expect-node "[data-fit$='@2']"
+expect-node "[data-text='x=160']"
+key c
+wait 200
+shot crt

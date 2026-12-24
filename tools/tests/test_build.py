@@ -56,6 +56,24 @@ def harness(files, tail):
         "\treturn cache[name]\n"
         "end")
     parts.append("local entry = (function(require)\n%s\nend)(stemRequire)" % files["ui.luau"])
+    if "plunge:staged" in files["ui.luau"]:
+        # a staged loader: mount it with a fake `ui` and run its timer until the entry has mounted
+        parts.append(
+            "local timers, stages = {}, {}\n"
+            "local fakeUI = {\n"
+            "\tel = function() end, text = function() end, classes = function() end, remove = function() end,\n"
+            "\tattr = function(_k, name, v) if name == 'data-loading' then table.insert(stages, v) end end,\n"
+            "\tevery = function(_ms, fn) table.insert(timers, fn) return #timers end,\n"
+            "\tcancel = function(id) timers[id] = false end,\n"
+            "}\n"
+            "local preloaded = 0\n"
+            "for _ in loads do preloaded += 1 end\n"
+            "entry.mount(fakeUI, {})\n"
+            "for _ = 1, 100 do\n"
+            "\tfor _, fn in timers do\n"
+            "\t\tif fn then fn(fakeUI) end\n"
+            "\tend\n"
+            "end")
     parts.append(tail)
     return "\n".join(parts) + "\n"
 
@@ -258,6 +276,36 @@ class BundleTest(TempRoot):
         self.assertEqual(out[0], self.EXPECTED_LOG)
         self.assertEqual(out[1], ",".join(sorted(c[0] for c in b.chunks)))
 
+    @unittest.skipIf(LUAU is None, "luau is not on PATH")
+    def test_staged_loader_compiles_nothing_at_init_then_one_module_per_callback(self):
+        write(self.root, "s/a.luau", 'local t = {}\nfor i = 1, 20 do t[i] = "pad pad pad pad pad pad" end\n'
+                                     "return { n = #t }\n")
+        write(self.root, "s/b.luau", 'local a = require("./a")\nreturn { n = a.n + 1 }\n')
+        write(self.root, "s/main.luau", (
+            'local b = require("./b")\n'
+            "local log = {}\n"
+            "return {\n"
+            "\tmount = function(_ui, model) table.insert(log, 'mount:' .. tostring(model.v)) end,\n"
+            "\tupdate = function(_ui, model) table.insert(log, 'update:' .. tostring(model.v)) end,\n"
+            "\tn = b.n,\n"
+            "\tlog = log,\n"
+            "}\n"))
+        b = bundle(os.path.join(self.root, "s/main.luau"), self.root, chunk_bytes=120, staged=True)
+        self.assertGreaterEqual(len(b.chunks), 2)
+        self.assertEqual(forbidden_globals(lex(b.files["ui.luau"], "ui.luau")), [])
+        tail = (
+            "entry.update(fakeUI, { v = 2 })\n"  # after loading: reaches the program
+            "print(preloaded, table.concat(stages, ','), entry.n, table.concat(entry.log, ','))\n")
+        script = harness(b.files, tail).replace("entry.mount(fakeUI, {})", (
+            "entry.mount(fakeUI, { v = 0 })\n"
+            "entry.update(fakeUI, { v = 1 })\n"))  # before loading: only remembered
+        out = run_luau(self.root, script).strip().split("\t")
+        n = len(b.chunks)
+        self.assertEqual(out[0], "0", "ui.luau compiles no bundle module when Tern loads it")
+        self.assertEqual(out[1], ",".join(["0/%d" % n] + ["%d/%d" % (i, n) for i in range(1, n + 1)]))
+        self.assertEqual(out[2], "21")
+        self.assertEqual(out[3], "mount:1,update:2", "mounted with the latest model")
+
     def test_load_time_cycle_is_an_error_but_a_lazy_cycle_is_not(self):
         write(self.root, "c/a.luau", 'local b = require("./b")\nreturn 1\n')
         write(self.root, "c/b.luau", 'local a = require("./a")\nreturn 2\n')
@@ -379,12 +427,12 @@ class LimitTest(unittest.TestCase):
         b = B()
         b.files = {"ui.luau": ""}
         b.files.update({"plunge_b%d.luau" % i: "" for i in range(1, 34)})
+        b.files["plunge_b7.luau"] = "x" * (100 * 1024)
         b.total_bytes = 1048577
-        b.startup_bytes = 500 * 1024
         errors, warnings = plunge_build.check_bundle(b)
         self.assertTrue(any("33 UI modules" in e for e in errors))
         self.assertTrue(any("more than 1048576" in e for e in errors))
-        self.assertTrue(any("startup" in w for w in warnings))
+        self.assertTrue(any("plunge_b7.luau is 102400 bytes" in w for w in warnings))
         b.files = {"ui.luau": "", "plunge_b1.luau": ""}
         b.total_bytes = b.startup_bytes = 1000
         self.assertEqual(plunge_build.check_bundle(b), ([], []))
@@ -482,6 +530,39 @@ class BuildTest(TempRoot):
         written = plunge_build.gen(game)
         self.assertEqual([os.path.basename(p) for p in written], ["level.luau"])
         self.assertFalse(os.path.exists(os.path.join(self.root, "games/demo/gen/old.luau")))
+
+    def test_helper_args_fill_the_marked_line_and_folders_in_files_are_copied(self):
+        self.make_project()
+        write(self.root, "engine/tern/host_main.luau", (
+            "--!strict\n"
+            'local BLOCKS: { any } = { { id = "x", kind = "x" } } -- plunge:blocks\n'
+            "local HELPER_ARGS: { string } = {} -- plunge:helper\n"
+            "return BLOCKS\n"
+        ))
+        with open(os.path.join(self.root, "games/demo/game.json")) as f:
+            cfg = json.load(f)
+        cfg.update({"helper": True, "helperArgs": ["--fake-pads", 'fixtures/a "b".txt'], "files": ["fixtures"]})
+        write(self.root, "games/demo/game.json", json.dumps(cfg))
+        write(self.root, "games/demo/fixtures/pads.txt", "@0 pad 0 connected X\n")
+        write(self.root, "games/demo/fixtures/more/deep.txt", "x\n")
+        out = os.path.join(self.root, "out", "demo")
+        plunge_build.build("demo", out, root=self.root)
+        with open(os.path.join(out, "host.luau")) as f:
+            host = f.read()
+        self.assertIn('local HELPER_ARGS: { string } = { "--fake-pads", "fixtures/a \\"b\\".txt" } -- plunge:helper',
+                      host)
+        self.assertTrue(os.path.isfile(os.path.join(out, "fixtures/pads.txt")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "fixtures/more/deep.txt")))
+        # without helperArgs the line becomes an empty list; helperArgs without the helper is refused
+        cfg.pop("helperArgs")
+        write(self.root, "games/demo/game.json", json.dumps(cfg))
+        plunge_build.build("demo", out, root=self.root)
+        with open(os.path.join(out, "host.luau")) as f:
+            self.assertIn("local HELPER_ARGS: { string } = {} -- plunge:helper", f.read())
+        cfg.update({"helper": False, "helperArgs": ["--x"]})
+        write(self.root, "games/demo/game.json", json.dumps(cfg))
+        with self.assertRaisesRegex(BuildError, "helperArgs needs helper"):
+            plunge_build.Game("demo", self.root)
 
     def test_bad_game_json_is_explained(self):
         self.make_project()

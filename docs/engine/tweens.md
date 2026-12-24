@@ -113,10 +113,30 @@ the same pass at progress 0, so chains have no gap.
 	game = { tweens = { … }, timers = { … } },
 	scenes = { { scene = "level", tweens = { … }, timers = { … } } },  -- the stack, bottom first
 }
--- a tween: { target = entityId?, to = { x = 100 }, ease = "outQuad", remaining = ticks, forever = true? }
+-- a tween: { target = entityId?, to = { x = 100 }, from = { x = 0 }, ease = "outQuad",
+--            duration = ticks, start = tick, started = bool, plays = n | forever = true,
+--            yoyo = true?, callback = true?, remaining = ticks }
+--   start: the clock tick its first play begins (after the delay); from: the start values (read again
+--   when it starts); callback: it has an onDone or belongs to a sequence;
 --   remaining: ticks until it finishes (for forever, until the end of the current play)
 -- a timer: { remaining = ticks, every = period?, left = callsLeft? }
 ```
+
+## Restart and restore
+
+`game:restart()` clears the game-level tweens and timers (the scenes' own go with their exits), so a new
+run starts with none; handles report `done` and `cancelled`.
+
+`game:restore(snapshot)` is best effort, because tweens and timers hold functions a snapshot cannot:
+
+- **Brought back exactly:** tweens on an entity, with a named ease and no `onDone` and not part of a
+  sequence (bobbing, pulsing, platforms on a loop), in their saved order and phase, game-level and per
+  scene.
+- **Dropped:** every timer, tweens with `onDone` or in a sequence, tweens on non-entity tables (the camera,
+  HUD state) and custom-ease tweens. Re-create them in the scene's `restored(state)`, which runs after the
+  feature's restore.
+- Handles stored in scene fields come back as plain copies, not live handles; make new ones in
+  `restored`.
 
 ## Example
 
@@ -143,6 +163,8 @@ end
 `engine/src/tween.luau` and drives games step by step: exact values at known steps for linear and
 several eases, exact endpoints for every ease, delay, yoyo and loop counts, cancel and `cancelAll`,
 `onDone` order, timers (`after`, `every`, `count`, creation order), scene exit clearing scene services,
-removed-entity tweens, sequences, the snapshot and seconds→ticks rounding at 60 and 30 ticks per second.
+removed-entity tweens, sequences, the snapshot, restart clearing, restore (identical snapshots before
+and after stepping; dropped timers re-created in `restored`) and seconds→ticks rounding at 60 and 30
+ticks per second.
 Game tests do the same with `plunge.headless(game)`: `run:steps(n)` runs exact steps, so a tween made in
 `enter` with `{ ticks = 10 }` is finished after `run:steps(11)`.

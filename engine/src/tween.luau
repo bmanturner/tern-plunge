@@ -264,6 +264,40 @@ local function apply(tw: any, f: number)
 	end
 end
 
+-- A tween record (also the handle games get). `start` is the clock tick its first play begins.
+local function newRecord(
+	target: any,
+	keys: { string },
+	from: { number },
+	to: { number },
+	ticks: number,
+	start: number,
+	ease: Ease,
+	easeName: string,
+	plays: number,
+	yoyo: boolean,
+	onDone: any
+): any
+	return {
+		target = target,
+		done = false,
+		cancelled = false,
+		cancel = cancelTween,
+		_keys = keys,
+		_from = from,
+		_to = to,
+		_ticks = ticks,
+		_start = start,
+		_started = false,
+		_ease = ease,
+		_easeName = easeName,
+		_plays = plays,
+		_yoyo = yoyo,
+		_onDone = onDone,
+		_seq = nil :: any,
+	}
+end
+
 local Tweens: { [string]: any } = {}
 
 -- Tweens numeric fields of `target` (an entity, the camera, a HUD state table, …) to `props`.
@@ -337,24 +371,7 @@ function Tweens.to(self: any, target: any, duration: any, props: any, opts: any?
 	if plays == math.huge and ticks == 0 then
 		error("tweens:to: a looping tween needs a duration of at least one tick", 2)
 	end
-	local tw = {
-		target = target,
-		done = false,
-		cancelled = false,
-		cancel = cancelTween,
-		_keys = keys,
-		_from = from,
-		_to = to,
-		_ticks = ticks,
-		_start = nowOf(self) + delay,
-		_started = false,
-		_ease = ease,
-		_easeName = easeName,
-		_plays = plays,
-		_yoyo = yoyo,
-		_onDone = onDone,
-		_seq = nil :: any,
-	}
+	local tw = newRecord(target, keys, from, to, ticks, nowOf(self) + delay, ease, easeName, plays, yoyo, onDone)
 	table.insert(self._list, tw)
 	return tw
 end
@@ -690,15 +707,30 @@ local function snapTweens(s: any): { any }
 			continue
 		end
 		local to = {}
+		local from = {}
 		for i, k in tw._keys do
 			to[k] = tw._to[i]
+			from[k] = tw._from[i]
 		end
 		local play = if tw._yoyo then tw._ticks * 2 else tw._ticks
 		local start = tw._start
-		local entry: { [string]: any } = { to = to, ease = tw._easeName }
+		local entry: { [string]: any } = {
+			to = to,
+			from = from,
+			ease = tw._easeName,
+			duration = tw._ticks,
+			start = start,
+			started = tw._started,
+		}
 		local target = tw.target
 		if target._entity == true then
 			entry.target = target.id
+		end
+		if tw._yoyo then
+			entry.yoyo = true
+		end
+		if tw._onDone ~= nil or tw._seq ~= nil then
+			entry.callback = true -- holds functions: game:restore drops it
 		end
 		if tw._plays == math.huge then
 			-- forever: ticks left in the current play
@@ -706,11 +738,52 @@ local function snapTweens(s: any): { any }
 			entry.remaining = start + (played + 1) * play - now
 			entry.forever = true
 		else
+			entry.plays = tw._plays
 			entry.remaining = math.max(0, start + tw._plays * play - now)
 		end
 		table.insert(out, entry)
 	end
 	return out
+end
+
+-- Rebuilds the tweens of a snapshot that game:restore can bring back exactly: those on a live entity,
+-- with a named ease and no callback (onDone, sequence). The rest hold functions and are dropped.
+local function restoreTweens(s: any, saved: any, byId: { [number]: any })
+	if type(saved) ~= "table" then
+		return
+	end
+	for _, entry in saved do
+		if type(entry) ~= "table" or entry.callback == true or type(entry.target) ~= "number" then
+			continue
+		end
+		local target = byId[entry.target]
+		local ease = if type(entry.ease) == "string" then eases[entry.ease] else nil
+		if
+			target == nil
+			or ease == nil
+			or type(entry.to) ~= "table"
+			or type(entry.duration) ~= "number"
+			or type(entry.start) ~= "number"
+		then
+			continue
+		end
+		local savedFrom: any = if type(entry.from) == "table" then entry.from else {}
+		local keys: { string } = {}
+		local from: { number } = {}
+		local to: { number } = {}
+		for k, v in entry.to do
+			if type(k) == "string" and type(v) == "number" then
+				local f = savedFrom[k]
+				table.insert(keys, k)
+				table.insert(to, v)
+				table.insert(from, if type(f) == "number" then f else v)
+			end
+		end
+		local plays = if entry.forever == true then math.huge elseif type(entry.plays) == "number" then entry.plays else 1
+		local tw = newRecord(target, keys, from, to, entry.duration, entry.start, ease, entry.ease, plays, entry.yoyo == true, nil)
+		tw._started = entry.started == true
+		table.insert(s._list, tw)
+	end
 end
 
 local function snapTimers(s: any): { any }
@@ -773,6 +846,41 @@ registry.feature({
 			game = { tweens = snapTweens(state.tweens), timers = snapTimers(state.timers) },
 			scenes = scenes,
 		}
+	end,
+	-- Best effort: timers and tweens with callbacks or non-entity targets hold what a snapshot cannot;
+	-- they are dropped and a scene's restored(state) re-creates them. Entity tweens come back exactly.
+	restore = function(game: any, data: any, state: any)
+		clearTimers(state.timers)
+		clearTweens(state.tweens)
+		if type(data) ~= "table" then
+			return
+		end
+		local byId: { [number]: any } = {}
+		for _, inst in game._stack do
+			for _, e in inst._list do
+				if e.alive then
+					byId[e.id] = e
+				end
+			end
+		end
+		local g = data.game
+		if type(g) == "table" then
+			restoreTweens(state.tweens, g.tweens, byId)
+		end
+		local scenes = data.scenes
+		if type(scenes) == "table" then
+			for i, inst in game._stack do
+				local saved = scenes[i]
+				if type(saved) == "table" and saved.scene == inst.name then
+					restoreTweens(inst.tweens, saved.tweens, byId)
+				end
+			end
+		end
+	end,
+	-- Scene services are cleared by the scenes' exits; a new run starts without game-level ones either.
+	restart = function(_game: any, state: any)
+		clearTimers(state.timers)
+		clearTweens(state.tweens)
 	end,
 })
 

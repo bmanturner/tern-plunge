@@ -72,15 +72,22 @@ game:frame(): Frame        -- draw description of the current state (plain data,
 game:drain(): {Msg}        -- take queued outgoing messages (audio, save, debug); clears the queue
 game:receive(msg: Msg)     -- a message from the host side (save data, gamepad, clock, reload)
 game:snapshot(): {[string]: any}  -- the whole game state as plain data (for agents and tests)
+game:restart(seed?)        -- back to the start state (replays, "play again")
+game:restore(snap)         -- rebuild state from a snapshot (hot reload; docs/engine/hot-reload.md)
 
 local run = plunge.headless(game, { seed = 7 })   -- no Tern; press/release/steps/snapshot/frame
+local rec = plunge.record(game)                   -- input + messages per step; rec:data() is plain data
+plunge.replay(game, rec:data()):verify()          -- exact replay, state hashes compared
+-- agents: python3 tools/play.py <game> "press right; steps 30; snapshot @hero" (docs/engine/agents.md)
 ```
 
 Input events (`game:input`), as the adapter receives them from Tern:
 `{ type = "keydown" | "keyup", key = string }` (DOM key names, `" "` for Space; repeats are not marked,
 the input module keeps a held set), `{ type = "pointerdown" | "pointermove" | "pointerup", x, y, button }`
 in virtual pixels, `{ type = "wheel", dx, dy }`, `{ type = "pad", pad = n, button = name, down = bool }`,
-`{ type = "padaxis", pad = n, axis = name, value = number }`, `{ type = "blur" }` (release everything).
+`{ type = "padaxis", pad = n, axis = name, value = number }`, `{ type = "blur" }` (release everything),
+`{ type = "hud", key = string, action = "click" | "change", value = boolean | number? }` (HUD controls,
+see `docs/engine/hud.md`).
 
 Messages (`drain`/`receive`) are plain tables with a `kind` field: `audio`, `save`, `load`, `pad`, `log`,
 `clock`, `reload`. Each feature documents its kinds in its docs page.

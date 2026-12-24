@@ -1,0 +1,37 @@
+# Bench block, headless: the counters update (sim = host after a reset, relays fire with sound on,
+# keys counted, fit set, host busy and heartbeat period fed back), with shots.
+size 1200 700
+palette "New Plunge Bench"
+key Enter
+expect-node ".pl-root[data-loaded='1']"
+expect-node ".bench-status[data-fit$='@1']"
+# Warm-up: the harness reloads a freshly loaded package once, about 0.3 s of wall time after loading it,
+# which remounts the block. The 300 ms host spin (key 3) lets that happen before anything is measured.
+key 3
+wait 500
+expect-node ".bench-status[data-fit$='@1']"
+key r
+wait 1000
+expect-node ".bench-status[data-simhost^='0.99'], .bench-status[data-simhost^='1.00'], .bench-status[data-simhost^='1.01']"
+key 4
+wait 500
+expect-node ".bench-status[data-relay-fired^='1'], .bench-status[data-relay-fired^='2'], .bench-status[data-relay-fired^='3'], .bench-status[data-relay-fired^='4'], .bench-status[data-relay-fired^='5'], .bench-status[data-relay-fired^='6'], .bench-status[data-relay-fired^='7'], .bench-status[data-relay-fired^='8'], .bench-status[data-relay-fired^='9']"
+key x
+key x
+key x
+wait 300
+expect-node ".bench-status[data-kdx='3'][data-kux='3']"
+key 2
+wait 500
+shot bench-sprites
+key 1
+key 3
+wait 300
+expect-node ".bench-status[data-busy*='ms@hb']"
+key 6
+wait 500
+expect-node ".bench-status[data-period='8']"
+key 5
+wait 500
+expect-node ".bench-status[data-period='16']"
+shot bench

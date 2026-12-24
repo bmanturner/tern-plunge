@@ -337,8 +337,54 @@ local function newLive(state: State, a: Atlas, r: Rect): Live
 	}
 end
 
--- Gives `e` a sprite from a spawn value: "atlas/anim", "atlas/frame" or a table.
+-- Rebuilds a sprite from its own saved state (`e.sprite` as a snapshot holds it, for game:restore):
+-- the same animation, frame index, ticks and flags. `onEnd` is a function and is not saved.
+local function revive(e: any, saved: any, state: State)
+	if type(saved.atlas) ~= "string" then
+		error(`{who(e)}: saved sprite state has no atlas`, 0)
+	end
+	local a = atlasFor(state, saved.atlas)
+	local s: any = table.clone(saved)
+	local p: Live
+	local animName = s.anim
+	if animName ~= nil then
+		local anim = if type(animName) == "string" then a.anims[animName] else nil
+		if anim == nil then
+			error(`{who(e)}: atlas "{a.name}" has no animation {tostring(animName)} (animations: {sortedKeys(a.data.animations)})`, 0)
+		end
+		local index = s.index
+		if type(index) ~= "number" or anim.frames[index] == nil then
+			error(`{who(e)}: saved sprite index {tostring(index)} is outside animation "{anim.name}"`, 0)
+		end
+		checkMode(e, s.mode)
+		p = newLive(state, a, anim.frames[index])
+		p.anim = anim
+		s.mode = s.mode or (if anim.loop then "loop" else "hold")
+		s.frame = anim.names[index]
+	else
+		local r = stillFrame(a, s.frame)
+		if r == nil then
+			error(`{who(e)}: atlas "{a.name}" has no frame {tostring(s.frame)} ({describe(a)})`, 0)
+		end
+		p = newLive(state, a, r)
+	end
+	checkTint(e, a, s.tint)
+	s.ticks = s.ticks or 0
+	s.speed = s.speed or 1
+	s.finished = s.finished == true
+	s.flipX = s.flipX == true
+	s.flipY = s.flipY == true
+	e.sprite = s
+	e._sprite = p
+end
+
+-- Gives `e` a sprite from a spawn value: "atlas/anim", "atlas/frame", a table, or its own saved state
+-- (a table with `index`, as `e.sprite` reads after spawning).
 local function setup(e: any, spec: any, state: State)
+	if type(spec) == "table" and spec.index ~= nil then
+		revive(e, spec, state)
+		return
+	end
 	local atlasName: string? = nil
 	local name: any = nil
 	local want: string? = nil -- "anim", "frame" or nil (either)

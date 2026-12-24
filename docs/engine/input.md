@@ -28,6 +28,9 @@ input:padaxis(axis, pad?) -> number        -- last reported value, 0 if none
 input:keyPressed(binding)  input:keyHeld(binding)  input:keyReleased(binding)  -- raw, no action needed
 input:bind(action, { … })  input:unbind(action)  input:bindingsOf(action)  input:actions()
 input.applied                              -- the events applied at the start of this step
+input:snapshot() -> { held, down, pointer, axes }   -- plain data (axes: { ["pad1:leftx"] = v })
+input:reset()                              -- forget held sources, queue, edges, pointer, axes (bindings kept)
+input:restore(snapshot)                    -- back to a snapshot's held sources, pointer and axes, no edges
 ```
 
 - Events reach the game through `game:input(ev)` between steps and are applied in order at the start of
@@ -39,8 +42,10 @@ input.applied                              -- the events applied at the start of
 - `{ type = "blur" }` releases everything (with released edges).
 - Rebinding takes effect at once; keys already down count for the new binding, without an edge.
 - An unknown action name errors and lists the defined actions.
-- `input.applied` is the per-step input record: a replay feature saves it per tick and feeds the same
-  events back with `game:input` before each step.
+- `input.applied` lists the events applied in the current step. Recordings ([replay](replay.md)) take
+  the events where they enter, at `game:input`/`game:receive`, and feed them back the same way.
+- `game:restart` calls `reset`; `game:restore` calls `restore` (queued events that were not applied yet
+  are not part of a snapshot).
 
 Events: `keydown`/`keyup` (`key`), `pointerdown`/`pointermove`/`pointerup` (`x`, `y`, `button`),
 `wheel` (`dx`, `dy`), `pad` (`pad`, `button`, `down`), `padaxis` (`pad`, `axis`, `value`), `blur`.

@@ -503,17 +503,138 @@ t.test("snapshot lists running tweens and timers with remaining ticks, no functi
 	run:steps(4)
 	t.eq(run:snapshot().features.tweens, {
 		game = {
-			tweens = { { to = { alpha = 1 }, ease = "linear", remaining = 16, forever = true } },
+			tweens = {
+				{
+					to = { alpha = 1 },
+					from = { alpha = 0 },
+					ease = "linear",
+					duration = 20,
+					start = 0,
+					started = true,
+					remaining = 16,
+					forever = true,
+				},
+			},
 			timers = {},
 		},
 		scenes = {
 			{
 				scene = "play",
-				tweens = { { target = e.id, to = { x = 100 }, ease = "outQuad", remaining = 6 } },
+				tweens = {
+					{
+						target = e.id,
+						to = { x = 100 },
+						from = { x = 0 },
+						ease = "outQuad",
+						duration = 10,
+						start = 0,
+						started = true,
+						plays = 1,
+						remaining = 6,
+					},
+				},
 				timers = { { remaining = 4 }, { remaining = 2, every = 3, left = 1 } },
 			},
 		},
 	})
+end)
+
+t.test("restart clears game-level tweens and timers; the start scene enters with fresh ones", function()
+	local log: { string } = {}
+	local hudState = { alpha = 0 }
+	local gt: any
+	local gw: any
+	local firstScene: any
+	local game = make(function(sc: any)
+		table.insert(log, "enter")
+		sc.timers:after({ ticks = 5 }, function()
+			table.insert(log, "scene timer")
+		end)
+		if gt == nil then
+			firstScene = sc
+			gt = sc.game.timers:after({ ticks = 5 }, function()
+				table.insert(log, "game timer")
+			end)
+			gw = sc.game.tweens:to(hudState, { ticks = 10 }, { alpha = 1 })
+		end
+	end)
+	upTo(game, 2)
+	game:restart()
+	t.eq(game.tweens:count(), 0)
+	t.eq(game.timers:count(), 0)
+	t.eq(gt.cancelled, true)
+	t.eq(gw.cancelled, true)
+	t.eq(firstScene.timers:count(), 0)
+	upTo(game, 8)
+	t.eq(log, { "enter", "enter", "scene timer" })
+	t.near(hudState.alpha, 0.2)
+end)
+
+-- A game whose scene bobs entities with tweens that game:restore brings back (entity targets, no
+-- callbacks). With `log`, also timers and tweens that restore drops; restored() re-creates a timer.
+local function restorable(log: { string }?): any
+	local game = plunge.game()
+	local s = game:scene("play")
+	function s.enter(self: any)
+		local a = self:spawn("a", { x = 0, y = 0 })
+		local b = self:spawn("b", { x = 10 })
+		self.tweens:to(a, { ticks = 6 }, { y = 12 }, { ease = "inOutSine", yoyo = true, loop = true })
+		self.tweens:to(b, { ticks = 4 }, { x = 30 }, { ease = "outBack", loop = 3 })
+		self.game.tweens:to(a, { ticks = 8 }, { x = 40 }, { delay = { ticks = 7 } })
+		if log ~= nil then
+			local out: { string } = log
+			self.tweens:to(b, { ticks = 30 }, { y = 99 }, {
+				onDone = function()
+					table.insert(out, "onDone")
+				end,
+			})
+			self.tweens:to({ v = 0 }, { ticks = 30 }, { v = 1 })
+			self.timers:every({ ticks = 2 }, function()
+				table.insert(out, "every")
+			end)
+		end
+	end
+	if log ~= nil then
+		local out: { string } = log
+		function s.restored(self: any, _state: any)
+			self.timers:after({ ticks = 1 }, function()
+				table.insert(out, `again@{self.ticks}`)
+			end)
+		end
+	end
+	return game
+end
+
+t.test("restore brings back entity tweens exactly; stepping both stays identical", function()
+	local game = restorable(nil)
+	upTo(game, 4)
+	local snap = game:snapshot()
+	local copy = restorable(nil)
+	copy:restore(snap)
+	t.eq(copy:snapshot(), snap)
+	t.eq(#snap.features.tweens.scenes[1].tweens, 2)
+	t.eq(#snap.features.tweens.game.tweens, 1)
+	for _ = 1, 20 do
+		game:step()
+		copy:step()
+		t.eq(copy:snapshot(), game:snapshot())
+	end
+end)
+
+t.test("restore drops timers and tweens with callbacks or plain-table targets; restored() re-creates", function()
+	local before: { string } = {}
+	local game = restorable(before)
+	upTo(game, 4)
+	t.eq(before, { "every", "every" })
+	local after: { string } = {}
+	local copy = restorable(after)
+	copy:restore(game:snapshot())
+	local sc = copy:current()
+	t.eq(sc.tweens:count(), 2)
+	t.eq(sc.timers:count(), 1)
+	upTo(copy, 40)
+	t.eq(after, { "again@6" })
+	t.eq(sc.tweens:count(), 1) -- the forever bob
 end)
 
 t.test("bad arguments name the problem", function()

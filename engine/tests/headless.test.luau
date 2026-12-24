@@ -86,7 +86,14 @@ t.test("a tiny game runs end to end without Tern", function()
 	run:press("right"):steps(30)
 	t.eq(level.hero.x, 85)
 	t.eq(level.coins, 1)
-	t.eq(run:drain(), { { kind = "audio", id = "coin" } })
+	-- The game's own messages; features may add helper protocol lines (e.g. gamepad's "pads on").
+	local own = {}
+	for _, msg in run:drain() do
+		if msg.line == nil then
+			table.insert(own, msg)
+		end
+	end
+	t.eq(own, { { kind = "audio", id = "coin" } })
 	t.eq(run:frame().hud[1].text, "Coins 1")
 
 	run:press("jump"):steps(5)

@@ -60,6 +60,11 @@ e:setTint(name?, steps?)     -- nil = the plain sheet; with steps, the tint last
 
 Change animations with the methods (they resolve frames); the other fields may be assigned directly.
 
+`game:restore(snapshot)` re-runs the spawn hook with this saved table (recognised by its `index` field)
+and rebuilds the exact state: animation, frame index, ticks, mode, flags and a running timed tint. An
+`onEnd` callback is a function, so it is not saved and does not come back. The feature has no state
+beyond these entity fields (only an atlas cache), so it needs no `restore` or `restart` hook.
+
 ## Timing
 
 Animations advance in the `poststep` hook of the top scene, one step at a time, so they are deterministic

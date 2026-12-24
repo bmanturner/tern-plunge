@@ -14,7 +14,8 @@ The kernel is pure Luau (`--!strict`, no `ui`/`tern`/`os`) in `engine/src/`. It 
 | `input.luau` | actions, bindings, per-step edges |
 | `hud.luau` | minimal HUD builder |
 | `rng.luau` | seeded xoshiro128** |
-| `plaindata.luau` | live values → plain data (snapshots) |
+| `plaindata.luau` | live values → plain data (snapshots), canonical JSON |
+| `restore.luau` | `game:restore(snapshot)` (hot reload) |
 | `headless.luau` | the runner without Tern |
 | `registry.luau` | the extension registry |
 
@@ -27,6 +28,9 @@ plunge.headless(game, { seed = n? }) -> Run       -- see loop.md / scenes.md
 plunge.rng.new(seed) -> Rng                        -- seed: number or string
 plunge.input.new(actions) -> Input                 -- standalone input state
 plunge.feature(spec) -> spec                       -- register an extension (below)
+plunge.record(game, opts?) -> Recording            -- see replay.md (also game:record(opts?))
+plunge.replay(game, data) -> Replay                -- see replay.md
+plunge.hash(value) -> string                       -- deterministic hash of plain data
 plunge.registry                                    -- the registry itself
 ```
 
@@ -87,7 +91,16 @@ What games and features call:
 game:scene(name) -> SceneDef          game:go(name, params?)   game:push(name, params?)   game:pop()
 game:current() -> Scene?              game:pause()   game:resume()   game:reseed(seed)
 game:send(msg)                        game:service(name, obj)
+game:restart(seed?)                   game:restore(snapshot)
 ```
+
+`game:restart(seed?)` goes back to the start state: every scene exits (top first, `exit()` and feature
+`exit` hooks), `tick` 0, the RNG reseeded from `seed` (default `game.seed`, which it then becomes), input
+cleared (bindings kept), entity ids from 1 again, unpaused, clock stats zeroed, the start scene enters on
+the next step; feature `restart` hooks run last. Game services keep their caches (assets stay loaded);
+queued outgoing messages stay. Called inside a step, it happens at the end of that step.
+`game:restore(snapshot)` rebuilds the game from a snapshot (between steps only); see
+[hot reload](hot-reload.md). Recording and replay: [replay](replay.md).
 
 Fields: `config`, `size`, `rate` (steps/s), `dt` (`1/rate`), `tick` (steps run), `steps` (run by the last
 advance), `alpha` (leftover step fraction), `paused`, `seed`, `rng`, `controls` (the input state; scenes see
@@ -95,7 +108,8 @@ it as `self.input`), `layers`, `clock` (stats: `droppedMs`, `droppedSteps`, `beh
 (the last scene switch: `{op, from, to, tick, fade}`), `services`, `features` (per-feature state by name).
 
 One step: apply the pending scene switch (or enter the start scene) → apply queued input → feature
-`prestep` hooks → top scene's `step(dt)` → feature `poststep` hooks → drop removed entities → `tick += 1`.
+`prestep` hooks → top scene's `step(dt)` → feature `poststep` hooks → drop removed entities → `tick += 1`
+→ a restart requested during the step → the active recording or replay sees the step's end.
 
 ## Frame
 
@@ -120,7 +134,8 @@ camera feature turns them into screen coordinates in its `frame` or `draw` hook.
 
 HudNode: `{ kind = "text", key, text, at?, x?, y?, class?, … }` from `hud:text(key, text, opts)`; any other
 kind from `hud:node(kind, key, fields)`. `at` is one of `top-left`, `top`, `top-right`, `left`, `center`,
-`right`, `bottom-left`, `bottom`, `bottom-right`.
+`right`, `bottom-left`, `bottom`, `bottom-right`. All kinds (icon, group, panel, bar, button, toggle,
+slider) and menus: [HUD and menus](hud.md).
 
 ## Messages
 
@@ -144,11 +159,16 @@ own kinds (`audio`, `save`, `load`, `log`, `clock`, `reload`).
 	clock = { droppedMs, droppedSteps, behind },
 	transition = { op, from, to, tick, fade },
 	features = { [name] = … },
+	-- for game:restore:
+	scenes = { { name, params, state, entities = count } },  -- the whole stack, bottom first
+	refs = { { "scene", stackIndex, key, … } | { "entity", id, key, … } },  -- where entities became ids
+	ids = n,             -- the last entity id handed out
 }
 ```
 
 Plain data only: functions dropped, keys starting with `_` dropped, entities replaced by their id,
-cycles cut.
+cycles cut. `entities` lists the stack's live entities scene by scene, each in spawn order; `scenes[i].entities`
+says how many belong to scene `i`. `refs` is sorted. `input.axes` holds the last gamepad axis values.
 
 ## Extension registry
 
@@ -171,9 +191,19 @@ plunge.feature({          -- or require("./registry").feature from inside engine
 	frame = function(game, frame, state) end,        -- last word on the Frame
 	receive = function(game, msg, state) end,        -- every received message
 	snapshot = function(game, state) return data end,-- stored (as plain data) at snapshot.features[name]
+	restore = function(game, data, state) end,       -- game:restore: data = snapshot.features[name]
+	restart = function(game, state) end,             -- game:restart: back to the start state
 	methods = { game = {…}, scene = {…}, entity = {…}, hud = {…} },  -- new methods; names must be free
 })
 ```
+
+`restore` runs in `game:restore` after the scenes and entities are back (and their `spawn` hooks re-ran
+with the saved fields), and in replays right after the restart with the data `snapshot.features` held
+when the recording started (the stack is empty then; the start scene enters at the next step). Pair it
+with `snapshot`. `restart` resets the feature's game-level state that a new run must not inherit (forked
+RNG streams, game-level tweens, logs); per-scene state is already discarded by the scenes' exit. A
+`spawn` hook must accept the fields it produced itself: `game:restore` calls it with the entity's saved
+fields (e.g. a `sprite` table as it reads after spawning).
 
 Unknown keys, non-function hooks, duplicate names and method names that already exist are errors.
 Game services: call `game:service("audio", obj)` from the `game` hook; it becomes `game.audio` and

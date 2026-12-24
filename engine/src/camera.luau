@@ -324,6 +324,98 @@ local function wrap(state: any, layer: any, cam: any)
 	m[1], m[2], m[3], m[4], m[5], m[6] = z, 0, 0, z, ex, ey
 end
 
+local function targetId(cam: any): number?
+	local target = cam.target
+	return if target ~= nil and target.alive then target.id else nil
+end
+
+-- One camera as plain data (everything `load` needs).
+local function save(cam: any): any
+	local b = cam.bounds
+	local dz = cam.deadzone
+	local s = cam.shaking
+	local factors: { [string]: any } = {}
+	for layer, f in cam.factors do
+		factors[layer] = { f[1], f[2] }
+	end
+	local screen = {}
+	for name, on in cam.screen do
+		if on then
+			table.insert(screen, name)
+		end
+	end
+	table.sort(screen)
+	return {
+		x = cam.x,
+		y = cam.y,
+		zoom = cam.zoom,
+		bounds = if b then { x = b.x, y = b.y, w = b.w, h = b.h } else nil,
+		target = targetId(cam),
+		lerp = cam.lerp,
+		deadzone = if dz then { w = dz.w, h = dz.h } else nil,
+		offset = { x = cam.offset.x, y = cam.offset.y },
+		shaking = { amplitude = s.amplitude, ticks = s.ticks, total = s.total, x = s.x, y = s.y },
+		factors = factors,
+		screen = screen,
+	}
+end
+
+-- The live entity with `id`: in `inst` first, then the other scenes on the stack.
+local function entityById(state: any, inst: any, id: any): any
+	if type(id) ~= "number" then
+		return nil
+	end
+	for _, e in inst:each() do
+		if e.id == id then
+			return e
+		end
+	end
+	for _, other in state.scenes do
+		if other ~= inst then
+			for _, e in other:each() do
+				if e.id == id then
+					return e
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Puts saved camera data (from `save`) back onto a fresh camera.
+local function load(cam: any, saved: any, inst: any, state: any)
+	cam.x = tonumber(saved.x) or cam.x
+	cam.y = tonumber(saved.y) or cam.y
+	cam.zoom = tonumber(saved.zoom) or cam.zoom
+	local b = saved.bounds
+	cam.bounds = if type(b) == "table" then { x = b.x, y = b.y, w = b.w, h = b.h } else nil
+	cam.target = entityById(state, inst, saved.target)
+	cam.lerp = tonumber(saved.lerp) or 1
+	local dz = saved.deadzone
+	cam.deadzone = if type(dz) == "table" then { w = dz.w, h = dz.h } else nil
+	local off = saved.offset
+	if type(off) == "table" then
+		cam.offset.x, cam.offset.y = off.x, off.y
+	end
+	local ss = saved.shaking
+	if type(ss) == "table" then
+		local s = cam.shaking
+		s.amplitude, s.ticks, s.total, s.x, s.y = ss.amplitude, ss.ticks, ss.total, ss.x, ss.y
+	end
+	if type(saved.factors) == "table" then
+		table.clear(cam.factors)
+		for layer, f in saved.factors do
+			cam.factors[layer] = { f[1], f[2] }
+		end
+	end
+	if type(saved.screen) == "table" then
+		table.clear(cam.screen)
+		for _, name in saved.screen do
+			cam.screen[name] = true
+		end
+	end
+end
+
 registry.feature({
 	name = "camera",
 	order = 90,
@@ -377,20 +469,38 @@ registry.feature({
 			end
 		end
 	end,
-	snapshot = function(game: any, _state: any): any
+	-- The top scene's camera at a glance, plus every scene's camera in full (bottom first) for restore.
+	snapshot = function(game: any, state: any): any
 		local top = game:current()
 		local cam = if top then top.camera else nil
 		if cam == nil then
 			return nil
 		end
-		local target = cam.target
+		local scenes = {}
+		for i, inst in state.scenes do
+			scenes[i] = if inst.camera ~= nil then save(inst.camera) else false
+		end
 		return {
 			x = cam.x,
 			y = cam.y,
 			zoom = cam.zoom,
-			target = if target then target.id else nil,
+			target = targetId(cam),
 			shake = cam.shaking.ticks,
+			scenes = scenes,
 		}
+	end,
+	-- After game:restore rebuilt the stack (each scene got a fresh camera), put the saved ones back.
+	restore = function(_game: any, data: any, state: any)
+		if type(data) ~= "table" or type(data.scenes) ~= "table" then
+			return
+		end
+		for i, inst in state.scenes do
+			local saved = data.scenes[i]
+			local cam = inst.camera
+			if type(saved) == "table" and cam ~= nil then
+				load(cam, saved, inst, state)
+			end
+		end
 	end,
 	methods = {
 		scene = {

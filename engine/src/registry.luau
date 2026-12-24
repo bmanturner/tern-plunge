@@ -18,6 +18,8 @@ export type Feature = {
 	frame: ((game: any, frame: any, state: any) -> ())?, -- last word on the finished Frame
 	receive: ((game: any, msg: any, state: any) -> ())?, -- every message given to game:receive
 	snapshot: ((game: any, state: any) -> any)?, -- plain data stored at snapshot.features[name]
+	restore: ((game: any, data: any, state: any) -> ())?, -- game:restore: data = snapshot.features[name]
+	restart: ((game: any, state: any) -> ())?, -- game:restart: back to the start state
 	methods: {
 		game: { [string]: any }?,
 		scene: { [string]: any }?,
@@ -39,6 +41,8 @@ local HOOKS = {
 	"frame",
 	"receive",
 	"snapshot",
+	"restore",
+	"restart",
 }
 
 local KNOWN: { [string]: boolean } = { name = true, order = true, methods = true }

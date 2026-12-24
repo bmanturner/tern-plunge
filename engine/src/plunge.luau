@@ -26,12 +26,25 @@ export type Hud = hud.Hud
 export type Rng = rng.Rng
 
 -- Features (each module calls registry.feature{…} when loaded):
+local replay = require("./replay")
+require("./gamepad")
 local assets = require("./assets")
+local save = require("./save")
+require("./audio")
 require("./tween")
 require("./sprite")
+require("./animstates")
 require("./tilemap")
+require("./physics")
 require("./collide")
+require("./paths")
+require("./particles")
+require("./lighting")
+require("./menu")
 require("./camera")
+require("./planes")
+require("./post")
+require("./debugtools")
 
 local plunge = {
 	version = "0.1.0",
@@ -48,6 +61,14 @@ local plunge = {
 	input = input,
 	-- plunge.loadingScene(game, { next = "menu" }) -> a scene that preloads assets, then goes on
 	loadingScene = assets.loadingScene,
+	-- plunge.saveHost(run) -> an in-memory host answering save/load messages (tests, agents)
+	saveHost = save.memoryHost,
+	-- plunge.record(game, { every = 60 }) -> a recorder; rec:data() is plain data
+	record = replay.record,
+	-- plunge.replay(game, data) -> a replay run (steps, finish, verify)
+	replay = replay.replay,
+	-- plunge.hash(value) -> 16 hex digits over canonical JSON
+	hash = replay.hash,
 }
 
 return plunge

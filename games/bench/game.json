@@ -1,0 +1,11 @@
+{
+	"id": "plunge-bench",
+	"name": "Plunge Bench",
+	"version": "0.1.0",
+	"description": "Live-window bench: clock, relay, fit and sprite-load counters for the real-window check.",
+	"entry": "main.luau",
+	"blocks": [{ "id": "bench", "title": "Plunge Bench" }],
+	"images": ["assets/bench_dungeon.png"],
+	"files": ["assets/License.txt"],
+	"helper": true
+}

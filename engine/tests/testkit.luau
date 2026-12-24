@@ -96,6 +96,7 @@ walk(require("../src/rng"))
 walk(require("../src/plaindata"))
 walk(require("../src/headless"))
 walk(require("../src/registry"))
+walk(require("../src/restore"))
 
 local passed = 0
 local failed = 0

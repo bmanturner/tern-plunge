@@ -10,6 +10,7 @@ local entity = require("./entity")
 local scene = require("./scene")
 local hud = require("./hud")
 local plaindata = require("./plaindata")
+local restore = require("./restore")
 
 local game = {}
 
@@ -49,6 +50,8 @@ export type Game = {
 	receive: (self: Game, msg: { [string]: any }) -> (),
 	frame: (self: Game) -> any,
 	snapshot: (self: Game) -> { [string]: any },
+	restart: (self: Game, seed: any?) -> (),
+	restore: (self: Game, snap: { [string]: any }) -> (),
 	[string]: any,
 }
 
@@ -115,6 +118,12 @@ function game.new(config: { [string]: any }?): Game
 	self._layerByName = {} :: { [string]: any }
 	self._layerItems = {} :: { [string]: { any } }
 	self._hud = hud.new()
+	-- Recording/replay tap (replay.luau): { input(game, ev) -> bool, receive(game, msg) -> bool,
+	-- stepped(game) }; sees input and messages from outside a step (false drops them) and every step's end.
+	self._tap = nil
+	self._stepping = false -- inside step(): input and messages then come from the simulation itself
+	self._inner = false -- inside a tapped receive(): input its hooks make follows from the message
+	self._restart = nil -- a restart requested during a step: { seed = … }, done at the step's end
 	for _, f in registry.list do
 		local state = if f.game then (f :: any).game(self) else nil
 		self.features[f.name] = if state == nil then {} else state
@@ -247,6 +256,7 @@ end
 -- Runs exactly one fixed step, even while paused: pending scene switch, this step's input, feature
 -- prestep hooks, the top scene's step(dt), poststep hooks, removal of dead entities.
 function Methods.step(self: any)
+	self._stepping = true
 	applyPending(self)
 	self.controls:begin()
 	local stack = self._stack
@@ -270,6 +280,66 @@ function Methods.step(self: any)
 		end
 	end
 	self.tick += 1
+	self._stepping = false
+	local again = self._restart
+	if again ~= nil then
+		self._restart = nil
+		Methods.restart(self, again.seed)
+	end
+	local tap = self._tap
+	if tap ~= nil then
+		tap.stepped(self)
+	end
+end
+
+local function checkSeed(seed: any)
+	if
+		seed ~= nil
+		and type(seed) ~= "string"
+		and (type(seed) ~= "number" or seed ~= seed or seed == math.huge or seed == -math.huge)
+	then
+		error(`game:restart: seed must be a finite number or a string, got {tostring(seed)}`, 3)
+	end
+end
+
+-- Back to the start state: every scene exits (top first, with exit() and feature exit hooks), tick 0,
+-- the RNG reseeded from `seed` (default game.seed), input cleared (bindings kept), entity ids from 1,
+-- unpaused, clock stats zeroed; the start scene enters on the next step. Game services keep their
+-- caches; features reset their own game-level state in a `restart` hook. Queued outgoing messages
+-- stay. Called during a step, it happens at the end of that step.
+function Methods.restart(self: any, seed: any?)
+	checkSeed(seed)
+	if self._stepping then
+		self._restart = { seed = seed }
+		return
+	end
+	local stack = self._stack
+	while #stack > 0 do
+		exitScene(self, table.remove(stack))
+	end
+	self._pending = nil
+	if seed ~= nil then
+		self.seed = seed
+	end
+	self.rng:seed(self.seed)
+	self.tick, self.steps, self.alpha, self.paused = 0, 0, 0, false
+	local c = self.clock
+	c.acc, c.alpha, c.droppedMs, c.droppedSteps, c.behind = 0, 0, 0, 0, 0
+	self.controls:reset()
+	self.transition = nil
+	self._ids = 0
+	for _, f in registry.hooks.restart do
+		(f :: any).restart(self, self.features[f.name])
+	end
+end
+
+-- Rebuilds the scene stack, entities, RNG, tick, input and feature data from a game:snapshot() (hot
+-- reload). See docs/engine/hot-reload.md and restore.luau.
+function Methods.restore(self: any, snap: { [string]: any })
+	if self._stepping then
+		error("game:restore cannot run inside a step", 2)
+	end
+	restore.apply(self, snap)
 end
 
 -- Feeds real elapsed milliseconds; runs the whole fixed steps they cover (at most config.maxCatchUp,
@@ -281,10 +351,17 @@ function Methods.advance(self: any, ms: number): number
 		return 0
 	end
 	local n = clock.advance(self.clock, ms)
+	local ran = 0
 	for _ = 1, n do
 		Methods.step(self)
+		ran += 1
+		if self.paused then
+			-- a step paused the game: the remaining catch-up steps must not run
+			break
+		end
 	end
-	self.steps = n
+	self.steps = ran
+	n = ran
 	self.alpha = self.clock.alpha
 	return n
 end
@@ -305,6 +382,10 @@ end
 function Methods.input(self: any, ev: { [string]: any })
 	if type(ev) ~= "table" or type(ev.type) ~= "string" then
 		error("game:input needs an event table with a string `type`", 2)
+	end
+	local tap = self._tap
+	if tap ~= nil and not self._stepping and not self._inner and not tap.input(self, ev) then
+		return
 	end
 	self.controls:push(table.clone(ev))
 end
@@ -351,16 +432,25 @@ function Methods.receive(self: any, msg: { [string]: any })
 	if type(msg) ~= "table" or type(msg.kind) ~= "string" then
 		error("game:receive needs a message table with a string `kind`", 2)
 	end
+	local tap = self._tap
+	local tapped = false
+	if tap ~= nil and not self._stepping and not self._inner then
+		if not tap.receive(self, msg) then
+			return
+		end
+		tapped = true
+		self._inner = true
+	end
 	if msg.kind == "pad" then
 		if msg.button ~= nil then
-			Methods.input(self, {
+			self.controls:push({
 				type = "pad",
 				pad = msg.pad,
 				button = msg.button,
 				down = msg.down == true or msg.down == 1,
 			})
 		elseif msg.axis ~= nil then
-			Methods.input(self, { type = "padaxis", pad = msg.pad, axis = msg.axis, value = msg.value })
+			self.controls:push({ type = "padaxis", pad = msg.pad, axis = msg.axis, value = msg.value })
 		end
 	end
 	for _, f in registry.hooks.receive do
@@ -370,6 +460,9 @@ function Methods.receive(self: any, msg: { [string]: any })
 	local receive = if top then top.receive else nil
 	if type(receive) == "function" then
 		receive(top, msg)
+	end
+	if tapped then
+		self._inner = false
 	end
 end
 
@@ -471,12 +564,14 @@ function Methods.frame(self: any): any
 	return fr
 end
 
-local function sceneState(inst: any): { [string]: any }
+-- The scene's own fields as plain data. With `refs`, entity references are recorded as paths
+-- { "scene", index, key, … } (index: position on the stack, bottom first).
+local function sceneState(inst: any, refs: { any }?, index: number?): { [string]: any }
 	local out: { [string]: any } = {}
 	local hidden = inst._hidden
 	for k, v in inst do
 		if type(k) == "string" and not hidden[k] and string.sub(k, 1, 1) ~= "_" then
-			local c = plaindata.copy(v)
+			local c = if refs then plaindata.copyRefs(v, refs, { "scene", index, k }) else plaindata.copy(v)
 			if c ~= nil then
 				out[k] = c
 			end
@@ -491,14 +586,25 @@ function Methods.snapshot(self: any): { [string]: any }
 	local top = stack[#stack]
 	local names = {}
 	local entities = {}
-	for _, inst in stack do
+	local scenes = {}
+	local refs: { any } = {}
+	for i, inst in stack do
 		table.insert(names, inst.name)
+		local count = 0
 		for _, e in inst._list do
 			if e.alive then
-				table.insert(entities, plaindata.entity(e))
+				count += 1
+				table.insert(entities, plaindata.entity(e, refs))
 			end
 		end
+		table.insert(scenes, {
+			name = inst.name,
+			params = plaindata.copy(inst.params),
+			state = sceneState(inst, refs, i),
+			entities = count,
+		})
 	end
+	table.sort(refs, plaindata.pathLess)
 	local snap: { [string]: any } = {
 		tick = self.tick,
 		seed = self.seed,
@@ -508,6 +614,9 @@ function Methods.snapshot(self: any): { [string]: any }
 		stack = names,
 		state = if top then sceneState(top) else {},
 		entities = entities,
+		scenes = scenes,
+		refs = refs,
+		ids = self._ids,
 		rng = self.rng:state(),
 		input = self.controls:snapshot(),
 		clock = {

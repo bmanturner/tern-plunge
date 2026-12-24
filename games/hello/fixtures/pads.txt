@@ -1,0 +1,12 @@
+# Fake controller script for `plunge-helper --fake-pads games/hello/fixtures/pads.txt` (docs/engine/gamepad.md).
+# Lines are `@<ms> <pad line>`, times in ms after the host's `pads on`; each line is printed verbatim.
+# Connect, press and release A, push the left stick left (past the 0.5 threshold), let go, disconnect.
+@0    pad 0 connected Plunge Fake Pad
+@100  pad 0 button a 1
+@250  pad 0 button a 0
+@400  pad 0 axis lx -0.3
+@450  pad 0 axis lx -0.7
+@500  pad 0 axis lx -1
+@900  pad 0 axis lx -0.4
+@950  pad 0 axis lx 0
+@1200 pad 0 disconnected

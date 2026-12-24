@@ -1,0 +1,10 @@
+# Gamepad end to end: the helper runs with --fake-pads fixtures/pads.txt; the game's `pads on` starts
+# the replay, pad lines reach game:receive (HUD pad=…) and then the input (HUD dev=pad).
+size 1200 700
+palette "New Plunge Hello"
+key Enter
+expect-node "[data-text='x=160']"
+expect-node "[data-text^='pad=0 ']"
+wait 100
+expect-node "[data-text='dev=pad']"
+shot pads

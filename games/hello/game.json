@@ -4,5 +4,8 @@
 	"version": "0.1.0",
 	"description": "Plunge smoke game: a box you move with the arrow keys.",
 	"entry": "main.luau",
-	"blocks": [{ "id": "hello", "title": "Plunge Hello" }]
+	"blocks": [{ "id": "hello", "title": "Plunge Hello" }],
+	"files": ["fixtures"],
+	"helper": true,
+	"helperArgs": ["--fake-pads", "fixtures/pads.txt"]
 }

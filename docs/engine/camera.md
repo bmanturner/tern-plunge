@@ -93,8 +93,14 @@ virtual pixels, which is what the adapter's pointer events carry.
 
 ## Snapshot
 
-`snapshot.features.camera = { x, y, zoom, target = entityId?, shake = ticksLeft }` for the top scene's
-camera. The camera itself is not part of `snapshot.state`.
+`snapshot.features.camera = { x, y, zoom, target = entityId?, shake = ticksLeft, scenes = { … } }`: the top
+scene's camera at a glance, and in `scenes` every camera on the stack (bottom first) in full: `x, y, zoom,
+bounds, target, lerp, deadzone, offset, shaking, factors` (parallax) and `screen` (sorted screen-layer
+names). The camera itself is not part of `snapshot.state`.
+
+`game:restore(snapshot)` puts each scene's camera back from `scenes` (the follow target id becomes the
+restored entity), so a restored game draws and steps exactly like the original, shake included (its
+offsets come from the restored game RNG).
 
 ## Example
 

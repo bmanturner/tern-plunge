@@ -334,4 +334,51 @@ t.test("steady frames reuse the same item tables", function()
 	t.eq(again[2], clip(56, 26, 8, 8, 27, 24)) -- run3 (grid 4 at (29, 2)) after 20 steps
 end)
 
+-- A game whose scene leaves sprites in many states: mid-loop, ping-pong, finished hold, flipped,
+-- rotated, still, tinted and a timed tint still running.
+local function restorable(): any
+	local game = plunge.game()
+	game.assets:add("atlas", "hero", heroAtlas())
+	local level = game:scene("level")
+	function level.enter(self: any)
+		self:spawn("runner", { x = 10, y = 10, sprite = "hero/run" })
+		self:spawn("bouncer", { x = 20, y = 10, sprite = { atlas = "hero", anim = "run", mode = "pingpong", speed = 0.5 } })
+		self:spawn("dier", { x = 30, y = 10, sprite = "hero/die" })
+		self:spawn("flipped", { x = 40, y = 10, rotation = 0.5, sprite = { atlas = "hero", frame = "big", flipX = true, ox = 0 } })
+		self:spawn("still", { x = 50, y = 10, sprite = { atlas = "hero", frame = 8, tint = "red" } })
+		self.hit = self:spawn("hit", { x = 60, y = 10, sprite = { atlas = "hero", anim = "run", tint = "red" } })
+	end
+	function level.step(self: any, _dt: number)
+		if self.ticks == 25 then
+			self.hit:setTint("flash", 10)
+			self.hit:flip(nil, true)
+		end
+	end
+	return game
+end
+
+t.test("restore: a snapshot rebuilds the exact sprite state, and both games step identically", function()
+	local a = restorable()
+	local runA = plunge.headless(a)
+	runA:steps(30)
+	local snap = a:snapshot()
+	local hit = a._stack[1].hit
+	t.eq(hit.sprite.tint, "flash")
+	t.eq(hit.sprite.tintAfter, "red")
+
+	local b = restorable()
+	b:restore(snap)
+	t.eq(b:snapshot(), snap)
+	local runB = plunge.headless(b)
+	t.eq(runB:frame().layers, runA:frame().layers)
+	for _ = 1, 3 do
+		runA:steps(7)
+		runB:steps(7)
+		t.eq(b:snapshot(), a:snapshot())
+		t.eq(runB:frame().layers, runA:frame().layers)
+	end
+	t.eq(b._stack[1].hit.sprite.tint, "red") -- the timed flash ended in both
+	t.eq(b._stack[1]:first("dier").sprite.finished, true)
+end)
+
 t.done()

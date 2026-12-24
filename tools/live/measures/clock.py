@@ -1,0 +1,216 @@
+"""Live-window check of the adapter's clock, relay and fit on the bench block.
+
+Run by tools/live/live.py (never directly):
+  python3 tools/live/live.py --game bench --block "Plunge Bench" --measure clock
+
+`measure(session)` runs the seven checks of docs/engine/tern-adapter.md ("Live-window check") against
+the open bench block (games/bench) and returns a dict. Every input goes through `session.ctl`, which
+checks that the user is still idle before each input command; inspections pass `input_cmd=False`.
+Timing windows are real time: `perf mark`, 5 s, `perf since`, then the block's `.bench-status` line
+(`key=value` pairs, read with `tree`). Screenshots are only `shot` of our own window (skipped if the
+command is refused).
+
+Bench keys: 1 idle, 2 2000 sprites, 3 busy host 300 ms, 4 a timed silent `ping` per step, 5 heartbeat
+16 ms, 6 heartbeat 8 ms, r reset counters.
+"""
+import json
+import re
+import time
+
+WINDOW_S = 5.0
+SIZES = ((1000, 640), (1480, 900), (2000, 1200))
+
+
+def _json(out):
+    try:
+        return json.loads(out)
+    except ValueError:
+        return None
+
+
+def _find_text(obj):
+    """The first string in a `tree` reply that looks like the bench status line."""
+    if isinstance(obj, str):
+        return obj if "every=" in obj and "upd=" in obj else None
+    if isinstance(obj, dict):
+        obj = list(obj.values())
+    if isinstance(obj, list):
+        for v in obj:
+            t = _find_text(v)
+            if t:
+                return t
+    return None
+
+
+def status(session):
+    """The bench status as a dict of strings ({} if it could not be read)."""
+    code, out = session.ctl("tree", ".bench-status", input_cmd=False)
+    text = _find_text(_json(out)) if code == 0 else None
+    if text is None:
+        m = re.search(r"(tick=\S+(?:\s+[\w-]+=\S+)+)", out or "")
+        text = m.group(1) if m else ""
+    values = {}
+    for part in text.split():
+        if "=" in part:
+            k, v = part.split("=", 1)
+            values[k] = v
+    return values
+
+
+def _num(values, key):
+    try:
+        return float(values.get(key, ""))
+    except ValueError:
+        return None
+
+
+def _triple(values, key):
+    """'p50/p95/max' -> [p50, p95, max] floats, or None."""
+    parts = (values.get(key) or "").split("/")
+    try:
+        return [float(p) for p in parts] if len(parts) == 3 else None
+    except ValueError:
+        return None
+
+
+def _perf_summary(d):
+    if not isinstance(d, dict):
+        return None
+    out = {}
+    for k in ("frames", "seconds", "refreshHz", "present", "dropped", "displays", "settled"):
+        if k in d:
+            out[k] = d[k]
+    for k in ("cpu", "gpu", "update", "gap"):
+        v = d.get(k)
+        if isinstance(v, dict):
+            out[k] = {q: v.get(q) for q in ("p50", "p95", "max") if q in v}
+    return out
+
+
+def key(session, k, pause=0.05):
+    session.ctl("key", k)
+    time.sleep(pause)
+
+
+def window(session, name, seconds=WINDOW_S):
+    """Reset the counters, measure `seconds` of real time, return perf + status + derived rates."""
+    key(session, "r", 0.4)
+    session.ctl("perf", "mark", input_cmd=False)
+    time.sleep(seconds)
+    code, out = session.ctl("perf", "since", input_cmd=False)
+    perf = _perf_summary(_json(out)) if code == 0 else None
+    st = status(session)
+    host = _num(st, "host") or 0.0
+    secs = host / 1000.0 if host > 0 else seconds
+    rates = {}
+    for k in ("every", "upd", "beats", "hbeats", "relay-req", "relay-fired", "steps"):
+        v = _num(st, k)
+        if v is not None:
+            rates[k + "/s"] = round(v / secs, 2)
+    sim = _num(st, "sim")
+    count = _num(st, "count")
+    result = {
+        "perf": perf,
+        "status": st,
+        "rates": rates,
+        "sim/host": round(sim / host, 4) if sim is not None and host > 0 else None,
+        "count/host": round(count / host, 4) if count is not None and host > 0 else None,
+        "drawn/s": round(perf["frames"] / perf["seconds"], 2) if perf and perf.get("seconds") else None,
+    }
+    session.log("measure-window", name=name, simhost=result["sim/host"], rates=rates,
+                drawn=result["drawn/s"])
+    return result
+
+
+def shot(session, name):
+    """A shot of our own window, if the window accepts it; else recorded as skipped."""
+    code, out = session.ctl("shot", name, input_cmd=False)
+    return {"ok": code == 0, "reply": (out or "").strip()[:300]}
+
+
+def measure(session):
+    r = {}
+    session.ctl("perf", "on", input_cmd=False)
+    # focus the game box (a click inside the block), then start idle at P=16
+    session.ctl("click", ".pl-game")
+    time.sleep(0.3)
+    key(session, "1")
+    key(session, "5", 1.0)
+
+    # 1 + 2. idle at P=16 and P=8: callback rates, merged beats, t deltas, staleness, sim/host
+    r["idle_p16"] = window(session, "idle_p16")
+    key(session, "6", 1.0)
+    r["idle_p8"] = window(session, "idle_p8")
+    key(session, "5", 1.0)
+    for name in ("idle_p16", "idle_p8"):
+        st = r[name]["status"]
+        r[name]["dt_ms"] = _triple(st, "dt")
+        r[name]["stale_ms"] = _triple(st, "stale-ms")
+        sh = r[name]["sim/host"]
+        r[name]["pass_simhost"] = sh is not None and abs(sh - 1.0) <= 0.01
+
+    # 3. a timed ping on every step: relays requested/fired, beat -> host event delay, helper round trip
+    key(session, "4", 0.5)
+    w = window(session, "sound")
+    st = w["status"]
+    w["relay_ms"] = _triple(st, "relay-ms")
+    w["relay_beats"] = _triple(st, "relay-beats")
+    w["rtt_ms"] = _triple(st, "rtt-ms")
+    w["pass_relay_p95"] = w["relay_ms"] is not None and w["relay_ms"][1] < 33.0
+    r["sound"] = w
+
+    # 4. keys during relays: 30 presses 16 ms apart and one 500 ms hold, a shot during relays
+    key(session, "r", 0.4)
+    for _ in range(30):
+        session.ctl("key", "x")
+        time.sleep(0.016)
+    session.ctl("keydown", "x")
+    r["keys_shot"] = shot(session, "bench-relays")
+    time.sleep(0.5)
+    session.ctl("keyup", "x")
+    time.sleep(0.5)
+    st = status(session)
+    r["keys"] = {"kdx": st.get("kdx"), "kux": st.get("kux"), "relay-fired": st.get("relay-fired"),
+                 "pass": st.get("kdx") == "31" and st.get("kux") == "31"}
+    session.log("measure-keys", **r["keys"])
+
+    # 5. the same load with 2000 canvas sprites drawn from update
+    key(session, "2", 1.0)
+    w = window(session, "sprites")
+    w["relay_ms"] = _triple(w["status"], "relay-ms")
+    r["sprites"] = w
+    r["sprites_shot"] = shot(session, "bench-sprites")
+    key(session, "1", 0.5)
+
+    # 6. a 300 ms busy host handler: late skips, longest t gap (freeze), sim/host after it
+    key(session, "r", 0.5)
+    key(session, "3", 3.0)
+    st = status(session)
+    host = _num(st, "host") or 0.0
+    sim = _num(st, "sim")
+    r["busy"] = {"busy": st.get("busy"), "skips": st.get("skips"), "dt_ms": _triple(st, "dt"),
+                 "sim/host": round(sim / host, 4) if sim is not None and host > 0 else None}
+    session.log("measure-busy", **r["busy"])
+
+    # 7. window resize to three sizes: the fit follows, and a shot of each
+    fits = []
+    for w_, h_ in SIZES:
+        session.ctl("resize", str(w_), str(h_))
+        time.sleep(1.5)
+        st = status(session)
+        fits.append({"size": "%dx%d" % (w_, h_), "fit": st.get("fit"), "fitn": st.get("fitn"),
+                     "shot": shot(session, "bench-fit-%dx%d" % (w_, h_))})
+    r["fit"] = fits
+    session.log("measure-fit", fits=[(f["size"], f["fit"]) for f in fits])
+    if getattr(session.args, "size", None):
+        w_, h_ = session.args.size.split("x")
+        session.ctl("resize", w_, h_)
+
+    r["pass"] = {
+        "simhost_p16": r["idle_p16"]["pass_simhost"],
+        "simhost_p8": r["idle_p8"]["pass_simhost"],
+        "relay_p95_under_33ms": r["sound"]["pass_relay_p95"],
+        "keys_31": r["keys"]["pass"],
+        "fit_changes": len({f["fit"] for f in fits}) == len(fits),
+    }
+    return r

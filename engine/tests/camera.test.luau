@@ -311,8 +311,81 @@ t.test("snapshot holds x, y, zoom and the follow target id", function()
 		self.camera:follow(self.hero)
 	end)
 	local snap = game:snapshot()
-	t.eq(snap.features.camera, { x = 30, y = 40, zoom = 1, target = inst.hero.id, shake = 0 })
+	local c = snap.features.camera
+	t.eq({ c.x, c.y, c.zoom, c.target, c.shake }, { 30, 40, 1, inst.hero.id, 0 })
+	t.eq(#c.scenes, 1)
+	t.eq(c.scenes[1].target, inst.hero.id)
 	t.eq(snap.state.camera, nil, "the camera is not scene state")
+end)
+
+-- A level whose hero walks right under a following, clamped, zoomed, parallaxed camera, and a pause
+-- scene with its own shaking camera.
+local function makeRestoreGame(): any
+	local game = plunge.game({ layers = { "bg", "world", "ui" }, seed = 3 })
+	local level = game:scene("level")
+	function level.enter(self: any)
+		self.hero = self:spawn("hero", { x = 40, y = 100, rect = { w = 4, h = 4 } })
+		self:spawn("tree", { x = 300, y = 120, rect = { w = 8, h = 16 }, layer = "bg" })
+		local cam = self.camera
+		cam.zoom = 2
+		cam:clampTo(0, 0, 2000, 400)
+		cam:follow(self.hero, { lerp = 0.2, deadzone = { 16, 8 }, offset = { 4, -10 } })
+		cam:parallax("bg", 0.5, 0.25)
+		cam.screen.ui = nil
+		cam:shake(5, 30)
+	end
+	function level.step(self: any)
+		self.hero.x += 3
+	end
+	local pause = game:scene("pause")
+	pause.layers = { "world", "menu" }
+	function pause.enter(self: any)
+		self.camera:moveTo(100, 60)
+		self.camera:shake(2, 50)
+	end
+	return game
+end
+
+t.test("restore brings every scene's camera back; both games then step identically", function()
+	local a = makeRestoreGame()
+	for _ = 1, 12 do
+		a:step()
+	end
+	a:push("pause")
+	for _ = 1, 4 do
+		a:step()
+	end
+	local snap = a:snapshot()
+	local b = makeRestoreGame()
+	b:restore(snap)
+	t.eq(b:snapshot(), snap)
+
+	local level = b._stack[1]
+	local cam = level.camera
+	t.truthy(cam.target == level.hero, "the follow target is the restored game's entity")
+	t.eq(cam.zoom, 2)
+	t.eq(cam.bounds, { x = 0, y = 0, w = 2000, h = 400 })
+	t.eq(cam.deadzone, { w = 16, h = 8 })
+	t.eq(cam.offset, { x = 4, y = -10 })
+	t.eq(cam.lerp, 0.2)
+	t.eq(cam.factors.bg, { 0.5, 0.25 })
+	t.eq(cam.screen, { hud = true })
+	t.truthy(cam.shaking.ticks > 0)
+
+	for _, g in { a, b } do
+		for _ = 1, 3 do
+			g:step()
+		end
+		g:pop()
+		for _ = 1, 40 do
+			g:step()
+		end
+	end
+	t.eq(b:snapshot(), a:snapshot())
+	local fa, fb = a:frame(), b:frame()
+	for i = 1, 3 do
+		t.eq(fb.layers[i].items, fa.layers[i].items, `layer {i}`)
+	end
 end)
 
 t.test("bad arguments", function()

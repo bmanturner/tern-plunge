@@ -82,6 +82,21 @@ Review:
 - Open for the live check: ui.every rate, heartbeat cadence, relay delay, CSS transform crispness (spike found it
   crisp headless, brief says it blurs).
 
+### Cycle 2: adapter + features A (committed a5fb385)
+
+Checklist items that applied: builtins (lint now automatic); headless-vs-real timing (adapter's clock and relay
+numbers go to the live check); no other projects; no windows.
+
+Result (green): real adapter (`engine/tern/`: heartbeat, codec, outbox relay, panefit, canvassplit, host half
+with helper + kv saves; hello scenarios at three pane sizes, clock, save); features 3, 4, 6, 7, 9, 12 with unit
+tests and docs; `tools/live/live.py` (gated live runner, measures in `tools/live/measures/`).
+
+Review:
+- Every agent barred from running `luau-analyze` returned analyzer errors (same three traps) and one parse
+  error. Added the traps to `docs/design/architecture.md`; fix-up rounds cost ~1 min each, acceptable.
+- Registering camera broke other modules' tests that pinned raw layer items: camera now skips identity
+  wrappers. Registry test pinned an absolute feature index; made relative.
+
 ## Choices made alone
 
 - Layout, conventions, core seams and helper protocol: `docs/design/architecture.md`.
