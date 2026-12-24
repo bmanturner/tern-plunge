@@ -252,6 +252,23 @@ def ls_json(window=None):
     return d if isinstance(d, dict) and isinstance(d.get("sessions"), list) else None
 
 
+def ls_window(key):
+    """('ok', listing), ('gone', None) only on Tern's own `no window has key KEY` answer, else ('unknown', None)
+    (a timeout, another error, malformed JSON)."""
+    code, out, err = sh(["tern", "ls", "--json", "--window", key])
+    if code == 0:
+        try:
+            d = json.loads(out)
+        except ValueError:
+            d = None
+        if isinstance(d, dict) and isinstance(d.get("sessions"), list):
+            return "ok", d
+        return "unknown", None
+    if re.search(r"\bno window has key %s(;|$)" % re.escape(key), out + err, re.M):
+        return "gone", None
+    return "unknown", None
+
+
 def listing_ids(d):
     """Every (kind, id) in a `tern ls --json` reply: sessions, tabs, panes; ids found in parts whose shape we do
     not know (detached, parked) are added as ('any', id) so a leftover there still counts."""
@@ -782,9 +799,10 @@ class Session:
         window's key (block first, then the shell). These are daemon-side closes of our own panes; nothing
         goes to a window. A key that no longer resolves or a pane not verifiably ours is left alone (the
         leftover check then reports it). Returns the closed ids."""
-        lw = ls_json(self.window)
+        status, lw = ls_window(self.window)
         if lw is None:
-            self.log("close-after-exit", skipped="window key %r no longer resolves" % self.window)
+            # gone: nothing listed under it to close; unknown: never close blind (the leftover check fails)
+            self.log("close-after-exit", skipped="window key %r: %s" % (self.window, status))
             return []
         index = pane_index(lw)
         closed = []
@@ -846,7 +864,10 @@ class Session:
             return None
         listings = [d]
         if self.window is not None:
-            dw = ls_json(self.window)
+            status, dw = ls_window(self.window)
+            if status == "unknown":
+                self.log("leftovers", window=self.window, listing="unknown")
+                return None
             if dw is not None:
                 listings.append(dw)
         ids = set()

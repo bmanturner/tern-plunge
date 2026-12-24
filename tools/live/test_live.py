@@ -80,6 +80,7 @@ class World:
         self.stubborn = False  # the window process ignores quit, terminate and kill
         self.signal_in_launch = None  # a signal delivered while the process is being created
         self.key_gone_after_quit = False  # our window's key stops resolving once it has exited
+        self.window_ls_after_quit = None  # 'timeout', 'malformed' or 'other-key': `ls --window 3` fails oddly
         self.shell_moves_after_quit = False  # our shell pane no longer looks like ours after the exit
         self.lock_after_wake = False
         self.socket_never = False  # the window never answers on its socket
@@ -243,7 +244,13 @@ class World:
         if cmd[1] == "ls":
             if "--window" in cmd:
                 if self.proc is None or (not self.alive and self.key_gone_after_quit):
-                    return 1, "", "no window 3"
+                    return 1, "", "tern: no window has key 3; window keys: , 5\n"
+                if not self.alive and self.window_ls_after_quit == "timeout":
+                    return 124, "", "timed out after 30s: tern ls --json --window 3"
+                if not self.alive and self.window_ls_after_quit == "malformed":
+                    return 0, '{"sessions": [', ""
+                if not self.alive and self.window_ls_after_quit == "other-key":
+                    return 1, "", "tern: no window has key 31; window keys: 31\n"
                 if self._armed:
                     self._armed = False
                     with open(self.logf, "a") as f:
@@ -510,6 +517,31 @@ class LiveTest(unittest.TestCase):
                 self.assertIn(left, r["facts"]["leftover"])
                 self.assertIn("Needs the user", r["progress_line"])
                 self.assertTrue(any("left something behind" in n for n in self.w.notes))
+
+    def test_window_listing_failures_are_unknown_not_gone(self):
+        for mode in ("timeout", "malformed", "other-key"):
+            with self.subTest(mode=mode):
+                self.tearDown_world()
+                self.w.window_ls_after_quit = mode
+                self.w.prompt_at_launch = True
+                self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+                self.assertEqual(self.w.closes(), [])  # never closed blind
+                r = self.report()
+                self.assertIsNone(r["facts"]["leftover"])
+                self.assertIn("leftover check failed (tern ls)", r["needs_user"])
+                self.assertTrue(any("left something behind" in n for n in self.w.notes))
+
+    def test_the_exact_no_window_answer_counts_as_gone(self):
+        self.w.key_gone_after_quit = True
+        self.w.prompt_at_launch = True
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertEqual(self.w.closes(), [])
+        r = self.report()
+        # the listing is known: what the daemon kept (detached here) is reported as ours, not as unknown
+        self.assertIsNotNone(r["facts"]["leftover"])
+        self.assertIn("pane:102", r["facts"]["leftover"])
+        self.assertNotIn("leftover check failed (tern ls)", r["needs_user"])
+        self.assertEqual(live.ls_window("4")[0], "unknown")  # a world where key 4 lists fine is not 'gone'
 
     def test_user_coming_back_mid_measure_aborts_before_the_next_input(self):
         self.w.idle_after_open = 59.0  # any idle under 60 s is the user, whatever happened before
