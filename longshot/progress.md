@@ -137,6 +137,23 @@ Review:
   top of demo scenarios. Real hot reload has the same up-to-1 s rollback (documented in hot-reload.md).
 - "Watch replay" is unavailable after a hot reload until the next run (recordings are not in snapshots).
 
+### Cycle 5: live check preparation (commits 44f5f67 … latest)
+
+Checklist items that applied: live-Tern rules (all of the brief's real-window section); new item "independent
+review before the first live run" (added this cycle after the first review).
+
+- An independent reviewer audited `tools/live/live.py` before it ever ran and found it unsafe (could close
+  panes on abort, no quota or lock, a sound path at full gain for demos). The idle-gated launcher had been
+  started; it was stopped before the gate ever opened (the user was active the whole time; `out/live/` never
+  existed). Four review rounds later the runner fails closed: abort sends only `quit`; verified ownership of
+  exactly two panes; per-command focus + prompt checks; link-pending unlink; quota (20) and lock in
+  `out/live/`; own window process tracked and only that child terminated; a sleeping display is woken and
+  idle must then climb with the clock; frozen package capped at `--max-gain 0.2`; `tools/live/test_live.py`.
+- The same review found adapter issues (outbox could drop helper setup lines, stale input after remount,
+  blur after advance, restart snapshot schedule, encode error dropping saves, no idle staleness samples,
+  HUD bar value) and an audio resync gap after hot reload. All fixed with tests.
+- The live session is now waiting for an idle window (`tools/live/when_idle.sh`, checks every 60 s).
+
 ## Choices made alone
 
 - Layout, conventions, core seams and helper protocol: `docs/design/architecture.md`.
