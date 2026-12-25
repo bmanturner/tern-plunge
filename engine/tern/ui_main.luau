@@ -131,7 +131,7 @@ local game = (require("../../games/hello/main") :: any) :: Game -- plunge:game
 local STAGE = "stage"
 local BOX = "game"
 local STACK = "pl-stack"
-local PILL = "pl-paused" -- the "paused" pill, shown while the game is auto-paused (no focus)
+local PILL = "pl-paused" -- the "paused" pill (bottom HUD anchor), shown while auto-paused (no focus)
 local RELAY_A, RELAY_B = "pl-ra", "pl-rb"
 local SENSOR_GROW, SENSOR_SHRINK = "pl-sc", "pl-ss"
 local WATCHDOG_MS = 16 -- ui.every's smallest delay
@@ -956,11 +956,9 @@ local function mount(ui: UI, model: Model)
 		ui.el("pl-hud-" .. p, "pl-hud", "div")
 		ui.classes("pl-hud-" .. p, "pl-corner pl-" .. p)
 	end
-	ui.el(PILL, BOX, "div")
-	ui.classes(PILL, "pl-paused")
-	ui.el(PILL .. "/t", PILL, "span")
-	ui.classes(PILL .. "/t", "pl-pill")
-	ui.text(PILL .. "/t", "paused")
+	ui.el(PILL, CORNER.bottom, "div") -- CSS stacks it above the game's own bottom pills
+	ui.classes(PILL, "pl-pill pl-paused")
+	ui.text(PILL, "paused")
 	applyFit(ui)
 
 	for _, e in { "keydown", "keyup", "pointerdown", "pointermove", "pointerup", "wheel", "focus", "blur" } do

@@ -1,19 +1,24 @@
-# A Tern scenario (`plunge test` runs it headless): open the game from the palette, walk the knight up
-# and to the right, and take a picture (in .plunge/shots/). Commands: `tern help dev`.
+# A Tern scenario (`plunge test` runs it headless). It checks only that the game opens from the palette
+# and runs; then it presses a few keys and saves a picture to look at (.plunge/shots/play/play.png).
+# It does not check the rules or where things end up: green here does not mean the game played as
+# intended. It waits on nothing your edits change (no HUD text).
+# The rules are checked in tests/topdown.test.luau. Scenario commands: `tern help dev`.
 size 1600 1000
 # Tern reloads a freshly loaded game once, just after loading it: wait that out before opening the block.
 ready
 run "sleep 2; clear" done
 palette "New {{name}}"
 key Enter
+# the game box is mounted and stepping
 expect-node "[data-loaded]"
+expect-node "[data-tick]"
 wait 500
-expect-node "[data-text='×0']"
+# some input, so the picture shows the game moving
 keydown ArrowUp
-wait 500
+wait 400
 keyup ArrowUp
 keydown ArrowRight
-wait 600
+wait 400
 keyup ArrowRight
-wait 200
+wait 300
 shot play

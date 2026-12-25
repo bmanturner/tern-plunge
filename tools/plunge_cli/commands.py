@@ -333,7 +333,9 @@ def cmd_test(ctx, args, out):
         out.progress("  running %d scenario(s) headless…" % len(scenarios))
         code, o, e = run([ctx.tool("tern"), "plugin", "test", test_build] + scenarios + ["--out", shots_dir],
                          cwd=game.dir, timeout=900)
-        shots = sorted(glob.glob(os.path.join(shots_dir, "**", "*.png"), recursive=True))
+        # light-theme shots first, then the -dark ones
+        shots = sorted(glob.glob(os.path.join(shots_dir, "**", "*.png"), recursive=True),
+                       key=lambda p: (p.endswith("-dark.png"), p))
         if code == 0:
             step("tern", True, "%d scenario(s), %d shot(s)" % (len(scenarios), len(shots)))
         else:
@@ -344,8 +346,11 @@ def cmd_test(ctx, args, out):
         raise CliError("tests-failed", "%d of %d step(s) failed: %s" % (
             len(failed), len(steps), ", ".join(s["name"] for s in failed)), extra={"steps": steps, "shots": shots})
     out.result({"steps": steps, "shots": shots})
-    if shots:
-        out.say("Shots: %s" % display_path(shots_dir))
+    light = [display_path(p) for p in shots if not p.endswith("-dark.png")]
+    if len(light) == 1:
+        out.say("Shots: %s" % light[0])
+    elif light:
+        out.say("Shots:\n" + "\n".join("  " + p for p in light))
     out.say("All green. Next: plunge play %s" % cmd_ref(game))
 
 
@@ -383,7 +388,26 @@ def cmd_list(ctx, args, out):
             out.say("  %-20s %s plunge play --demo %s" % (d["name"], "linked  " if d["linked"] else "        ",
                                                            d["demo"]))
     if games:
-        out.say("Next: plunge play %s" % cmd_ref(Game(ctx, games[0]["dir"])))
+        out.say(list_hint(ctx, games[0]))
+
+
+def list_hint(ctx, g):
+    """One line that fits the most recent game's state."""
+    game = Game(ctx, g["dir"])
+    ref = cmd_ref(game)
+    main = display_path(g["main"])
+    if g["status"] == "error" and g["error"]:
+        e = g["error"]
+        where = display_path(game.path(e["file"])) if e.get("file") else main
+        if e.get("file") and e.get("line"):
+            where += ":%d" % e["line"]
+        return "Next: fix %s (%s)%s" % (where, e.get("message") or "build failed",
+                                         "; it rebuilds on save" if g["watching"] else ", then plunge play %s" % ref)
+    if g["watching"]:
+        return "Next: edit %s; it reloads on save" % main
+    if g["linked"]:
+        return "Next: edit %s, then plunge play %s to rebuild on save" % (main, ref)
+    return "Next: plunge play %s" % ref
 
 
 # --- setup / doctor --------------------------------------------------------------------------------

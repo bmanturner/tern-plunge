@@ -412,6 +412,28 @@ class Play(Sandboxed):
         self.assertNotIn("plunge-moon-miner", self.tern_ids())
         self.assertFalse(os.path.exists(os.path.join(self.env["TERN_CONFIG_DIR"], "plugins", "plunge-moon-miner.path")))
 
+    def test_list_hint_fits_the_state(self):
+        game_dir = self.fixture()
+
+        def hint():
+            return self.plunge("list")[1].strip().splitlines()[-1]
+        self.plunge_json("new", "Zed")  # never played: listed after box once box is played
+        self.plunge_json("play", game_dir, "--once")
+        self.assertEqual(hint(), "Next: edit ./box/main.luau, then plunge play box to rebuild on save")
+        self.plunge_json("play", game_dir, "--detach")
+        self.assertTrue(wait_for(lambda: _state(game_dir)["status"] == "ok"))
+        self.assertEqual(hint(), "Next: edit ./box/main.luau; it reloads on save")
+        self.plunge_json("stop", game_dir)
+        self.assertEqual(hint(), "Next: plunge play box")
+        main = os.path.join(game_dir, "main.luau")
+        with open(main) as f:
+            lines = f.read().splitlines()
+        lines[4] = "local SPEED = = 120"
+        with open(main, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        self.plunge_json("play", game_dir, "--once", code=1)
+        self.assertRegex(hint(), r"^Next: fix \./box/main\.luau:5 \(.+\), then plunge play box$")
+
     def test_stop_all(self):
         a = self.fixture(name="a", slug="aa")
         b = self.fixture(name="b", slug="bb")
@@ -483,10 +505,16 @@ class List(Sandboxed):
 class Test(Sandboxed):
     def test_all_steps_and_shots(self):
         game_dir = self.fixture()
+        _rc, out, _err = self.plunge("test", "box")
+        self.assertIn("Shots: ./box/.plunge/shots/open/open.png\n", out)
+        self.assertNotIn("-dark", out)
         body = self.plunge_json("test", game_dir)
         self.assertEqual([s["name"] for s in body["steps"]], ["analyze", "unit tests/box.test.luau", "build", "tern"])
         self.assertTrue(all(s["ok"] for s in body["steps"]))
         self.assertTrue(body["shots"])
+        dark = [s.endswith("-dark.png") for s in body["shots"]]
+        self.assertEqual(dark, sorted(dark), "light-theme shots come first")
+        self.assertIn(False, dark)
         for shot in body["shots"]:
             self.assertTrue(shot.startswith(os.path.join(game_dir, ".plunge", "shots")), shot)
             self.assertTrue(os.path.isfile(shot))

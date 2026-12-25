@@ -319,8 +319,8 @@ t.test("a real blur auto-pauses with the pill; focus back resumes and tells the 
 	beats(u, m, 1)
 	t.eq(game.autoPaused, true)
 	t.eq(u.attrs["stage data-paused"], "auto", "the pill shows")
-	t.eq(u.texts["pl-paused/t"], "paused")
-	t.eq(u.parents["pl-paused"], "game")
+	t.eq(u.texts["pl-paused"], "paused")
+	t.eq(u.parents["pl-paused"], "pl-hud-bottom", "in the bottom anchor, clear of the play area's middle")
 	local tick0 = game.tick
 	beats(u, m, 10)
 	t.eq(game.tick, tick0, "no steps without focus")

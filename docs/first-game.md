@@ -107,12 +107,13 @@ $ plunge test moon-miner
 ✓ build  built
   running 1 scenario(s) headless…
 ✓ tern  1 scenario(s), 2 shot(s)
-Shots: ./moon-miner/.plunge/shots
+Shots: ./moon-miner/.plunge/shots/play/play.png
 All green. Next: plunge play moon-miner
 ```
 
-The shots are screenshots from the headless run (`play.png`, `play-dark.png`): a quick look without
-playing.
+The shot is a screenshot from the headless run (a dark-theme `play-dark.png` sits beside it): a quick look
+without playing. Green means the game opens and runs; the rules your game should keep live in
+`tests/platformer.test.luau`.
 
 That's your game, changed, tested and running. Ten minutes.
 

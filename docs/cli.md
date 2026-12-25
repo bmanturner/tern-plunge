@@ -128,13 +128,15 @@ plunge test [DIR] [--no-tern]
 2. each `tests/*.test.luau` with `luau`, run from the game folder;
 3. a build into `.plunge/test-build`;
 4. the `tests/*.txt` scenarios headless with `tern plugin test` (no window, nothing linked); screenshots
-   go to `.plunge/shots/`. `--no-tern` skips this step.
+   go to `.plunge/shots/<scenario>/<shot>.png` (and `<shot>-dark.png` for the dark theme), and `test`
+   prints the light-theme ones. `--no-tern` skips this step.
 
 Every step runs even when an earlier one failed (but the scenarios need the build).
 
 `--json`: `{"ok": true, "steps": [{"name": "analyze", "ok": true, "detail": "3 file(s)"}, ...], "shots":
-["/abs/.plunge/shots/open/open.png", ...]}`. When a step fails: exit 1, code `tests-failed`, with `steps`
-and `shots` beside `error`.
+["/abs/.plunge/shots/open/open.png", ..., "/abs/.plunge/shots/open/open-dark.png", ...]}` (every PNG,
+light-theme ones first). When a step fails: exit 1, code `tests-failed`, with `steps` and `shots` beside
+`error`.
 
 ## list
 
@@ -144,7 +146,8 @@ plunge list [--all]
 
 Your games: the games folder's (`plunge config games-dir`) plus every game `new` or `play` touched,
 wherever it lives. Most recently played first, then the never-played ones by name. Games whose folder is
-gone drop off. `--all` adds the demos.
+gone drop off. `--all` adds the demos. The last line says what to do next with the most recent game:
+play it, edit it, or fix the file and line its build stopped at.
 
 `--json`: `{"ok": true, "gamesDir": "/Users/you/Plunge", "games": [...], "demos": [...]}` (`demos` only
 with `--all`).

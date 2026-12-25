@@ -214,10 +214,12 @@ def display_path(path):
     """`./moon-miner` under the current folder, `~/…` under home, else absolute."""
     path = os.path.abspath(path)
     cwd = os.getcwd()
-    if path == cwd:
-        return "."
-    if path.startswith(cwd + os.sep):
-        return "./" + os.path.relpath(path, cwd)
+    # /var → /private/var and friends: compare real paths too
+    for p in (path, os.path.realpath(path)):
+        if p == cwd:
+            return "."
+        if p.startswith(cwd + os.sep):
+            return "./" + os.path.relpath(p, cwd)
     home = os.path.expanduser("~")
     if path.startswith(home + os.sep):
         return "~/" + os.path.relpath(path, home)

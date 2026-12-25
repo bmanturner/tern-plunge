@@ -240,16 +240,13 @@
 	white-space: pre;
 }
 
-/* Auto-pause: a "paused" pill in the middle of the game box while the pane has no focus (the stage's
-   data-paused is "auto"; a pause the game made itself shows its own UI). Hint-pill ink for legibility. */
-.pl-paused {
+/* Auto-pause: a "paused" pill in the bottom HUD anchor while the pane has no focus (the stage's
+   data-paused is "auto"; a pause the game made itself shows its own UI). `order` stacks it above the
+   game's own bottom pills, the margin clears hints a game nudges up (`y` up to -6). Hint-pill ink. */
+.pl-pill.pl-paused {
 	display: none;
-	position: absolute;
-	inset: 0;
-	z-index: 100001;
-	align-items: center;
-	justify-content: center;
-	pointer-events: none;
+	order: -1;
+	margin-bottom: calc(6px * var(--s, 1));
+	background: rgb(10 8 16 / 78%);
 }
-.pl-root[data-paused="auto"] .pl-paused { display: flex; }
-.pl-paused > .pl-pill { background: rgb(10 8 16 / 78%); }
+.pl-root[data-paused="auto"] .pl-pill.pl-paused { display: block; }

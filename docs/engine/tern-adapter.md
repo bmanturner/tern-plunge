@@ -185,7 +185,8 @@ unless its config has `pauseOnBlur = false` ([core](core.md#pause-on-focus-loss)
 the click or key that brings focus back also lands; only an auto-pause ends, a pause the game made
 stays. The pause state goes to the host on the next send (an event's own `ui.send` when focus returns),
 so the host's heartbeat slows to its paused rate and speeds up again at once. While `data-paused="auto"`,
-the game box shows a "paused" pill in its middle (`.pl-paused`: a HUD pill on hint-pill ink, scaled with
+the bottom HUD anchor shows a "paused" pill, stacked above the game's own bottom pills (`.pl-paused`:
+CSS `order: -1` and a 6 px bottom margin that clears hints nudged up by `y`; a HUD pill on hint-pill ink, scaled with
 `--s`); a pause the game made shows only its own UI.
 
 Measured headless (`tern plugin test`, Tern 1.0.4): clicking another pane sends `blur` (and `focusout`) to

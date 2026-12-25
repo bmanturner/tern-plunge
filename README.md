@@ -4,7 +4,7 @@ Little pixel games that live in a [Tern](https://tern.sh) pane, and the 2D engin
 demo between builds, or make a game from a starter and change it while it runs: save, and it picks up
 where you left off.
 
-![The Plunge launcher: demos to play, your games, and the 10-minute tutorial](longshot/approved/launcher-mock/shots/01-first-run.png)
+![The Plunge launcher: demos to play, your games, and the 10-minute tutorial](docs/images/launcher.png)
 
 ## Try it
 

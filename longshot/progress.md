@@ -5,7 +5,20 @@ A fresh session resumes from this file, `brief.md`, `checklist.md` and the contr
 
 ## Status
 
-Cycle 1 (foundations) in progress.
+Cycles 1–2 done (2026-12-24 ~18:30): CLI, build anywhere, engine (auto-pause, tiny palette), four starters,
+launcher (18 headless scenarios, real CLI in the sandbox), docs (README, tutorial, CLI page, American English),
+`tools/test.py` steps `starters` and `launcher` (ALL PASSED, 224 s), `tools/fresh_clone.py --worktree`
+(both runs pass). Cycle 3 in progress: newcomer round 1 + agent-prompt test running; launcher fix (new game
+rendered unstyled in flow shot 14; code pane opened below instead of beside) in progress; finish review next.
+
+Criteria ledger:
+1. CLI: done (27 unit tests; `--help` lists all).
+2. Fresh clone: `tools/fresh_clone.py` passes with and without cargo (worktree mode; rerun from HEAD at the end).
+3. Launcher headless: 18 scenarios, every mock state + new states + flows (`out/launcher/shots/`); open: shot 14.
+4. Real window: not yet.
+5. Newcomer: round 1 running. Agent prompt: round 1 running.
+6. Finish review: not yet.
+7. One command: ALL PASSED (with starters and launcher steps).
 
 - Run started 2026-12-24 17:30. Credential checks: `git ls-remote origin` OK; `cargo 1.100.1` OK; `luau` at
   `/opt/homebrew/bin/luau` (it has no `--version` flag; `which luau` is the check).
@@ -31,6 +44,17 @@ Cycle 1 (foundations) in progress.
 4. **Live**: real-window session(s) per the brief (reviewed script first).
 5. **Final report.**
 
+## Ground facts found in this job
+
+- Tern 1.0.4 headless runs the window half; `cx:new_block(kind, nil, "over", {target = pane})` opens a block
+  of a plugin `plugins load` brought in; `cx:open("file://…#L42", "beside")` opens at a line.
+- A window-half `cx.hosts:send` poll to a host half that a reload retires is never answered and its timeout
+  never fires (headless): the launcher polls with 5 s and a watchdog.
+- `plugins load` restarts open blocks without their saved state; a package-folder change (real reload) keeps it.
+- The `tern` CLI cannot open a plugin block (only files, or commands), so `plunge play` prints the palette row.
+- Focus: clicking another pane or opening the palette blurs the bundle; window-focus changes send nothing
+  headless (real-window check pending).
+
 ## Checklist items applied
 
 - Cycle 1: sandbox for anything that links (wrote `tools/sandbox.py`: env built from nothing, tool-link
@@ -40,6 +64,18 @@ Cycle 1 (foundations) in progress.
   outliving reloads, all in the contract); Tern manual only as design source; American English; headless
   scenarios wait out the one-time package reload; docs checked before claiming a missing API
   (`cx.hosts:send` long-poll for host → window, found in `reference/api-window`).
+- Cycle 2: commit binaries (`take()` after commits — the new item from cycle 1); testers run only through a
+  sandbox wrapper script; integration test runs once at the end.
+
+## Review of cycles 1–2
+
+- Starters' PNGs were left out of the first commit (commit namespace leaves binaries unrecorded) → checklist.
+- The agent-prompt tester was spawned with the prompt cut off (inline paste forgotten) → sent the file path;
+  checklist: give testers exact material as files.
+- The contract's 600 s poll was wrong (polls lost on reload never time out); the launcher agent found it
+  headless and the contract now says 5 s + watchdog.
+- The launcher had 22 strict type errors until the integration step analyzed it; now `tools/test.py` covers
+  launcher Luau, so no checklist item.
 
 ## Choices made alone (for the user's review)
 
@@ -61,7 +97,24 @@ Cycle 1 (foundations) in progress.
 
 ## Taste for the user to look at (nothing waits on it)
 
-(filled as made: starter content and art, the tiny palette, tutorial wording, the agent prompt)
+- Starters (`starters/*/main.luau`, shots in `out/starters/`): blank (alien on a crate, one line of text),
+  topdown (knight, 5 potions, a chest, a wandering slime that sends you back; potions because Tiny Dungeon
+  has no coin), platformer (12 coins, a walker you can stomp, a pit, a flag), tiny (160×90, moon, bat,
+  fireflies to catch; art is three Kenney tiles recolored to the palette). All `--!strict`, so typos like
+  `speeed` show as build errors in the launcher.
+- Tiny palette (`engine/src/palettes.luau`, `docs/engine/tiny.md`): night `#1c1a2b`, slate `#3d3b54`, stone
+  `#7a7893`, paper `#f1ecdf`, wine `#6b2a3f`, red `#d0453a`, orange `#ee8a3a`, gold `#f4d35e`, skin `#f0b48a`,
+  bark `#8a5236`, forest `#2f5d3a`, grass `#4fa44a`, lime `#a8d85a`, navy `#2a3f7a`, blue `#3f86d0`, sky `#8fd3ee`.
+  At 160×90 the HUD text is twice as large relative to the screen (kept short).
+- Auto-pause pill: lowercase "paused", centered, darker ink, no veil. Games also pause while the command
+  palette is open, and right after New/E (the code pane takes focus); a click or key resumes.
+- Launcher additions to the mock: folder step ("GAMES GO IN", "Where your games live.", "Enter keep"), name
+  errors ("Type a name first.", "That folder exists.", "Start with a letter.", "That name is taken."), the
+  problem line ("Can't run plunge. Try plunge doctor"), "Building <name>" with counting dots, a "building"
+  badge on rows; the build error is the real `luau-analyze` text (can wrap to 3 lines).
+- Tutorial `docs/first-game.md` (Moon Miner, platformer: RUN 100 → 160, add a coin, fix the coin test) and
+  README; agent prompt `docs/agent-prompt.md` (opens with the mock's lines).
+- CLI wording (✓ / ✗ / · lines, "Next: …" hints).
 
 ## Needs the user
 
