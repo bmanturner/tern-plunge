@@ -125,7 +125,7 @@ end
 
 local function colour(v: any, what: string): string?
 	if v ~= nil and type(v) ~= "string" then
-		error(`planes: {what} must be a colour string, got {tostring(v)}`, 0)
+		error(`planes: {what} must be a color string, got {tostring(v)}`, 0)
 	end
 	return v
 end
@@ -190,7 +190,7 @@ end
 
 -- Perspective planes ------------------------------------------------------------------------------------
 
--- The view basis: focal length F (px), forward (fx, fy), right (rx, ry), screen centre x, horizon row,
+-- The view basis: focal length F (px), forward (fx, fy), right (rx, ry), screen center x, horizon row,
 -- and the side of the horizon the plane is on (+1 floor: below, -1 ceiling: above).
 -- Angle 0 looks toward -y (up the map); positive angles turn clockwise (toward +x).
 local function basis(p: any): (number, number, number, number, number, number, number, number)

@@ -3,7 +3,7 @@ local t = require("./testkit")
 local panefit = require("../tern/panefit")
 t.guard(panefit)
 
-t.test("the largest whole scale that fits, centred on whole px (spike measurements)", function()
+t.test("the largest whole scale that fits, centered on whole px (spike measurements)", function()
 	local f = panefit.new(320, 180)
 	local cases = {
 		{ 596, 659, 1, 138, 239 },

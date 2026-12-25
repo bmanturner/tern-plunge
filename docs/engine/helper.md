@@ -62,13 +62,13 @@ one sent.
   32-bit float at the file's own rate. Mono files play on both sides; files with more than two channels
   keep the first two.
 - Mixer: up to 128 effect voices (one more replaces the oldest), linear-interpolation resampling to the
-  device rate (this also gives pitch), balance panning (centre is full level on both sides), one music
+  device rate (this also gives pitch), balance panning (center is full level on both sides), one music
   track plus tracks still fading out.
 - Output: the default output device through `cpal` (CoreAudio on macOS), requesting a 256-frame buffer
   (about 5 ms at 48 kHz; the device default if refused). Mixing runs inside the device callback; commands
   reach it through a channel it polls without blocking and take effect at the next buffer.
 - Gain: `out = max_gain * soft_clip((sfx * vol_sfx + music * vol_music) * min(vol_master, max_gain) / max_gain)`.
-  `soft_clip` is exact below 0.8 and bends smoothly towards 1 above, so the output never exceeds
+  `soft_clip` is exact below 0.8 and bends smoothly toward 1 above, so the output never exceeds
   `max_gain`. `--max-gain <0..1>` (default 1) sets that cap; automated live checks use 0.2.
 
 ## Command-line options and test modes

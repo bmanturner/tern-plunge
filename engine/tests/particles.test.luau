@@ -133,7 +133,7 @@ t.test("fade shrink: the size falls linearly with the life left; circles are rou
 	t.eq(list[2], { "rect", 39, 19, 2, 2, fill = "#ffffff", radius = 1 })
 end)
 
-t.test("fade alpha / both: 8-digit hex inks from the colour, one lookup per particle", function()
+t.test("fade alpha / both: 8-digit hex inks from the color, one lookup per particle", function()
 	local run, sc, game = start({
 		particles = {
 			ghost = { life = 10 / 60, size = 4, color = "#ff0000", fade = "alpha" },
@@ -157,7 +157,7 @@ t.test("fade alpha / both: 8-digit hex inks from the colour, one lookup per part
 	game.assets:add("atlas", "fx", fxAtlas())
 	t.errors(function()
 		sc.particles:define("bad", { color = "--accent", fade = "alpha" })
-	end, "needs #hex colours")
+	end, "needs #hex colors")
 	t.errors(function()
 		sc.particles:define("bad", { sprite = "fx/spark", fade = "both" })
 	end, "can only shrink")

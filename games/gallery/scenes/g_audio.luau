@@ -1,5 +1,5 @@
 --!strict
--- Feature 10, audio: Space plays a click (with pitch variance), X a laser panned left/centre/right in
+-- Feature 10, audio: Space plays a click (with pitch variance), X a laser panned left/center/right in
 -- turn, M starts and stops the jingle as music, ↑/↓ change the master volume. Every call becomes a
 -- helper protocol line; the HUD shows the last lines sent (audio.log) and the last lines the helper sent
 -- back (`loaded click …` once it decoded the file). The gallery runs its helper with --max-gain 0, so

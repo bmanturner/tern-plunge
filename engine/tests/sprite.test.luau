@@ -53,7 +53,7 @@ local function clip(x: number, y: number, w: number, h: number, ix: number, iy: 
 	return { "clip", x, y, w, h, { { "image", ix, iy, 64, 40, token or "sheet" } } }
 end
 
-t.test("grid frames: clip around the offset sheet, centred, integer-snapped", function()
+t.test("grid frames: clip around the offset sheet, centered, integer-snapped", function()
 	local run, sc = start()
 	local e = sc:spawn("hero", { x = 100.4, y = 50.6, sprite = "hero/idle" })
 	-- grid 1 is at (2, 2); anchor (4, 4); position snaps to (100, 51)

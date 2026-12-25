@@ -102,7 +102,7 @@ them in its own folder only, and they must stay inside it.
 | --- | --- | --- |
 | `atlases` | `"path.json"` or `{ "atlas": "path.json", "png": "sheet.png" }` | Checks the [atlas](atlas-format.md) (as `tools/atlas.py check`) against its sheet: `png`, else `<image>.png` beside the JSON, else the entry of `images` with that stem. Writes `gen/<name>.luau` |
 | `maps` | `"map.tmx"` or `{ "tmx": "map.tmx", "solid": ["[TILESET:]IDS", …], "collide": ["layer", …], "image": { "old": "new" } }` | Converts with `tools/tmx2json.py` (`solid`, `collide`, `image` are its `--solid`, `--collide-layer`, `--image`) into `gen/<name>.json` and `gen/<name>.luau`; its warnings become build warnings |
-| `sounds` | `"file.ogg"` or `{ "file": "file.ogg", other fields }` | `.ogg` or `.wav`. Copied to `sounds/<name>.<ext>` in the package, with the pack's licence (the nearest `License.txt` in the file's folder or above, below the project root, or below the game folder for a game outside the project) as `sounds/LICENSE-<folder>.txt`. Other fields (strings, numbers, booleans) pass through to the manifest entry |
+| `sounds` | `"file.ogg"` or `{ "file": "file.ogg", other fields }` | `.ogg` or `.wav`. Copied to `sounds/<name>.<ext>` in the package, with the pack's license (the nearest `License.txt` in the file's folder or above, below the project root, or below the game folder for a game outside the project) as `sounds/LICENSE-<folder>.txt`. Other fields (strings, numbers, booleans) pass through to the manifest entry |
 | `data` | `"file.json"` | `gen/<name>.luau` |
 
 Every atlas sheet and every image a map draws (tileset sheets, image layers) joins `[ui.main] images` as
@@ -181,7 +181,7 @@ be `assets`.
 4. **Package.** `plugin.toml` (schema 1: identity, `host = "host.luau"`, `[ui.main]` with
    `entry = "ui.luau"`, `styles = ["pane.css"]`, `modules`, `images`, then `[[blocks]]`), the bundle,
    `pane.css`, images (the game's, then asset sheets under `images/`), copied files, asset sounds and their
-   licences under `sounds/`, the helper (when built), and the game's `tests/*.txt` scenarios into
+   licenses under `sounds/`, the helper (when built), and the game's `tests/*.txt` scenarios into
    `tests/`. Two files bound for the same package path are an error.
    The package is rendered into a temporary folder beside the output folder, which is then updated in
    place: only files whose bytes (or executable bits) differ are written, files no longer produced are

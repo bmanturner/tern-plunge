@@ -1,6 +1,6 @@
 --!strict
 -- Camera and viewport (feature 4). Every scene instance gets `scene.camera`: a world point at the
--- view centre (`x`, `y`, fractional), a `zoom`, optional `bounds`, following with lerp and a deadzone,
+-- view center (`x`, `y`, fractional), a `zoom`, optional `bounds`, following with lerp and a deadzone,
 -- a deterministic shake, per-layer parallax and screen-space layers. In the `frame` hook (order 90,
 -- after every draw) each world layer's items become one `transform` item holding the original list
 -- (no copy; the wrapper is reused every frame), unless that transform is the identity. See
@@ -50,7 +50,7 @@ local function pair(v: any, what: string, a: string, b: string): (number, number
 	return p, q
 end
 
--- Clamps the centre so the view stays inside `bounds`; a view larger than the bounds centres on them.
+-- Clamps the center so the view stays inside `bounds`; a view larger than the bounds centers on them.
 local function clamp(cam: any)
 	local b = cam.bounds
 	if b == nil then
@@ -71,7 +71,7 @@ local function clamp(cam: any)
 end
 
 -- The screen translation (whole virtual px) for a layer with parallax factors fx, fy. A layer at factor
--- f is drawn as if the camera stood at home + (camera − home)·f, home being the view centre (w/2, h/2),
+-- f is drawn as if the camera stood at home + (camera − home)·f, home being the view center (w/2, h/2),
 -- so every layer lines up while the camera is at home.
 local function translation(cam: any, fx: number, fy: number): (number, number)
 	local size = cam._size
@@ -83,14 +83,14 @@ local function translation(cam: any, fx: number, fy: number): (number, number)
 	return math.floor(hw - cx * z + s.x + 0.5), math.floor(hh - cy * z + s.y + 0.5)
 end
 
--- The point the camera wants to centre on: the target's world position plus offset.
+-- The point the camera wants to center on: the target's world position plus offset.
 local function goal(cam: any): (number, number)
 	local _, _, _, _, tx, ty = cam.target:matrix()
 	return tx + cam.offset.x, ty + cam.offset.y
 end
 
 -- Follows `target` (an entity): opts.lerp (fraction of the gap closed per step, 0 < lerp <= 1, default 1),
--- opts.deadzone = {w, h} (world px box around the centre the target moves in freely), opts.offset =
+-- opts.deadzone = {w, h} (world px box around the center the target moves in freely), opts.offset =
 -- {x, y} (added to the target's position), opts.snap (default true: jump to the target now).
 function Methods.follow(self: any, target: any, opts: { [string]: any }?): any
 	if type(target) ~= "table" or type(target.matrix) ~= "function" then
@@ -128,7 +128,7 @@ function Methods.unfollow(self: any): any
 	return self
 end
 
--- Centres the view on world point (x, y) now (still clamped to bounds).
+-- Centers the view on world point (x, y) now (still clamped to bounds).
 function Methods.moveTo(self: any, x: number, y: number): any
 	if type(x) ~= "number" or type(y) ~= "number" then
 		error("camera:moveTo needs x, y numbers", 2)
@@ -138,7 +138,7 @@ function Methods.moveTo(self: any, x: number, y: number): any
 	return self
 end
 
--- Keeps the view inside the world rect (x, y, w, h), e.g. the map; a smaller rect is centred.
+-- Keeps the view inside the world rect (x, y, w, h), e.g. the map; a smaller rect is centered.
 -- `camera:clampTo()` with no arguments removes the bounds.
 function Methods.clampTo(self: any, x: number?, y: number?, w: number?, h: number?): any
 	if x == nil then

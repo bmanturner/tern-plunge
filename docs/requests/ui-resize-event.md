@@ -26,7 +26,7 @@ pane's size in CSS pixels, on every change.
   of a scroller reports `scroll` with `clientWidth`/`clientHeight`; left at the end, a scroller with a huge
   child reports `scroll` when the pane grows (the position is clamped), and one with a 200% child when it
   shrinks. That picked the right scale at every size (1, 2, 3, 1) and pixel reads of the shots were exact
-  at device scale 1 and 2. But it relies on clamp behaviour the manual does not promise, costs three nodes
+  at device scale 1 and 2. But it relies on clamp behavior the manual does not promise, costs three nodes
   and a timer guard, and still cannot see the device scale.
 
 Reproduce: `longshot/spikes/runtime/` in the Plunge repository (`scen/fit.txt`, `scen/fitprobe.txt`,

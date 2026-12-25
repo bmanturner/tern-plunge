@@ -1,7 +1,7 @@
 --!strict
 -- Feature 18, post effects: Tern CSS filters over the whole game box. The page turns the approved CRT
 -- preset on (retro() + crt()) at its own level; Space pulses a blur hit, R starts a ripple from the
--- centre, G pulses grayscale, C switches the CRT preset off and on. The HUD shows the composed filter
+-- center, G pulses grayscale, C switches the CRT preset off and on. The HUD shows the composed filter
 -- string the adapter puts on the game box.
 local plunge = require("../../../engine/src/plunge")
 local kit = require("./g_kit")

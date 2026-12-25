@@ -131,7 +131,7 @@
 	background: #e4533d;
 }
 
-/* panel: a centred box for menus and dialogs. */
+/* panel: a centered box for menus and dialogs. */
 .pl-panel {
 	display: flex;
 	flex-direction: column;

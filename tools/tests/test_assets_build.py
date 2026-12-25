@@ -1,5 +1,5 @@
 """Tests for the build's `assets` section: TMX maps, atlases, sounds and data → gen/ modules and the manifest
-gen/assets.luau, images in [ui.main], sounds and their licences in the package, limits."""
+gen/assets.luau, images in [ui.main], sounds and their licenses in the package, limits."""
 
 import json
 import os

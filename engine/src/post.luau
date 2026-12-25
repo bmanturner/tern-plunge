@@ -1,6 +1,6 @@
 --!strict
 -- Post effects (feature 18): Tern CSS filters over the whole game box (retro, crt, ripple, dissolve,
--- blur, colour adjustments, color-matrix), composed into one filter string in a fixed order.
+-- blur, color adjustments, color-matrix), composed into one filter string in a fixed order.
 --
 -- `game.post` holds the game-wide effects and the `enabled` switch (a settings menu); every scene
 -- instance gets its own `scene.post` (same methods) whose effects override the game's while the scene is
@@ -22,7 +22,7 @@ local tween = require("./tween")
 
 local eases = tween.eases
 
--- The composition order: displacement, blur, colour, coverage, then the 8-bit screen and its tube
+-- The composition order: displacement, blur, color, coverage, then the 8-bit screen and its tube
 -- (`retro()` before `crt()`, as the manual pairs them).
 local ORDER = {
 	"ripple",

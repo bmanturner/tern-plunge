@@ -3,8 +3,8 @@
 -- See docs/engine/collision.md.
 --
 -- Shapes:
---   hitbox = { w, h, ox?, oy? }  an axis-aligned box centred on the entity's world position + (ox, oy)
---   hitbox = { r, ox?, oy? }     a circle centred there
+--   hitbox = { w, h, ox?, oy? }  an axis-aligned box centered on the entity's world position + (ox, oy)
+--   hitbox = { r, ox?, oy? }     a circle centered there
 -- Hitboxes are neither rotated nor scaled by the entity's transform.
 --
 -- Touching is not overlapping: boxes are half-open regions [x, x + w) × [y, y + h), circles are open
@@ -38,7 +38,7 @@ function collide.boxBox(ax: number, ay: number, aw: number, ah: number, bx: numb
 end
 
 -- The minimum translation (dx, dy) that pushes box A out of box B, along the axis of least overlap
--- (ties: x). The sign points from B's centre to A's (equal centres push towards +). (0, 0) when apart.
+-- (ties: x). The sign points from B's center to A's (equal centers push toward +). (0, 0) when apart.
 function collide.boxBoxMTV(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): (number, number)
 	local ox = math.min(ax + aw, bx + bw) - math.max(ax, bx)
 	local oy = math.min(ay + ah, by + bh) - math.max(ay, by)
@@ -57,7 +57,7 @@ function collide.circleCircle(ax: number, ay: number, ar: number, bx: number, by
 	return dx * dx + dy * dy < rr * rr
 end
 
--- The minimum translation pushing circle A out of circle B; equal centres push along +x. (0, 0) when apart.
+-- The minimum translation pushing circle A out of circle B; equal centers push along +x. (0, 0) when apart.
 function collide.circleCircleMTV(ax: number, ay: number, ar: number, bx: number, by: number, br: number): (number, number)
 	local dx, dy, rr = ax - bx, ay - by, ar + br
 	local d2 = dx * dx + dy * dy
@@ -80,7 +80,7 @@ function collide.circleBox(cx: number, cy: number, r: number, bx: number, by: nu
 	return dx * dx + dy * dy < r * r
 end
 
--- The minimum translation pushing the circle out of box B. A centre inside the box leaves through
+-- The minimum translation pushing the circle out of box B. A center inside the box leaves through
 -- the nearest edge (ties: left, right, top, bottom). (0, 0) when apart.
 function collide.circleBoxMTV(cx: number, cy: number, r: number, bx: number, by: number, bw: number, bh: number): (number, number)
 	local px = if cx < bx then bx elseif cx > bx + bw then bx + bw else cx
@@ -95,7 +95,7 @@ function collide.circleBoxMTV(cx: number, cy: number, r: number, bx: number, by:
 		local k = (r - d) / d
 		return dx * k, dy * k
 	end
-	-- The centre is inside (or on the border of) the box.
+	-- The center is inside (or on the border of) the box.
 	local left, right, top, bottom = cx - bx, bx + bw - cx, cy - by, by + bh - cy
 	local m = math.min(left, right, top, bottom)
 	if m == left then

@@ -64,7 +64,7 @@ local function releaseAll(run: any, bot: Bot)
 	end
 end
 
--- Breadth-first search over the collision grid, 4 directions, cell centres out (the start cell first).
+-- Breadth-first search over the collision grid, 4 directions, cell centers out (the start cell first).
 local function bfs(grid: any, sx: number, sy: number, gx: number, gy: number): { { number } }?
 	local w: number, h: number = grid.width, grid.height
 	local start, goal = sy * w + sx, gy * w + gx
@@ -167,7 +167,7 @@ end
 
 local function walk(run: any, bot: Bot, s: any, goal: string, tx: number, ty: number)
 	local hero = s.hero
-	local hx, hy = hero.x, hero.y + 4 -- the feet box's centre
+	local hx, hy = hero.x, hero.y + 4 -- the feet box's center
 	if bot.attack then
 		run:release("attack")
 		bot.attack = false

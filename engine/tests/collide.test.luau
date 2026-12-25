@@ -104,7 +104,7 @@ t.test("circleCircle and its MTV; tangent circles do not overlap", function()
 	t.eq({ dx, dy }, { 0, 0 })
 end)
 
-t.test("circleBox and its MTV, including corners and centres inside", function()
+t.test("circleBox and its MTV, including corners and centers inside", function()
 	t.eq(collide.circleBox(15, 5, 5, 0, 0, 10, 10), false) -- tangent to the right edge
 	t.eq(collide.circleBox(14, 5, 5, 0, 0, 10, 10), true)
 	t.eq(collide.circleBox(13, 13, 4, 0, 0, 10, 10), false) -- near the corner but outside

@@ -24,7 +24,7 @@ plunge.game({
 	debug = {
 		enabled = false,     -- overlay shown at start
 		hitboxes = true,     -- outlines shown while the overlay is
-		color = "#0f0",      -- outline colour (default: collide's "#0f0")
+		color = "#0f0",      -- outline color (default: collide's "#0f0")
 		at = "bottom-left",  -- where the counters sit (any HUD `at` position)
 		keys = { toggle = "F1", hitboxes = "F2", pause = "F3", step = "F4" },
 	},

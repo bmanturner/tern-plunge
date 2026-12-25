@@ -64,10 +64,10 @@ local plane = scene.planes:ceiling(opts)   -- the texture above the horizon, see
 | `near` | `1` | depth below which billboards are culled |
 | `far` | none (`3 × max(w, h)` with `wrap`) | bands and billboards deeper than this are not drawn |
 | `wrap` | `false` | tile the texture over the whole plane (needs a finite `far`) |
-| `fill` | none | colour of a rect under the plane's rows (shows where the texture ends) |
-| `sky` | none | colour of a rect over the other side of the horizon |
+| `fill` | none | color of a rect under the plane's rows (shows where the texture ends) |
+| `sky` | none | color of a rect over the other side of the horizon |
 | `margin` | `64` | how far (world units) a billboard may reach sideways past its anchor before it is culled |
-| `x`, `y`, `angle` | texture centre, `0` | the camera |
+| `x`, `y`, `angle` | texture center, `0` | the camera |
 
 Fields `x`, `y`, `angle`, `horizon`, `height`, `fov`, `focal`, `far`, `fill`, `sky`, `visible` can be
 changed at any time (raise `horizon` to look down, lower `height` to crouch).
@@ -171,7 +171,7 @@ snapshot.features.planes = {
 }
 ```
 
-`planes` summarises the top scene; `scenes` holds every scene on the stack (bottom first; `false` for a
+`planes` summarizes the top scene; `scenes` holds every scene on the stack (bottom first; `false` for a
 scene without planes) in full. The whole entry is absent when no scene has planes. Draw counts live in
 `scene.planes.stats`, not on the planes, so a snapshot does not depend on how often the game was drawn.
 

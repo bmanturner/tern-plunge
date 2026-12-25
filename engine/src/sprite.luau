@@ -299,7 +299,7 @@ local function drawSprite(e: any, items: { any })
 		img[3] = cy - f.y
 		table.insert(items, clip)
 	else
-		-- Flips mirror the frame in place (around its own centre), then the entity's matrix applies.
+		-- Flips mirror the frame in place (around its own center), then the entity's matrix applies.
 		local kx = if fx then -1 else 1
 		local ky = if fy then -1 else 1
 		local tx = if fx then w - 2 * ox else 0

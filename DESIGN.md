@@ -187,7 +187,7 @@ at scale 4). The only unscaled values are the loading screen and the native slid
 A whole-number-scaled pixel screen, letterboxed in near-black, with Kenney's "Tiny Dungeon" and "Pixel Platformer"
 art filling it edge to edge. The art is the color; the interface stays out of its way. HUD and menus are Tern's
 native UI elements laid over the canvas, not canvas drawing: small, see-through dark pills tucked into the corners,
-and a centred dark panel when the game needs a choice. Text is bold system monospace, white with a one-pixel black
+and a centered dark panel when the game needs a choice. Text is bold system monospace, white with a one-pixel black
 drop, so it reads over any tile.
 
 The CRT filter is on by default in both shipped games and sits over everything, HUD included, so pills and panels
@@ -196,8 +196,8 @@ row, the coin, the hint. Everything else is ink, white and lavender.
 
 **Key Characteristics:**
 - 320×180 virtual px at whole-number scale, letterboxed in pane void; pixels stay crisp (`image-rendering: pixelated`).
-- HUD in nine anchors (corners, edges, centre), padded 3×4 from the game edge; most content in the top corners.
-- Small dark pills at 55% ink; one centred panel at 82% ink with a faint white edge.
+- HUD in nine anchors (corners, edges, center), padded 3×4 from the game edge; most content in the top corners.
+- Small dark pills at 55% ink; one centered panel at 82% ink with a faint white edge.
 - Gold selection fill as the single focus and cursor signal.
 - CRT filter on by default over the whole game box.
 
@@ -219,7 +219,7 @@ the rest.
 - **Text White** (#ffffff): pill text and counters. **Menu Lavender** (#d8d4e8): unselected menu rows.
 - **Selected Ink** (#1b1424): text on the gold selection.
 - **Quiet text**: Hint Lilac (#d8c8e8) for subtitles, Hint Pale (#e8e4f0) for platformer key hints, Dim Lilac
-  (#b8b0c8) for the least important lines, Loading Grey (#8a8698) for the loading line.
+  (#b8b0c8) for the least important lines, Loading Gray (#8a8698) for the loading line.
 
 ### Signal
 - **Heart Red** (#e4533d): meter fill.
@@ -247,7 +247,7 @@ default, so thin strokes don't vanish at small scale or under the CRT mask.
 ### Hierarchy
 - **Display** (700, 16px, 1.4, +1px tracking): dungeon logo, in a 72% ink pill.
 - **Headline** (700, 14px, 1.4, +1px tracking): platformer logo, gold with a 1px Emboss Brown drop.
-- **Title** (700, 10px, 1.4): panel titles, gold, centred.
+- **Title** (700, 10px, 1.4): panel titles, gold, centered.
 - **Numeral** (700, 10px, line-height 1): counters beside icons in a group ("×07").
 - **Body** (700, 8px, 1.4): pill text, menu rows, banners. Everything defaults to this.
 - **Body Quiet** (400, 8px, 1.4): subtitles, key hints, dim lines.
@@ -264,12 +264,12 @@ tile. Text on a solid gold or red fill drops it (`text-shadow: none`).
 ## Layout
 
 - **Game box**: `--vw × --vh` (320×180) virtual px at whole-number scale `--s`, placed by the adapter at `--ox, --oy`
-  and centred in the pane; the rest is Pane Void. Canvases and HUD icons use `image-rendering: pixelated`.
+  and centered in the pane; the rest is Pane Void. Canvases and HUD icons use `image-rendering: pixelated`.
 - **HUD anchors**: nine positions (top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right).
   Each anchor is a flex column with 2px gap and 3px × 4px padding from the game edge. Nodes can nudge by `x`, `y`
   virtual px (dungeon logo `y = 10`, hint `y = -6`).
 - **Shipped placement**: hearts top-left; timer top; coins and keys top-right; one hint or banner top or bottom;
-  menus centred. Bottom-edge key hints stack as separate pills.
+  menus centered. Bottom-edge key hints stack as separate pills.
 - **Spacing rhythm**: 1, 2, 3, 4, 5, 6 virtual px. Group gap 1; corner gap 2; pill padding 0 3; group padding 0 2;
   row padding 0 4 with a 6px gap between label and control; panel padding 5 × 6, gap 1, title margin-bottom 3,
   minimum width 96.
@@ -303,7 +303,7 @@ styled by `engine/tern/pane.css`. Games add a class (`class = "pf-gold"`) for lo
   removes the pill. Counters inside lose their own pill and switch to Numeral.
 - **Icon Bar** (`hud:bar` with `icons`): hearts as a group of atlas icons (full / half / empty frames).
 - **Meter** (`hud:bar`, `.pl-bar`): 40 × 4 track in HUD Ink, 1px inset, filled with Heart Red to `--f`.
-- **Menu Panel** (`hud:panel`, `scene:menu`, `.pl-panel`): centred column, 82% ink, 1px Panel Edge, 4px radius,
+- **Menu Panel** (`hud:panel`, `scene:menu`, `.pl-panel`): centered column, 82% ink, 1px Panel Edge, 4px radius,
   padding 5 × 6, min-width 96. Optional gold Title as the first child. Text inside has no pill of its own.
 - **Menu Row** (`.pl-button`, `.pl-toggle`, `.pl-slider`): bold Menu Lavender text with the 1px black drop, 2px radius,
   label left, control right.
@@ -314,7 +314,7 @@ styled by `engine/tern/pane.css`. Games add a class (`class = "pf-gold"`) for lo
 - **Toggle** (`.pl-toggle`): row plus a 6px Label badge after the text: "OFF" on a 12% white veil, "ON" on Toggle
   Green with white text.
 - **Slider** (`.pl-slider`, `.pl-track`): row plus Tern's native slider, a 56px track (plus 48px right padding for
-  the native value). Screenshots show a grey track, white round thumb and an unscaled "70%" value in grey; none of
+  the native value). Screenshots show a gray track, white round thumb and an unscaled "70%" value in gray; none of
   that is styled by the bundle CSS.
 - **Title Logo** (`.dg-logo`, `.pf-title`): game name in gold at the top of the title screen, in a pill.
 - **Hint Pill** (`.dg-hint`, `.pf-hint`, `.dg-dim`): bottom-anchored key hints; dungeon's gameplay hint is gold on
@@ -337,4 +337,4 @@ styled by `engine/tern/pane.css`. Games add a class (`class = "pf-gold"`) for lo
 - **Don't** use inline `style` or `url()` in CSS; pass values through custom properties set with `ui.attr`.
 - **Don't** add `box-shadow`, gradients, or extra accent hues; depth is translucent ink, color is the art.
 - **Don't** use fractional scales or smooth image scaling; pixels stay crisp.
-- **Don't** put large opaque surfaces over the play area; HUD lives in the anchors, and only menus take the centre.
+- **Don't** put large opaque surfaces over the play area; HUD lives in the anchors, and only menus take the center.

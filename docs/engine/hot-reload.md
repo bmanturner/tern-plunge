@@ -46,7 +46,7 @@ Only between steps: `game:restore` errors inside a step.
 
 - **Functions stored in fields are lost**: closures in scene or entity fields, `onDone` callbacks,
   timers' functions. Keep state in plain fields (numbers, strings, booleans, tables of them) and
-  behaviour in the scene's and entities' methods; re-create callbacks in `restored(state)`.
+  behavior in the scene's and entities' methods; re-create callbacks in `restored(state)`.
 - **Private `_` fields are not saved.** Features rebuild theirs in `spawn` or `restore` hooks.
 - **Shared tables become copies**: two fields pointing at the same plain table get one copy each
   (entities are the exception: references to them are re-linked). Cycles inside plain tables are cut.

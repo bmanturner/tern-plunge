@@ -37,7 +37,7 @@ checkpoints, to the flag. Block: **New Plunge Platformer** (plugin id `plunge-pl
 | `game.json` | block, images (`assets/pf_backdrop.png`, `assets/pf_chars_white.png`), the `assets` section (2 atlases, the map, 18 sounds), `helper: true` |
 | `main.luau` | `require("./pf_game").new()` |
 | `pf_game.luau` | config (actions, layers, physics, particles, save) and the scene list; `new({ start = "level" })` for tests |
-| `scenes/pf_common.luau` | layers and colours, the run flow, settings, the map, the sky strips, menu helpers, particle effects |
+| `scenes/pf_common.luau` | layers and colors, the run flow, settings, the map, the sky strips, menu helpers, particle effects |
 | `scenes/pf_hero.luau` | the hero: spawn fields, state machine, run/jump controller |
 | `scenes/pf_loading.luau`, `pf_title.luau`, `pf_settings.luau`, `pf_reel.luau`, `pf_play.luau`, `pf_pause.luau`, `pf_result.luau` | the scenes `loading`, `title`, `settings`, `reel`, `level`, `pause`, `win` / `over` |
 | `maps/pf_level.tmx` | the level, hand-written TMX: 96×12 cells, layers `Ground` (collision), `Decor`, object layer `Spawns` |
@@ -47,7 +47,7 @@ checkpoints, to the flag. Block: **New Plunge Platformer** (plugin id `plunge-pl
 | `tests/playthrough.test.luau` | a scripted player from the title to the win screen, then its replay |
 | `tests/0*.txt` | Tern scenarios: title, gameplay, settings (CRT off), pause, game over and its replay |
 
-Art: `assets-src/kenney/pixel-platformer` (CC0, licence in `licenses/`). `pf_backdrop.png` is
+Art: `assets-src/kenney/pixel-platformer` (CC0, license in `licenses/`). `pf_backdrop.png` is
 `atlas.py crop` of the backgrounds sheet (the cloud-and-tree band and the haze below it, 96×48);
 `pf_chars_white.png` is `atlas.py tint --mode fill '#ffffff'` of the characters sheet (the hit flash).
 

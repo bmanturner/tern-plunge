@@ -1,7 +1,7 @@
 # Scene tree (feature 2)
 
 Entities are plain tables with fields, owned by a scene instance. Not an entity-component-system:
-features add behaviour through spawn fields (`body =`, `sprite =`) and methods.
+features add behavior through spawn fields (`body =`, `sprite =`) and methods.
 
 ## Fields
 
@@ -18,7 +18,7 @@ features add behaviour through spawn fields (`body =`, `sprite =`) and methods.
 | `tags` | a set; `tags = { "a", "b" }` at spawn |
 | `alive` | false once removed |
 | `visible` | `false` hides it from drawing |
-| `rect` | `{ w, h, fill?, stroke?, width?, radius? }`, drawn centred when there is no `draw` |
+| `rect` | `{ w, h, fill?, stroke?, width?, radius? }`, drawn centered when there is no `draw` |
 | `draw` | `function(entity, items)` appending canvas items to its layer |
 
 Any other field passed to `spawn` is copied on. Fields starting with `_` are private (not in snapshots).

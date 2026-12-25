@@ -7,8 +7,8 @@
     python3 tools/atlas.py crop SRC.png --rect X,Y,W,H -o DST.png
     python3 tools/atlas.py tint SRC.png --color '#ffffff' --mode multiply|fill -o DST.png [--atlas A.json --name NAME]
 
-Python 3.9 standard library only. PNG decoding covers non-interlaced images of every colour type at
-bit depths 1-16; cropping keeps the colour type, bit depth, palette and transparency of the source.
+Python 3.9 standard library only. PNG decoding covers non-interlaced images of every color type at
+bit depths 1-16; cropping keeps the color type, bit depth, palette and transparency of the source.
 """
 
 import argparse
@@ -154,7 +154,7 @@ def decode_png(data, where="PNG"):
         raise AtlasError(f"{where}: PNG has no IHDR chunk")
     width, height, depth, color, compression, filtering, interlace = ihdr
     if color not in CHANNELS or depth not in DEPTHS[color]:
-        raise AtlasError(f"{where}: invalid PNG colour type {color} with bit depth {depth}")
+        raise AtlasError(f"{where}: invalid PNG color type {color} with bit depth {depth}")
     if compression != 0 or filtering != 0:
         raise AtlasError(f"{where}: unknown PNG compression or filter method")
     if interlace != 0:
@@ -285,7 +285,7 @@ def _tint_sample(v, c, mode):
 
 
 def _rgba_rows(png):
-    """Rows of 8-bit RGBA samples (a bytearray each) for a non-palette PNG; tRNS colour keys become alpha 0."""
+    """Rows of 8-bit RGBA samples (a bytearray each) for a non-palette PNG; tRNS color keys become alpha 0."""
     if png.color == 6 and png.depth == 8:
         return [bytearray(row) for row in png.rows]
     w, color, depth = png.width, png.color, png.depth
@@ -330,8 +330,8 @@ def _rgba_rows(png):
 
 
 def tint_png(png, color, mode):
-    """A tinted copy: `multiply` scales each colour by `color`, `fill` replaces it; alpha is kept.
-    Palette images keep their palette (only the PLTE colours change); others become 8-bit RGBA."""
+    """A tinted copy: `multiply` scales each color by `color`, `fill` replaces it; alpha is kept.
+    Palette images keep their palette (only the PLTE colors change); others become 8-bit RGBA."""
     if mode not in TINT_MODES:
         raise AtlasError(f"tint mode {mode!r}: expected one of {', '.join(TINT_MODES)}")
     if png.color == 3:
@@ -692,7 +692,7 @@ def main(argv=None):
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(run=cmd_crop)
 
-    p = sub.add_parser("tint", help="write a tinted copy of a PNG (multiply or fill its colours, keep alpha)")
+    p = sub.add_parser("tint", help="write a tinted copy of a PNG (multiply or fill its colors, keep alpha)")
     p.add_argument("src")
     p.add_argument("--color", required=True, metavar="#RRGGBB")
     p.add_argument("--mode", choices=TINT_MODES, default="multiply")

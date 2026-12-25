@@ -1,6 +1,6 @@
 --!strict
 -- Plunge Platformer: what every scene shares. The look (320x180 virtual px, Kenney Pixel Platformer,
--- the sky colour of the backgrounds sheet), the run flow between scenes (recording and replays), the
+-- the sky color of the backgrounds sheet), the run flow between scenes (recording and replays), the
 -- player's settings, the backdrop (parallax strips and the level map) and menu sounds.
 local plunge = require("../../../engine/src/plunge")
 
@@ -63,7 +63,7 @@ function common.map(scene: plunge.Scene): any
 	})
 end
 
--- The sky: the clear colour, Kenney's cloud-and-tree band as perspective parallax strips (2.5D, feature
+-- The sky: the clear color, Kenney's cloud-and-tree band as perspective parallax strips (2.5D, feature
 -- 23; far rows scroll slower than near ones) and the haze below it. After a hot reload the planes
 -- feature brings the strips back and re-points `scene.sky`.
 function common.backdrop(scene: plunge.Scene)

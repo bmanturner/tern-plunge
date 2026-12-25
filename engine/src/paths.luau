@@ -53,7 +53,7 @@ type Workspace = {
 
 export type Request = {
 	status: string, -- "pending" | "found" | "none" | "cancelled"
-	path: { Point }?, -- world-point cell centres after the start, ending at the goal's (when found)
+	path: { Point }?, -- world-point cell centers after the start, ending at the goal's (when found)
 	cost: number, -- the grid path's cost (when found)
 	expanded: number, -- nodes expanded so far
 	index: number, -- the next path point `paths:follow` heads for
@@ -84,7 +84,7 @@ export type Request = {
 	_gy: number,
 }
 
--- Neighbour order: the 4 orthogonal steps, then the 4 diagonals.
+-- Neighbor order: the 4 orthogonal steps, then the 4 diagonals.
 local DX = { 1, 0, -1, 0, 1, -1, -1, 1 }
 local DY = { 0, 1, 0, -1, 1, 1, -1, -1 }
 
@@ -330,7 +330,7 @@ local function markBlockers(req: Request, ws: Workspace)
 	end
 end
 
--- Line of sight between two cells: every cell a centre-to-centre segment passes through is open.
+-- Line of sight between two cells: every cell a center-to-center segment passes through is open.
 -- Where it crosses a corner exactly, the two side cells follow the diagonal rule (both open, or
 -- one with cornerCut).
 local function sight(req: Request, ws: Workspace, a: number, b: number): boolean

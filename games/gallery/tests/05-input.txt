@@ -1,5 +1,5 @@
 # Input (feature 5): two Space taps give two pressed and two released edges of the "action" action,
-# holding <- shows held, a click on the game box presses "fire" (pointer:primary) at its centre (160, 90).
+# holding <- shows held, a click on the game box presses "fire" (pointer:primary) at its center (160, 90).
 size 1600 1000
 palette "New Plunge Gallery"
 key Enter

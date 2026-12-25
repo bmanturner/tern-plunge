@@ -23,7 +23,7 @@ local game = plunge.game({
 local main = game:scene("main")
 
 function main:enter()
-	-- x, y is the box's centre
+	-- x, y is the box's center
 	self.box = self:spawn("box", { x = 160, y = 90, rect = { w = 32, h = 32, fill = "#e04040" } })
 end
 

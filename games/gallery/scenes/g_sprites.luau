@@ -25,7 +25,7 @@ local page: kit.Page = {
 				self:spawn("grass", { layer = "bg", x = x, y = GROUND_Y + 9, sprite = "tiles/grass" })
 				self:spawn("dirt", { layer = "bg", x = x, y = GROUND_Y + 27, sprite = "tiles/dirt" })
 			end
-			local feet = GROUND_Y - 24 -- a 2x character's centre stands on the grass
+			local feet = GROUND_Y - 24 -- a 2x character's center stands on the grass
 			self.hero = self:spawn("hero", { x = 48, y = feet, scale = 2, sprite = "chars/run" })
 			self.flipped = self:spawn("flipped", {
 				x = 112,

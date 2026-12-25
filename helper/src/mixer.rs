@@ -299,7 +299,7 @@ fn render_track(t: &mut Track, buf: &mut [f32], rate: f64, fade_scale: f32) -> b
     true
 }
 
-/// Identity below `KNEE`, then bends smoothly towards (never past) 1.
+/// Identity below `KNEE`, then bends smoothly toward (never past) 1.
 #[inline]
 pub fn soft_clip(x: f32) -> f32 {
     let a = x.abs();

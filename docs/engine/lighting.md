@@ -1,7 +1,7 @@
 # Lighting (feature 22)
 
 A darkness layer over the world with lights cut through it: torches carried by entities, static lamps,
-soft edges, a warm tint per light colour and a deterministic flicker. Everything is ordinary canvas
+soft edges, a warm tint per light color and a deterministic flicker. Everything is ordinary canvas
 items in one world layer, so the camera scrolls and zooms it like the rest of the world.
 
 ## Config
@@ -15,10 +15,10 @@ lighting object.
 | `ambient` | `0` | darkness alpha where no light reaches (0..1); `0` draws nothing |
 | `layer` | `"light"` | the layer the darkness is drawn into; list it in `layers`, above the world |
 | `rings` | `3` | soft-edge steps (1..16); `1` is a hard edge |
-| `tint` | `0.2` | alpha of the coloured glow of lights that have a `color` (0 = none) |
+| `tint` | `0.2` | alpha of the colored glow of lights that have a `color` (0 = none) |
 | `band` | `4` | height in world px of the bands the darkness is cut into (whole number) |
 | `maxItems` | `2000` | most rects per frame; above it the band height doubles until they fit |
-| `color` | `"#000000"` | the darkness colour (`#rgb` or `#rrggbb`), e.g. `"#0a0820"` for a blue night |
+| `color` | `"#000000"` | the darkness color (`#rgb` or `#rrggbb`), e.g. `"#0a0820"` for a blue night |
 
 ## API
 
@@ -42,7 +42,7 @@ self.lighting.bandUsed                    -- band height of the last rebuild (> 
 - **Radius.** A light of radius `r` and `intensity` `i` lights a disc of `r·i`: the inner half is fully
   lit, the outer half fades to `ambient` in `rings` steps. `intensity` scales the radius (the darkness
   has one level per spot, so one light cannot be dimmer than another where they overlap).
-- **Flicker** `0..1` shrinks the radius by up to `flicker × 25 %`, easing towards a new random level
+- **Flicker** `0..1` shrinks the radius by up to `flicker × 25 %`, easing toward a new random level
   each step. It draws from `scene.rng:fork("lighting")` (one stream per scene, forked when the scene is
   created), so a seeded run flickers the same way every time, and adding or removing flickering lights
   never changes gameplay randomness. Flicker runs in the top scene's steps only (a paused level holds
@@ -59,7 +59,7 @@ rects (feature hook order 70, `draw` hook, world coordinates):
 
 ```luau
 { "clip", vx, vy, vw, vh, {                                         -- the camera view
-	{ "rect", x - r, y - r, 2r, 2r, radius = r, fill = "#ffcc8833" },  -- glow, one per coloured light
+	{ "rect", x - r, y - r, 2r, 2r, radius = r, fill = "#ffcc8833" },  -- glow, one per colored light
 	{ "rect", 0, 0, 320, 84, fill = "#000000d9" },                     -- darkness spans, banded
 	{ "rect", 0, 84, 153, 4, fill = "#000000d9" },
 	{ "rect", 153, 84, 3, 4, fill = "#00000048" },                     -- a softer ring level
@@ -69,7 +69,7 @@ rects (feature hook order 70, `draw` hook, world coordinates):
 
 - **Bands.** The view is cut into horizontal bands `band` px tall, aligned to world multiples of `band`
   so nothing shimmers while the camera scrolls. In a band each light covers a chord (taken at the band's
-  middle; the band holding the light's centre gets the full width, so a light never falls between bands),
+  middle; the band holding the light's center gets the full width, so a light never falls between bands),
   rounded to whole px. Chords of all lights are merged, so overlapping lights make one hole and two
   equal lights count once.
 - **Soft falloff without stacking.** Ring `i` of `n` is the disc of radius `r·(n+i)/(2n)`. Along a band
@@ -80,14 +80,14 @@ rects (feature hook order 70, `draw` hook, world coordinates):
 - **Vertical merging.** A span identical (same x, width and level) to one in the band above extends
   that rect downwards instead of starting a new one: whole unlit rows become one rect, and the steady
   middle of a disc costs one rect per side.
-- **Glow.** Lights with a `color` get a round rect (`radius = r`) of their full radius in that colour at
+- **Glow.** Lights with a `color` get a round rect (`radius = r`) of their full radius in that color at
   `tint` alpha, under the darkness, so the ring levels fade it out at the edge. Overlapping glows add up.
 - **Culling.** Lights whose disc does not reach the camera view (`camera:view()`, or the virtual screen
   without a camera or in a screen layer) are skipped. Rects may reach a band or a pixel past the view;
   the `clip` trims them.
 - **Item count.** One `clip` (or one `rect` when no light is in view) per frame at the top level; inside
-  it, about `2·rings + 1` rects per band a light crosses (fewer where neighbouring bands match) plus one
-  per coloured light. One light of `r = 48`, rings 3, band 4 is about 110 rects; 30 lights of `r = 24`
+  it, about `2·rings + 1` rects per band a light crosses (fewer where neighboring bands match) plus one
+  per colored light. One light of `r = 48`, rings 3, band 4 is about 110 rects; 30 lights of `r = 24`
   about 630. Above `maxItems` (default 2000, half the adapter's per-node budget) the rebuild retries with
   the band height doubled until it fits or one band spans the view (then at most
   `2·rings·lights + 1` spans). The rects are rebuilt only when a light, the view or a setting changed
@@ -98,7 +98,7 @@ rects (feature hook order 70, `draw` hook, world coordinates):
 Limits: edges are stepped (`band` px vertically, whole px horizontally) in `rings` levels, not a smooth
 gradient; that suits pixel art and gets blockier as `maxItems` forces taller bands. Lights only lift the
 shared darkness: no shadows cast by walls, no per-light brightness (intensity is a radius). Glows are
-round rects, so overlapping glows of one colour get brighter where they overlap. Parallax on the light
+round rects, so overlapping glows of one color get brighter where they overlap. Parallax on the light
 layer would misplace the holes: keep its factor at 1.
 
 ## Example

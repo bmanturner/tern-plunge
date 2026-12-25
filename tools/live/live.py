@@ -36,7 +36,7 @@ only our verified panes still listed under its key, then unlink and inspect):
   * a control socket path nobody holds; exactly one new window process, the one we launched, distinct from
     the user's app pid. A window that never answers on its socket gets no `quit`: the process we launched
     is terminated instead. Only a socket this run created is removed.
-  * the first `state` must show our own LOCAL tab, focused, labelled and in the run directory; its pane,
+  * the first `state` must show our own LOCAL tab, focused, labeled and in the run directory; its pane,
     tab and (if new) session are recorded as ours.
   * after the palette, the focused pane must be a new local block with this build's exact block identity,
     in our session, in our tab or a new tab of our session; our window then holds exactly two local panes,

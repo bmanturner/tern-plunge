@@ -220,7 +220,7 @@ def load_tileset(ts_el, map_dir, images, used_images, warnings):
     if not src:
         raise TmxError(f"{where}: <image> has no source (embedded image data is not supported)")
     if img.get("trans"):
-        warnings.append(f"{where}: transparent colour key #{img.get('trans')} is ignored; use a PNG with alpha")
+        warnings.append(f"{where}: transparent color key #{img.get('trans')} is ignored; use a PNG with alpha")
     image_w, image_h = image_size(img, os.path.normpath(os.path.join(base_dir, src)), where)
 
     columns = int_attr(root, "columns", where, 0)

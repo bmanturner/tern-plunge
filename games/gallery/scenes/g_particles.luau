@@ -1,6 +1,6 @@
 --!strict
 -- Feature 13, particles: a torch with a flame emitter (rate 30/s), embers drifting from a brazier, and
--- Space bursts 40 sparks from the centre (they live 0.75 s); a click bursts coins (sprite particles from
+-- Space bursts 40 sparks from the center (they live 0.75 s); a click bursts coins (sprite particles from
 -- the tiles atlas) where the pointer is. The HUD counts live particles per effect.
 local plunge = require("../../../engine/src/plunge")
 local kit = require("./g_kit")

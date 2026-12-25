@@ -306,7 +306,7 @@
       },
       "loading-grey": {
         "role": "neutral",
-        "displayName": "Loading Grey",
+        "displayName": "Loading Gray",
         "canonical": "#8a8698",
         "tonalRamp": [
           "#0b0a0f",
@@ -406,7 +406,7 @@
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Panel titles, gold, centred."
+        "purpose": "Panel titles, gold, centered."
       },
       "numeral": {
         "displayName": "Numeral",
@@ -493,7 +493,7 @@
       "name": "Menu Panel",
       "kind": "card",
       "refersTo": "menu-panel",
-      "description": "Centred box for menus and dialogs, gold title first.",
+      "description": "Centered box for menus and dialogs, gold title first.",
       "html": "<div class=\"ds-panel\"><span class=\"ds-title\">PAUSED</span><button class=\"ds-row ds-sel\">Resume</button><button class=\"ds-row\">Settings</button><button class=\"ds-row\" disabled>Watch replay</button></div>",
       "css": ".ds-panel { display: inline-flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 192px; padding: 10px 12px; border: 2px solid rgb(255 255 255 / 14%); border-radius: 8px; background: rgb(10 8 16 / 82%); } .ds-title { margin-bottom: 6px; text-align: center; font: 700 20px/1.4 \"SF Mono\", Menlo, monospace; color: #f4d35e; text-shadow: 0 2px 0 #000; } .ds-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: 4px; background: none; font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; color: #d8d4e8; text-shadow: 0 2px 0 #000; text-align: left; outline: none; cursor: pointer; } .ds-row:hover { background: rgb(255 255 255 / 10%); } .ds-row:focus-visible, .ds-row:active, .ds-sel, .ds-sel:hover { background: #f4d35e; color: #1b1424; text-shadow: none; } .ds-row:disabled { opacity: .45; cursor: default; }"
     },
@@ -540,11 +540,11 @@
   ],
   "narrative": {
     "northStar": "The Cabinet in the Pane",
-    "overview": "A whole-number-scaled pixel screen, letterboxed in near-black, with Kenney's \"Tiny Dungeon\" and \"Pixel Platformer\" art filling it edge to edge. The art is the color; the interface stays out of its way. HUD and menus are Tern's native UI elements laid over the canvas, not canvas drawing: small, see-through dark pills tucked into the corners, and a centred dark panel when the game needs a choice. Text is bold system monospace, white with a one-pixel black drop, so it reads over any tile.\n\nThe CRT filter is on by default in both shipped games and sits over everything, HUD included, so pills and panels are curved and scanlined with the art. One warm gold carries every \"this matters\" signal: titles, the selected menu row, the coin, the hint. Everything else is ink, white and lavender.",
+    "overview": "A whole-number-scaled pixel screen, letterboxed in near-black, with Kenney's \"Tiny Dungeon\" and \"Pixel Platformer\" art filling it edge to edge. The art is the color; the interface stays out of its way. HUD and menus are Tern's native UI elements laid over the canvas, not canvas drawing: small, see-through dark pills tucked into the corners, and a centered dark panel when the game needs a choice. Text is bold system monospace, white with a one-pixel black drop, so it reads over any tile.\n\nThe CRT filter is on by default in both shipped games and sits over everything, HUD included, so pills and panels are curved and scanlined with the art. One warm gold carries every \"this matters\" signal: titles, the selected menu row, the coin, the hint. Everything else is ink, white and lavender.",
     "keyCharacteristics": [
       "320×180 virtual px at whole-number scale, letterboxed in pane void; pixels stay crisp (`image-rendering: pixelated`).",
-      "HUD in nine anchors (corners, edges, centre), padded 3×4 from the game edge; most content in the top corners.",
-      "Small dark pills at 55% ink; one centred panel at 82% ink with a faint white edge.",
+      "HUD in nine anchors (corners, edges, center), padded 3×4 from the game edge; most content in the top corners.",
+      "Small dark pills at 55% ink; one centered panel at 82% ink with a faint white edge.",
       "Gold selection fill as the single focus and cursor signal.",
       "CRT filter on by default over the whole game box."
     ],
@@ -581,7 +581,7 @@
       "**Don't** use inline `style` or `url()` in CSS; pass values through custom properties set with `ui.attr`.",
       "**Don't** add `box-shadow`, gradients, or extra accent hues; depth is translucent ink, color is the art.",
       "**Don't** use fractional scales or smooth image scaling; pixels stay crisp.",
-      "**Don't** put large opaque surfaces over the play area; HUD lives in the anchors, and only menus take the centre."
+      "**Don't** put large opaque surfaces over the play area; HUD lives in the anchors, and only menus take the center."
     ]
   },
   "designMdFingerprint": {

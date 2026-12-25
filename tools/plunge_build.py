@@ -406,7 +406,7 @@ class AssetPlan:
         self.json = {}  # gen stem -> JSON text of a converted map
         self.manifest = None  # gen/assets.luau text; None without an assets section
         self.images = []  # (package path, source path): the game's images, then asset sheets by token
-        self.files = []  # (package path, source path): sounds and their packs' licences
+        self.files = []  # (package path, source path): sounds and their packs' licenses
         self.sources = set()  # JSON files the section converts (left out of the plain data conversion)
         self.counts = {}  # kind -> number of assets
         self.warnings = []
@@ -440,7 +440,7 @@ def tmx_images(path):
 
 
 def find_licence(path, root):
-    """The licence of the pack holding `path`: the nearest License.txt in its folder or above, below
+    """The license of the pack holding `path`: the nearest License.txt in its folder or above, below
     `root` (the project, or the folder of a game outside it); None if there is none."""
     root = os.path.normpath(os.path.abspath(root))
     d = os.path.dirname(os.path.normpath(os.path.abspath(path)))
@@ -583,7 +583,7 @@ def _asset_plan(game):
                 licences[lpkg] = lic
                 plan.files.append((lpkg, lic))
             elif not _same_file(prev, lic):
-                raise BuildError("%s: licences %s and %s would both ship as %s"
+                raise BuildError("%s: licenses %s and %s would both ship as %s"
                                  % (w, show(prev), show(lic), lpkg))
         entry = dict(spec["extra"])
         entry["id"] = name

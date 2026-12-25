@@ -1,6 +1,6 @@
 # Particles (feature 13)
 
-Short-lived bits of colour or atlas frames: dust when the hero lands, sparks from a torch, a burst of coins.
+Short-lived bits of color or atlas frames: dust when the hero lands, sparks from a torch, a burst of coins.
 Every scene instance gets `self.particles`, a service holding that scene's particles. Effects are named
 definitions; `burst` spawns a handful at once, `emitter` keeps spawning at a rate. Particles are pure
 simulation (fixed steps, the game's seeded randomness) and draw as `ui.canvas` items into a layer.
@@ -60,10 +60,10 @@ does it at run time. A range is a number or `{lo, hi}` (uniform per particle).
 Unknown keys, bad ranges and unknown shapes or layers are errors naming the effect.
 
 **Alpha fades.** The canvas has no opacity or blend modes, but 8-digit hex inks (`#rrggbbaa`) blend (measured
-headless). An alpha fade draws a rect or circle with its colour plus an alpha byte: each colour gets a ramp
-of 32 levels (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`; a colour's own alpha scales the ramp), built once,
+headless). An alpha fade draws a rect or circle with its color plus an alpha byte: each color gets a ramp
+of 32 levels (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`; a color's own alpha scales the ramp), built once,
 so a frame only looks an ink up. A particle with a share `f` of its life left uses level `ceil(32·f)`:
-`#ff0000` shows as `#ff0000ff` at birth and `#ff000080` at half life. Alpha fades need `#hex` colours (not
+`#ff0000` shows as `#ff0000ff` at birth and `#ff000080` at half life. Alpha fades need `#hex` colors (not
 theme tokens or `currentColor`; `rgb()` inks fault the instance), and sprite particles can only shrink
 (canvas images have no alpha); both are errors.
 
@@ -106,9 +106,9 @@ once it stopped.
 Each particle appends one item to its layer, oldest first (newer on top), in world coordinates (the camera
 moves the layer as usual):
 
-- `rect`: `{ "rect", x - s/2, y - s/2, s, s, fill = colour }` (with an alpha fade, `fill = "#rrggbbaa"`);
+- `rect`: `{ "rect", x - s/2, y - s/2, s, s, fill = color }` (with an alpha fade, `fill = "#rrggbbaa"`);
   `circle`: the same with `radius = s/2`.
-- `sprite`: like sprites, a clip around the offset sheet, centred and snapped to whole pixels:
+- `sprite`: like sprites, a clip around the offset sheet, centered and snapped to whole pixels:
   `{ "clip", x, y, w, h, { { "image", x - fx, y - fy, imageWidth, imageHeight, token } } }`; a scale other
   than 1 (from `scale` or shrinking) wraps it in `{ "transform", { s, 0, 0, s, x, y }, { clip } }`.
 

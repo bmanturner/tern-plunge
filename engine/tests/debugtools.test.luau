@@ -206,7 +206,7 @@ t.test("counters after N advances with one frame each", function()
 	t.eq(debugNode(game:frame()).text, "tick 121 +0\nframes 93 (30/60t)\nents 1 drop 0ms\nPAUSED")
 end)
 
-t.test("frames drawn while paused do not count towards frames per 60 ticks", function()
+t.test("frames drawn while paused do not count toward frames per 60 ticks", function()
 	local game = start()
 	local svc = game.debugtools
 	game:frame()

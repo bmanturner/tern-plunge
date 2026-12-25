@@ -143,7 +143,7 @@ type Layer = { name: string, items: { { any } } }   -- Tern ui.canvas items, wor
 
 Drawing order per scene on the stack (bottom first): each live, visible (`visible ~= false`) entity in
 spawn order appends to its layer, by `entity:draw(items)` if it has a `draw` field or method, else by its
-`rect = { w, h, fill?, stroke?, width?, radius? }` (centred on the entity's world position; a `transform`
+`rect = { w, h, fill?, stroke?, width?, radius? }` (centered on the entity's world position; a `transform`
 item when rotated or scaled); then feature `draw` hooks. Then each scene's `hud(hud)` and feature `hud`
 hooks, then feature `frame` hooks (camera, filters, debug overlays). Items are in world coordinates; a
 camera feature turns them into screen coordinates in its `frame` or `draw` hook.

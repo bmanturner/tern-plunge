@@ -1,7 +1,7 @@
 # Collision (feature 6)
 
 Hitboxes on entities, a uniform spatial grid for queries, tile collision against every grid in
-`scene.grids`, a sweep that moves an entity without tunnelling, raycasts, and pure geometry functions
+`scene.grids`, a sweep that moves an entity without tunneling, raycasts, and pure geometry functions
 that physics builds on. Module: `engine/src/collide.luau` (feature `collide`, hook order 50).
 
 ## Hitboxes
@@ -14,8 +14,8 @@ self:spawn("crate", { x = 120, y = 128, hitbox = { w = 16, h = 16 }, solid = tru
 
 | Field | Meaning |
 | --- | --- |
-| `hitbox = { w, h, ox?, oy? }` | an axis-aligned box of `w × h` px centred on the entity's world position plus `(ox, oy)` |
-| `hitbox = { r, ox?, oy? }` | a circle of radius `r` centred there |
+| `hitbox = { w, h, ox?, oy? }` | an axis-aligned box of `w × h` px centered on the entity's world position plus `(ox, oy)` |
+| `hitbox = { r, ox?, oy? }` | a circle of radius `r` centered there |
 | `solid = true` | blocks `moveAndCollide` of other entities |
 
 - The world position goes through parents (`e:world()`); rotation and scale do not affect hitboxes.
@@ -110,8 +110,8 @@ collide.debugItems(scene, items, color?) -> items
 ```
 
 - MTVs return `(0, 0)` when the shapes do not overlap. `boxBoxMTV` pushes along the axis of least
-  overlap (ties: x), away from B's centre (equal centres: towards +). `circleCircleMTV` with equal
-  centres pushes along +x. `circleBoxMTV` with the centre inside the box leaves through the nearest edge.
+  overlap (ties: x), away from B's center (equal centers: toward +). `circleCircleMTV` with equal
+  centers pushes along +x. `circleBoxMTV` with the center inside the box leaves through the nearest edge.
 - `segmentBox`/`segmentCircle` return `nil, 0, 0` on a miss and `0, 0, 0` when the segment starts inside.
 
 ## Debug drawing

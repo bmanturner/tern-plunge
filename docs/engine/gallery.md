@@ -53,8 +53,8 @@ games/gallery/
   gallery.css          menu, caption and label classes
   atlases/*.json       plunge-atlas files over the Kenney sheets (chars, tiles, dungeon)
   assets/chars_red.png the red tint copy of the characters sheet (made by tools/atlas.py tint, below)
-  licenses/            the Kenney packs' licences, shipped with the plugin
-  scenes/g_kit.luau    the Page type, shared actions, colours, captions, the key and helper-line hooks,
+  licenses/            the Kenney packs' licenses, shipped with the plugin
+  scenes/g_kit.luau    the Page type, shared actions, colors, captions, the key and helper-line hooks,
                        kit.arena (a walled room as an inline tile map)
   scenes/g_menu.luau   the menu
   scenes/g_<page>.luau one module per page

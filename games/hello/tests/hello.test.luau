@@ -3,7 +3,7 @@ local t = require("../../../engine/tests/testkit")
 local plunge = require("../../../engine/src/plunge")
 local game = require("../main")
 
-t.test("the box starts centred and moves right while → is held", function()
+t.test("the box starts centered and moves right while → is held", function()
 	local run = plunge.headless(game, { seed = 1 })
 	run:steps(1)
 	local box = run:scene().box

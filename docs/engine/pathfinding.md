@@ -33,7 +33,7 @@ local req = self.paths:find(fromX, fromY, toX, toY, {   -- world px; every optio
 local req = self.paths:findNow(fromX, fromY, toX, toY, opts)   -- same, finished on return
 
 req.status     -- "pending" | "found" | "none" | "cancelled"
-req.path       -- when found: { { x = wx, y = wy }, … } (keyed fields, read p.x and p.y) world-point cell centres after the start, ending at the goal's
+req.path       -- when found: { { x = wx, y = wy }, … } (keyed fields, read p.x and p.y) world-point cell centers after the start, ending at the goal's
 req.cost       -- when found: the grid path's cost (sum of step length × entered cell's cost)
 req.expanded   -- nodes expanded so far
 req:cancel()   -- stop a pending search (no onDone); nothing for a finished one
@@ -85,9 +85,9 @@ node reached first. The same map and queries give the same paths on every run.
 ## Smoothing and following
 
 With `smooth = true`, the path keeps only points the previous kept point cannot see past: line of sight
-walks every cell the centre-to-centre segment passes (a supercover line; where it crosses a corner
+walks every cell the center-to-center segment passes (a supercover line; where it crosses a corner
 exactly, the two side cells follow the corner rule above). The result is an any-angle path through cell
-centres; `cost` still reports the grid path's cost. Line of sight checks blocked cells only, not costs.
+centers; `cost` still reports the grid path's cost. Line of sight checks blocked cells only, not costs.
 Smoothing is for a point-sized mover: a wide hitbox can still scrape corners.
 
 `self.paths:follow(e, req, speed)` moves `e` along `req.path` at `speed` px/s for one step (call it once
@@ -95,7 +95,7 @@ per step from `step`): it heads for point `req.index` (starts at 1), carries lef
 next point, and returns true once the last point is reached. It returns false without moving while the
 request is not `"found"`. It moves the entity's `x`, `y` by the world-space change (exact for an entity
 without a parent or with a translation-only parent) and ignores collision; for collision, steer with
-`self:moveAndCollide(e, dx, dy)` towards `req.path[req.index]` yourself.
+`self:moveAndCollide(e, dx, dy)` toward `req.path[req.index]` yourself.
 
 ## Example
 

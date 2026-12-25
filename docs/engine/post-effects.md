@@ -1,7 +1,7 @@
 # Post effects (feature 18)
 
 Tern CSS filters over the whole game box: the 8-bit screen (`retro()`), the tube (`crt()`), `ripple()`,
-`dissolve()`, blur, colour adjustments and `color-matrix()`. Module `engine/src/post.luau` (feature
+`dissolve()`, blur, color adjustments and `color-matrix()`. Module `engine/src/post.luau` (feature
 `post`, order 92: after the camera). The game-wide service is `game.post`; every scene instance has its
 own `self.post` with the same methods (the game's stays at `self.game.post`).
 
@@ -51,7 +51,7 @@ The filter list is always composed in this fixed order, whatever order effects w
 `ripple`, `blur`, `brightness`, `contrast`, `saturate`, `grayscale`, `sepia`, `hue-rotate`, `invert`,
 `opacity`, `color-matrix`, `dissolve`, `retro`, `crt`
 
-Displacement and blur first, then colour, then coverage, then the 8-bit screen and its tube (the manual
+Displacement and blur first, then color, then coverage, then the 8-bit screen and its tube (the manual
 pairs them `retro()` first). A scalar effect at its identity (`blur(0)`, `brightness(1)`, …) is left out;
 nothing active gives `frame.filter = nil`. Numbers print short: `.3`, `12`, `-45`, at most 4 decimals.
 

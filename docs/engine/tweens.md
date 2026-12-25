@@ -1,7 +1,7 @@
 # Tweens and timers (feature 12)
 
 `engine/src/tween.luau` (feature `"tweens"`, order 20). Tweens move numeric fields of any table (an
-entity, the camera, a HUD state table) towards target values with an easing curve; timers call functions
+entity, the camera, a HUD state table) toward target values with an easing curve; timers call functions
 later or repeatedly. Everything counts whole fixed steps, so a run is the same every time.
 
 ## Services

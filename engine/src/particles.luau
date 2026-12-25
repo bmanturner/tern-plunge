@@ -76,8 +76,8 @@ local KEYS: { [string]: boolean } = {
 local SHAPES: { [string]: boolean } = { rect = true, circle = true, sprite = true }
 local FADES: { [string]: boolean } = { shrink = true, alpha = true, both = true, none = true }
 
--- Alpha fades: each colour gets a ramp of ALPHA_LEVELS 8-digit hex inks (alpha k / ALPHA_LEVELS of the
--- colour's own alpha), built once per colour string, so drawing only looks one up.
+-- Alpha fades: each color gets a ramp of ALPHA_LEVELS 8-digit hex inks (alpha k / ALPHA_LEVELS of the
+-- color's own alpha), built once per color string, so drawing only looks one up.
 local ALPHA_LEVELS = 32
 local ramps: { [string]: { string } } = {}
 
@@ -89,7 +89,7 @@ local function rampOf(color: string, owner: string): { string }
 	local hex = string.match(color, "^#(%x+)$")
 	local n = if hex then #hex else 0
 	if n ~= 3 and n ~= 4 and n ~= 6 and n ~= 8 then
-		error(`particles "{owner}": an alpha fade needs #hex colours (#rgb, #rgba, #rrggbb or #rrggbbaa), got {color}`, 0)
+		error(`particles "{owner}": an alpha fade needs #hex colors (#rgb, #rgba, #rrggbb or #rrggbbaa), got {color}`, 0)
 	end
 	local h = hex :: string
 	local rgb: string
@@ -136,11 +136,11 @@ end
 
 local function checkColors(v: any, owner: string): { string }
 	if type(v) ~= "table" or #v == 0 then
-		error(`particles "{owner}": colors must be a non-empty list of colours`, 0)
+		error(`particles "{owner}": colors must be a non-empty list of colors`, 0)
 	end
 	for _, c in v do
 		if type(c) ~= "string" then
-			error(`particles "{owner}": colors must be a non-empty list of colours`, 0)
+			error(`particles "{owner}": colors must be a non-empty list of colors`, 0)
 		end
 	end
 	return v
@@ -148,7 +148,7 @@ end
 
 local function checkColor(v: any, owner: string): string
 	if type(v) ~= "string" then
-		error(`particles "{owner}": color must be a colour string, got {tostring(v)}`, 0)
+		error(`particles "{owner}": color must be a color string, got {tostring(v)}`, 0)
 	end
 	return v
 end

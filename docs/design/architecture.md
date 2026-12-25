@@ -96,7 +96,7 @@ Frame (`game:frame()`), all coordinates in **virtual pixels** (e.g. 320×180):
 ```luau
 type Frame = {
 	size: { number },              -- {w, h}
-	clear: string?,                -- background colour
+	clear: string?,                -- background color
 	layers: { Layer },             -- drawn in order
 	hud: { HudNode },              -- element-based HUD and menus (feature 11)
 	filter: string?,               -- CSS filter for the game root (feature 18)

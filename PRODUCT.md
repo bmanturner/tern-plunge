@@ -63,4 +63,4 @@ without opening Tern. The ease of PICO-8 without leaving the terminal.
 1. Ten minutes to your own running game: every step a newcomer takes either plays something or changes their game.
 2. Humans and agents get the same powers: anything the launcher does, the CLI does too.
 3. Stay in the terminal: games, code and tools share Tern panes; nothing opens a browser or another app.
-4. Small is finished: defaults and starters favour games that feel complete at small scale.
+4. Small is finished: defaults and starters favor games that feel complete at small scale.

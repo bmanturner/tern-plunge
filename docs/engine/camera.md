@@ -7,11 +7,11 @@ screen (virtual pixel) coordinates with one canvas `transform` item.
 ## API (`self.camera` in scenes)
 
 ```luau
-camera.x, camera.y                 -- world point at the view centre (fractional; default w/2, h/2)
+camera.x, camera.y                 -- world point at the view center (fractional; default w/2, h/2)
 camera.zoom                        -- default 1; set it directly
 camera:follow(entity, { lerp = 0.15, deadzone = { 32, 24 }, offset = { 0, -16 }, snap = true })
 camera:unfollow()
-camera:moveTo(x, y)                -- centre on a world point now
+camera:moveTo(x, y)                -- center on a world point now
 camera:clampTo(x, y, w, h)         -- keep the view inside a world rect (e.g. the map); clampTo() removes it
 camera:shake(amplitude, ticks)     -- up to `amplitude` virtual px, fading out over `ticks` steps
 camera:parallax(layer, fx, fy?)    -- per-layer scroll factor (fy defaults to fx)
@@ -27,11 +27,11 @@ The methods return the camera, so calls chain.
 - **Follow** runs once per step after the scene's `step` (a `poststep` hook, order 90), so it sees this
   step's movement. Each step the camera closes `lerp` of the gap to the target's world position plus
   `offset` (`lerp = 1`, the default, sticks to it). Within 0.01 px it lands exactly, so a still target
-  gives a still camera. With a `deadzone = { w, h }` (world px, centred on the view) the target moves
+  gives a still camera. With a `deadzone = { w, h }` (world px, centered on the view) the target moves
   freely inside the box and the camera only follows by what it leaves the box. `follow` jumps to the
   target at once unless `snap = false`. A removed target is dropped; the camera stays where it was.
 - **Bounds** (`clampTo`) are applied after following, every step, and at once by `moveTo`/`clampTo`.
-  A map narrower or shorter than the view is centred on that axis. Changing `zoom` changes the view
+  A map narrower or shorter than the view is centered on that axis. Changing `zoom` changes the view
   size; the clamp catches up at the next step.
 - **Shake** offsets come from the game RNG (`game.rng`), so a seeded run shakes the same way every
   time; they never move `camera.x/y`. A weaker shake does not cut a stronger one short.
@@ -39,7 +39,7 @@ The methods return the camera, so calls chain.
   (no shimmer when a lerping camera crawls). `view`, `toWorld`, `toScreen` and `pointerWorld` use the
   drawn (snapped and shaken) transform, so they match what is on screen.
 - **Zoom.** Whole numbers keep pixel art crisp; fractional zoom works but samples art unevenly (soft or
-  uneven pixels). The view shrinks to `w/zoom × h/zoom` around the centre.
+  uneven pixels). The view shrinks to `w/zoom × h/zoom` around the center.
 
 ## Layers
 
@@ -61,8 +61,8 @@ matrix. The wrapper is one level of canvas nesting (Tern allows 8).
 - **Screen layers** are left alone: `ui` and `hud` by default. Set the list with
   `camera = { screenLayers = { "ui", "fx_screen" } }` in the game config or on a scene definition.
 - **Parallax** factor `f`: the layer is drawn as if the camera stood at `home + (camera − home)·f`, where
-  home is the view centre `(w/2, h/2)`. So `1` moves with the world, `0.5` half as fast, `0` is fixed to
-  the screen (still zoomed around the centre and shaken). Every layer lines up while the camera is at
+  home is the view center `(w/2, h/2)`. So `1` moves with the world, `0.5` half as fast, `0` is fixed to
+  the screen (still zoomed around the center and shaken). Every layer lines up while the camera is at
   home, so a backdrop drawn at `0..w` starts in place.
 - **Stacked scenes:** a layer uses the camera of the bottom-most scene on the stack that lists it. A pause
   menu pushed over a level keeps the level's world layer where it was, and its own new layers use its own

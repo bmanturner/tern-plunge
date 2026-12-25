@@ -49,7 +49,7 @@ plain table. Options shared by all kinds:
 | `hud:text(key, text, opts)` | a line of text in a pill (no pill of its own inside a container) |
 | `hud:icon(key, "atlas/frame", opts)` | one atlas frame (a name, a grid index, or an animation's first frame) in a tiny canvas the frame's size in virtual px, scaled with the game; fields `frame`, `w`, `h`, `items` |
 | `hud:group(key, opts, body)` | a row in one small dark pill; `bare = true` drops the pill |
-| `hud:panel(key, opts, body)` | a centred column box (`at` defaults to `center`); `title` adds a first text child `<key>/title` with class `pl-title` |
+| `hud:panel(key, opts, body)` | a centered column box (`at` defaults to `center`); `title` adds a first text child `<key>/title` with class `pl-title` |
 | `hud:bar(key, value, max, opts)` | a meter (`w` = length in virtual px, default 40), or with `icons = { full, half?, empty? }` a pill of icons keyed `<key>/1` …, one per `per` (default 1) units of `max`; a partial unit shows `half`, else `full` from half a unit up; without `empty` empty units are left out |
 | `hud:button(key, text, opts)` | a clickable label |
 | `hud:toggle(key, text, on, opts)` | a label with an ON/OFF tag; field `on` |

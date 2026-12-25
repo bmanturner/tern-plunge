@@ -37,7 +37,7 @@ kit.ACTIONS = {
 -- Layers of every gallery scene: bg and fg scroll with the camera, ui stays on screen.
 kit.LAYERS = { "bg", "world", "fg", "ui" }
 
--- Colours shared by the pages.
+-- Colors shared by the pages.
 kit.INK = "#1a1424"
 kit.PANEL = "#2a2238"
 kit.LINE = "#5a4a6a"

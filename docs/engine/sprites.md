@@ -16,7 +16,7 @@ self:spawn("coin", {
 		anim = "spin",        -- or frame = "gem" / frame = 12 (a 1-based grid index)
 		flipX = false, flipY = false,
 		tint = "gold",        -- a name from the atlas's "tints"
-		ox = 8, oy = 15,      -- anchor in frame pixels (default: the frame's centre, floor(w/2), floor(h/2))
+		ox = 8, oy = 15,      -- anchor in frame pixels (default: the frame's center, floor(w/2), floor(h/2))
 		speed = 1,            -- animation speed factor (0 pauses, negative runs a loop backwards)
 		mode = "pingpong",    -- override the animation's mode: "loop" | "hold" | "pingpong"
 		onEnd = function(e, anim) end, -- called once when a "hold" animation has finished
@@ -60,7 +60,7 @@ e:setTint(name?, steps?)     -- nil = the plain sheet; with steps, the tint last
 
 Change animations with the methods (they resolve frames); the other fields may be assigned directly.
 
-`game:restore(snapshot)` re-runs the spawn hook with this saved table (recognised by its `index` field)
+`game:restore(snapshot)` re-runs the spawn hook with this saved table (recognized by its `index` field)
 and rebuilds the exact state: animation, frame index, ticks, mode, flags and a running timed tint. An
 `onEnd` callback is a function, so it is not saved and does not come back. The feature has no state
 beyond these entity fields (only an atlas cache), so it needs no `restore` or `restart` hook.
@@ -115,13 +115,13 @@ time and chosen at run time by name. The atlas maps tint names to image tokens:
 # a white silhouette for hit flashes (keeps alpha)
 python3 tools/atlas.py tint games/platformer/assets/hero.png --color '#ffffff' --mode fill \
 	-o games/platformer/assets/hero_white.png --atlas games/platformer/atlases/hero.json --name flash
-# a red multiply (colour × red)
+# a red multiply (color × red)
 python3 tools/atlas.py tint games/platformer/assets/hero.png --color '#ff4040' \
 	-o games/platformer/assets/hero_red.png --atlas games/platformer/atlases/hero.json --name red
 ```
 
-- `--mode multiply` (default) multiplies each colour by `--color`; `--mode fill` replaces it (a
-  silhouette). Alpha is kept. Palette PNGs keep their palette (only the palette colours change), so the
+- `--mode multiply` (default) multiplies each color by `--color`; `--mode fill` replaces it (a
+  silhouette). Alpha is kept. Palette PNGs keep their palette (only the palette colors change), so the
   copy is as small as the source; other PNGs become 8-bit RGBA.
 - Add the copy to the game's `images` in `game.json`. Every tint is another whole image: it counts toward
   Tern's **32 images and 1,048,576 bytes per bundle** (and 262,144 per image, which the tool checks).

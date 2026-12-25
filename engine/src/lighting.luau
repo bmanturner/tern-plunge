@@ -10,7 +10,7 @@
 -- alpha ambient·c/rings, so overlapping lights never darken each other's light.
 --   - ring i of n is the disc of radius r·(n+i)/(2n): the inner half of a light is fully lit, the outer
 --     half fades to the ambient darkness in n steps;
---   - lights with a colour get a round translucent glow rect (`radius`), under the darkness;
+--   - lights with a color get a round translucent glow rect (`radius`), under the darkness;
 --   - all of it inside one `clip` item at the camera view. No lights in view: a single `rect`.
 -- The rects are rebuilt only when the lights, the view or the settings changed; above `maxItems` the
 -- band height doubles until it fits. Flicker draws from a per-scene `rng:fork("lighting")` stream, so it
@@ -26,7 +26,7 @@ local Methods: { [string]: any } = {}
 local LX: { number } = {}
 local LY: { number } = {}
 local LR: { number } = {}
-local LC: { any } = {} -- colour string or false
+local LC: { any } = {} -- color string or false
 -- Scratch for one band: one ring's chords, then the sorted span events of every ring.
 local CLO: { number } = {}
 local CHI: { number } = {}
@@ -244,7 +244,7 @@ local function sweep(row: Row, n: number, rings: number, x0: number, x1: number,
 		local m = 0
 		for k = 1, n do
 			local r = LR[k] * f
-			-- chord at the band's middle; the band holding the centre gets the full width, so a light
+			-- chord at the band's middle; the band holding the center gets the full width, so a light
 			-- never falls between bands however tall they are
 			local cy = LY[k]
 			local dy = if cy >= y and cy < y + band then 0 else math.abs(yc - cy)
@@ -371,7 +371,7 @@ local function rebuild(lt: any, n: number, vx: number, vy: number, vw: number, v
 	local limit = lt.maxItems
 	while true do
 		table.clear(lt._inner)
-		-- Glow: a round translucent rect per coloured light, under the darkness.
+		-- Glow: a round translucent rect per colored light, under the darkness.
 		local glows = 0
 		local tint = alphaHex(lt.tint)
 		if tint ~= "00" then

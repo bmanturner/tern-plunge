@@ -152,5 +152,5 @@ own in-run recording stays off while the tool records.
 
 Kenney (CC0): Tiny Dungeon (map tiles, hero, monsters, sword, potion, doors), Pixel Platformer (hearts,
 coin, key), Music Jingles (8-bit: `jingles_NES00` title, `NES13` level, `NES05` win, `NES11` game
-over), RPG Audio, Impact Sounds, Digital Audio and Interface Sounds (effects). Licences ship in
+over), RPG Audio, Impact Sounds, Digital Audio and Interface Sounds (effects). Licenses ship in
 `licenses/` and `sounds/`.

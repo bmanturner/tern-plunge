@@ -268,7 +268,7 @@ local spec = registry.feature({
 		end
 		local color = c.color
 		if color ~= nil and (type(color) ~= "string" or color == "") then
-			error(`config.debug.color must be a colour string, got {tostring(color)}`, 0)
+			error(`config.debug.color must be a color string, got {tostring(color)}`, 0)
 		end
 		local self: any = {
 			game = game,

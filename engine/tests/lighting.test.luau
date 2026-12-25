@@ -139,7 +139,7 @@ t.test("rings: each span drawn once at its level's alpha, inner rings at r·(n+i
 	})
 end)
 
-t.test("glow: a round translucent rect per coloured light, under the darkness", function()
+t.test("glow: a round translucent rect per colored light, under the darkness", function()
 	local game = start({ lighting = { ambient = 0.5, rings = 1, tint = 0.2 } }, function(self: any)
 		self.lighting:add(160, 90, 8, { color = "#fc8" })
 	end)

@@ -13,7 +13,7 @@ function level:hud(hud) end         -- each frame: hud:text(key, text, { at = "t
 function level:resume() end         -- optional: the scene above was popped
 function level:receive(msg) end     -- optional: host messages
 level.layers = { "bg", "world" }    -- optional: this scene's layers (default config.layers)
-level.clear = "#000"                -- optional: background colour
+level.clear = "#000"                -- optional: background color
 
 game:go(name, params?)     -- switch at the next step boundary
 game:push(name, params?)   -- enter a scene on top (pause menu)

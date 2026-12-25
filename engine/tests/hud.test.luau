@@ -150,7 +150,7 @@ t.test("an error inside a body does not strand the next frame inside the contain
 	t.eq(h.nodes[1].key, "x")
 end)
 
-t.test("panel: a centred column with its title first", function()
+t.test("panel: a centered column with its title first", function()
 	local h = hud.new()
 	hud.reset(h)
 	local p = h:panel("pause", { title = "Paused", class = "dlg" }, function(b: any)

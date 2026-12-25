@@ -24,7 +24,7 @@ local function grid(rows: { string }): any
 	}
 end
 
--- The world centre of tile column/row n.
+-- The world center of tile column/row n.
 local function mid(n: number): number
 	return n * T + T / 2
 end
@@ -74,8 +74,8 @@ local function checkSteps(rows: { string }, req: any, sx: number, sy: number, di
 	local x, y = sx, sy
 	for _, p in req.path do
 		local nx, ny = math.floor(p.x / T), math.floor(p.y / T)
-		t.eq(p.x, mid(nx), "points are cell centres")
-		t.eq(p.y, mid(ny), "points are cell centres")
+		t.eq(p.x, mid(nx), "points are cell centers")
+		t.eq(p.y, mid(ny), "points are cell centers")
 		t.truthy(isOpen(rows, nx, ny), `open cell {nx},{ny}`)
 		local dx, dy = math.abs(nx - x), math.abs(ny - y)
 		t.truthy(dx <= 1 and dy <= 1 and dx + dy >= 1, "single steps")
@@ -152,7 +152,7 @@ end
 
 local OPEN = { "........", "........", "........" }
 
-t.test("straight path along an open row: cell centres after the start, ending at the goal", function()
+t.test("straight path along an open row: cell centers after the start, ending at the goal", function()
 	local _, scene = make(OPEN)
 	local req = scene.paths:findNow(mid(0), mid(1), mid(5), mid(1))
 	t.eq(req.status, "found")

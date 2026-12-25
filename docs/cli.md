@@ -1,7 +1,8 @@
 # The `plunge` command
 
 `plunge` makes, runs and tests small games that live in a Tern pane. It is `bin/plunge` in this repo
-(Python 3.9 or newer, nothing to install). `plunge setup` prints the line that puts it on your `PATH`.
+(Python 3.9 or newer, nothing to install). `bin/plunge setup` prints the line that puts it on your `PATH`.
+New here? [Your first game in 10 minutes](first-game.md) walks through these three:
 
 ```sh
 plunge new "Moon Miner"        # make ./moon-miner from a starter
@@ -201,7 +202,7 @@ plunge config games-dir ~/Games     # set it
 
 | Key | Default | What |
 | --- | --- | --- |
-| `games-dir` | `~/Plunge` | where the launcher makes new games (`plunge new` uses the current folder) |
+| `games-dir` | `~/Plunge` | where the launcher makes new games (`plunge new` uses the current folder); `$PLUNGE_GAMES_DIR` wins while it is set |
 
 `--json`: `{"ok": true, "config": {"games-dir": "/Users/you/Plunge"}}`. Unknown key: code `unknown-key`.
 

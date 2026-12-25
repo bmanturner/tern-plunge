@@ -94,7 +94,7 @@ t.test("a removed target is dropped and the camera stays put", function()
 	t.eq({ inst.camera.x, inst.camera.y }, { 50, 60 })
 end)
 
-t.test("bounds clamp at the map edges, centre maps smaller than the view, and hold while following", function()
+t.test("bounds clamp at the map edges, center maps smaller than the view, and hold while following", function()
 	local game, inst = start(nil, function(self: any)
 		self.hero = self:spawn("hero", { x = 10, y = 10 })
 	end)

@@ -18,7 +18,7 @@ python3 tools/tmx2json.py IN.tmx -o OUT.json [--solid [TILESET:]IDS]... [--colli
 | `--image OLD=NEW` | Rename an image token, e.g. `tilemap=dungeon` when two packs both ship `tilemap.png`. The pixels must be the same file. Repeatable. |
 
 Errors go to standard error as `tmx2json: error: …` with exit status 1; warnings (for example an ignored
-transparent colour key) as `tmx2json: warning: …`. The output is deterministic: the same input always gives
+transparent color key) as `tmx2json: warning: …`. The output is deterministic: the same input always gives
 byte-identical JSON (sorted keys, no spaces, one trailing newline).
 
 The Kenney samples (Kenney's tilesets carry no tile properties, so solid tiles come from `--solid`; the ids
@@ -47,7 +47,7 @@ python3 tools/tmx2json.py assets-src/kenney/pixel-platformer/Tiled/tilemap-examp
   (the 24×24 characters on Kenney's 18×18 platformer map) overhang up and right.
 - **Flip bits** (`flips` arrays, tile objects): `1` horizontal, `2` vertical, `4` diagonal. Tiled applies the
   diagonal flip (swap x and y) first, then horizontal, then vertical. As a canvas `transform` item
-  `{a, b, c, d, e, f}` (x' = a·x + c·y + e, y' = b·x + d·y + f) about the tile centre:
+  `{a, b, c, d, e, f}` (x' = a·x + c·y + e, y' = b·x + d·y + f) about the tile center:
 
   | flips | a | b | c | d | reads as |
   | --- | --- | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ python3 tools/tmx2json.py assets-src/kenney/pixel-platformer/Tiled/tilemap-examp
   | 6 | 0 | -1 | 1 | 0 | rotated 90° counter-clockwise |
   | 7 | 0 | -1 | -1 | 0 | anti-transposed |
 
-  With the tile centre `(px, py)`: `e = px - (a·px + c·py)`, `f = py - (b·px + d·py)`. The diagonal flip
+  With the tile center `(px, py)`: `e = px - (a·px + c·py)`, `f = py - (b·px + d·py)`. The diagonal flip
   assumes square tiles.
 
 ## The document
@@ -75,7 +75,7 @@ Keys marked *optional* are left out when they would be empty or default.
 	"name": "sampleMap",              // the .tmx file stem
 	"width": 32, "height": 20,        // in tiles
 	"tileWidth": 16, "tileHeight": 16,
-	"background": "#ff102030",        // optional: Tiled's background colour, lower case (#rrggbb or #aarrggbb)
+	"background": "#ff102030",        // optional: Tiled's background color, lower case (#rrggbb or #aarrggbb)
 	"origin": { "x": -16, "y": 0 },   // optional, infinite maps only: the Tiled tile at our cell (0, 0)
 	"properties": {},                 // the map's custom properties
 	"tilesets": [Tileset, …],         // in gid order; layers refer to them by 1-based index
@@ -127,7 +127,7 @@ Every layer has:
 	"visible": true,                  // false if it or any enclosing group is hidden
 	"opacity": 1,                     // multiplied through groups
 	"parallaxX": 1, "parallaxY": 1,   // multiplied through groups
-	"tint": "#ff0000",                // optional: its tint colour, else the nearest group's
+	"tint": "#ff0000",                // optional: its tint color, else the nearest group's
 	"properties": {}                  // its own custom properties (not inherited)
 }
 ```
@@ -203,7 +203,7 @@ Chunks are merged into one grid that spans every chunk of every tile layer. `wid
   `right-down` are accepted and ignored.
 - Tile data in CSV, XML `<tile>` elements, base64, base64 + zlib and base64 + gzip. Zstandard is rejected.
 - Tilesets: external `.tsx` or embedded, with a single sheet image. Image-collection tilesets, embedded image
-  data, `.tsj`/JSON tilesets and object templates (`.tx`) are rejected. Transparent colour keys are ignored
+  data, `.tsj`/JSON tilesets and object templates (`.tx`) are rejected. Transparent color keys are ignored
   with a warning. Wang sets, terrains and tile probabilities are dropped.
 - `columns` and `tilecount` are derived from the image size, tile size, spacing and margin when the tileset
   leaves them out. Image sizes are read from the PNG header when the TMX/TSX leaves them out.

@@ -246,7 +246,7 @@ local function blurred(input: any): boolean
 	return false
 end
 
--- Corner assist: blocked while walking straight at a wall, slide sideways (up to 7 px) towards a gap,
+-- Corner assist: blocked while walking straight at a wall, slide sideways (up to 7 px) toward a gap,
 -- so doorways and corridors do not need pixel-exact lining up.
 local function slide(self: any, hero: any, sx: number, sy: number, step: number)
 	local bx, by = hero.x - 5, hero.y
@@ -374,7 +374,7 @@ local function stepEnemies(self: any, dt: number)
 		local mx, my = e.kx * dt, e.ky * dt
 		e.kx, e.ky = decay(e.kx), decay(e.ky)
 		if e.chasing and e.kx == 0 and e.ky == 0 then
-			-- A* towards the hero, re-planned every REPLAN ticks (staggered by id); searches share the
+			-- A* toward the hero, re-planned every REPLAN ticks (staggered by id); searches share the
 			-- per-tick node budget, so a room full of monsters costs a fixed slice of each step.
 			if e._req == nil and (e._path == nil or (self.ticks + e.id * 7) % REPLAN == 0) then
 				e._req = self.paths:find(ex, ey, hx, hy, PATH_OPTS)

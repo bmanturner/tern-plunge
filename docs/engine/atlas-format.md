@@ -59,7 +59,7 @@ sheet that is too large is cropped to the part a game uses with `atlas.py crop`.
 ## `tools/atlas.py`
 
 ```sh
-python3 tools/atlas.py info PNG...                     # size, colour type and bytes of each PNG, plus totals
+python3 tools/atlas.py info PNG...                     # size, color type and bytes of each PNG, plus totals
 python3 tools/atlas.py init PNG --tile WxH [--spacing N] [--margin N] [--name TOKEN] [-o ATLAS.json]
 python3 tools/atlas.py check ATLAS.json [--png PNG]    # validate frames, animations and the PNG's size
 python3 tools/atlas.py crop SRC.png --rect X,Y,W,H -o DST.png
@@ -72,8 +72,8 @@ python3 tools/atlas.py crop SRC.png --rect X,Y,W,H -o DST.png
   longer fits.
 - `check` looks for the PNG as `<image>.png` next to the atlas unless `--png` is given; it prints each
   problem and exits 1 if there are any.
-- `crop` decodes the PNG (non-interlaced; grey, RGB, palette, grey + alpha and RGBA at 1–16 bits), cuts the
-  rectangle, keeps the colour type, bit depth, palette and transparency, and re-encodes it. It refuses to
+- `crop` decodes the PNG (non-interlaced; gray, RGB, palette, gray + alpha and RGBA at 1–16 bits), cuts the
+  rectangle, keeps the color type, bit depth, palette and transparency, and re-encodes it. It refuses to
   write a result over 262,144 bytes.
 
 Example, the Pixel Platformer characters:

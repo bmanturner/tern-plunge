@@ -1,7 +1,7 @@
 --!strict
 -- Pane fit math (pure; docs/engine/tern-adapter.md). The pane's CSS px size W×H comes from a scroll
 -- sensor; the game box of VW×VH virtual px is drawn at the largest whole scale that fits (at least 1)
--- and centred on whole CSS px, which keeps pixel art crisp.
+-- and centered on whole CSS px, which keeps pixel art crisp.
 
 export type Fit = {
 	vw: number, -- virtual size

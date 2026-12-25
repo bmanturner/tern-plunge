@@ -145,7 +145,7 @@ function Methods.group(self: any, key: string, opts: { [string]: any }?, body: a
 	return container(self, "group", key, opts, body)
 end
 
--- A centred box (menus, dialogs): a column of nodes. `opts.title` adds a first text child
+-- A centered box (menus, dialogs): a column of nodes. `opts.title` adds a first text child
 -- "<key>/title" with class pl-title. `at` defaults to "center".
 function Methods.panel(self: any, key: string, opts: { [string]: any }?, body: any): any
 	local node = container(self, "panel", key, opts, body)
@@ -311,7 +311,7 @@ end
 -- Controls ----------------------------------------------------------------------------------------
 
 -- A clickable label. A click arrives as the input event { type = "hud", key = key, action = "click" }
--- (read it with scene:hudClicked(key)). `opts.disabled` greys it and drops clicks.
+-- (read it with scene:hudClicked(key)). `opts.disabled` grays it and drops clicks.
 function Methods.button(self: any, key: string, text: any, opts: { [string]: any }?): any
 	local node = Methods.node(self, "button", key, opts)
 	node.text = tostring(text)

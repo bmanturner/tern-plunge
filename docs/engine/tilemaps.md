@@ -31,7 +31,7 @@ Map fields:
 | `tileWidth`, `tileHeight` | grid cell size in px |
 | `name`, `asset` | the map's name; the asset name it was loaded by (nil for a table) |
 | `properties` | the map's Tiled custom properties |
-| `background`, `origin` | from the format (Tiled background colour; infinite-map origin) |
+| `background`, `origin` | from the format (Tiled background color; infinite-map origin) |
 | `grid` | the collision grid (below), also in `scene.grids` |
 
 Methods (tile coordinates are 0-based cells, world coordinates px; the map's top-left is world `(0, 0)`):
@@ -46,7 +46,7 @@ map:toTile(wx, wy) -> tx, ty                  -- the cell containing a world poi
 map:toWorld(tx, ty) -> wx, wy                 -- a cell's top-left corner
 map:objects(kind?, layer?) -> { Object }      -- objects of all object layers; kind matches type or name
 map:object(name) -> Object?
-map:center(obj) -> x, y                       -- an object's centre (tile objects are anchored bottom-left)
+map:center(obj) -> x, y                       -- an object's center (tile objects are anchored bottom-left)
 map:spawnObjects(spec) -> { Entity }
 map:draw(layers, vx, vy, vw, vh)              -- draw into { [frameLayer] = items } for a world rect
 map:edits() -> { tiles, solid }               -- changes against the source (what snapshots store)
@@ -83,7 +83,7 @@ the matrix from the format's flip table. Opacity and tint are not drawn (canvas 
 without a camera) and works out the cells whose tiles overlap it. A layer rebuilds its item list only when
 those cells leave the window it built last (the view plus one tile of margin) or after `setTile`; otherwise
 the frame copies the cached items. Item tables are pooled and reused across rebuilds. A camera that scrolls
-smoothly rebuilds about once per tile travelled; camera shake within a tile rebuilds nothing.
+smoothly rebuilds about once per tile traveled; camera shake within a tile rebuilds nothing.
 
 **Animated tiles** (`animation` in the format) advance with the scene's `ticks` (`ticks × 1000 / tick rate`
 ms), so they are deterministic and freeze while the game is paused.

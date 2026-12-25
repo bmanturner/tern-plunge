@@ -8,7 +8,7 @@ local kit = require("./g_kit")
 
 local NAMES = { "left", "right", "up", "down", "action", "fire" }
 
--- Key caps: action -> { x, y, w, h } (centres), drawn on the ui layer.
+-- Key caps: action -> { x, y, w, h } (centers), drawn on the ui layer.
 local CAPS: { [string]: { number } } = {
 	up = { 56, 118, 18, 14 },
 	left = { 36, 136, 18, 14 },

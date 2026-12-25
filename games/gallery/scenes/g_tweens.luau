@@ -1,6 +1,6 @@
 --!strict
 -- Feature 12, tweens and timers: six boxes race from x=104 to x=290 over 120 steps (2 s), each with
--- another easing curve (the labels on the left carry the box's colour and its current x). A timer
+-- another easing curve (the labels on the left carry the box's color and its current x). A timer
 -- ticks every 0.5 s four times, a one-shot timer fires at 2.5 s, and a sequence moves the bottom box
 -- out, waits, and brings it back with a bounce. Space starts everything over.
 local plunge = require("../../../engine/src/plunge")
@@ -10,7 +10,7 @@ local FROM, TO = 104, 290
 local DURATION = { ticks = 120 }
 local EASES = { "linear", "outQuad", "inOutCubic", "outBack", "outElastic", "outBounce" }
 local COLORS = { "#ff7a7a", "#ffb84a", "#f4e05a", "#7ee07a", "#6ac8ff", "#c89aff" }
--- Row centres line up with the HUD's "left" column of six labels (11.2 px lines, 2 px gaps, centred).
+-- Row centers line up with the HUD's "left" column of six labels (11.2 px lines, 2 px gaps, centered).
 local ROW_Y = { 57, 70, 83, 97, 110, 123 }
 local SEQ_Y = 150
 

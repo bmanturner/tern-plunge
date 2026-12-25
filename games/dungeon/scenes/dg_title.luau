@@ -31,7 +31,7 @@ local BEST = { at = "bottom", y = -2 }
 local KEYS = { at = "bottom", y = -2, class = "dg-dim" }
 
 -- The flyover path: a slow orbit around the middle of the 640x384 texture, looking in across the
--- crypt (a little ahead of the centre, so the view drifts as it turns).
+-- crypt (a little ahead of the center, so the view drifts as it turns).
 local function fly(self: any)
 	local plane = self._floor
 	if plane == nil then
@@ -102,7 +102,7 @@ function M.define(game: plunge.Game, _session: common.Session)
 	function title.step(self: plunge.Scene, dt: number)
 		self.t += dt
 		fly(self)
-		-- torch flames flicker by alternating size and colour (plain fields: replays and reloads keep them)
+		-- torch flames flicker by alternating size and color (plain fields: replays and reloads keep them)
 		local beat = self.ticks // 5
 		for _, f in self:each("flame") do
 			local hi = (beat + f.id) % 3 ~= 0

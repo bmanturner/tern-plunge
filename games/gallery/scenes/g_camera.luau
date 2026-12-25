@@ -7,7 +7,7 @@ local plunge = require("../../../engine/src/plunge")
 local kit = require("./g_kit")
 
 local SPEED = 60 -- px per second: one pixel per step
-local START_X, START_Y = 104, 168 -- the centre of cell (6, 10), on the map's long east-west corridor
+local START_X, START_Y = 104, 168 -- the center of cell (6, 10), on the map's long east-west corridor
 
 -- The map's layers all draw under the hero; only the Dungeon layer decides collision.
 local MAP_OPTS = { layers = { Dungeon = "bg", Objects = "bg", Carts = "bg" }, collide = { "Dungeon" } }

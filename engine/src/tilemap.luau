@@ -564,7 +564,7 @@ function MapMethods.object(self: any, name: string): any
 	return nil
 end
 
--- An object's centre in world px (rect, ellipse, text: box centre; tile objects: anchored bottom-left;
+-- An object's center in world px (rect, ellipse, text: box center; tile objects: anchored bottom-left;
 -- points, polygons, polylines: their position). Rotation is ignored.
 function MapMethods.center(_self: any, obj: any): (number, number)
 	local w, h = obj.width or 0, obj.height or 0
@@ -576,7 +576,7 @@ end
 
 -- Spawns entities from objects. `spec` is a function(scene, obj) called for every object, or a table
 -- from object type (Tiled class; else the object's name) to a function(scene, obj) or an entity kind
--- string (spawned at the object's centre with its name and its custom properties as fields).
+-- string (spawned at the object's center with its name and its custom properties as fields).
 -- Returns the spawned entities (non-nil function results).
 function MapMethods.spawnObjects(self: any, spec: any): { any }
 	local scene = self._scene
