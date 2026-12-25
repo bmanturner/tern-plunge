@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the launcher's headless scenarios inside the sandbox and crops their shots.
 
-    python3 launcher/tests/run.py [--keep] [--shots DIR] [--only broken|main] [SCENARIO.txt ...]
+    python3 launcher/tests/run.py [--keep] [--shots DIR] [--only main|broken|failcopy] [SCENARIO.txt ...]
 
 Everything that touches Tern or Plunge runs with `tools/sandbox.py`'s environment (no inherited `TERN_*`,
 HOME and Tern's config in a temporary root): the launcher under test runs the real `bin/plunge`, which links.
@@ -13,8 +13,8 @@ Steps:
 2. Writes `<root>/stage/fx.json` and plugin folders for `plugins load` (`plug-demo`: the launcher and the
    dungeon demo; `plug-own`: plus Moon Miner; `plug-new`: plus the game the New flow makes).
 3. Runs `tern plugin test` with the stage as working folder over `launcher/tests/*.txt` (each scenario puts
-   the sandbox in its state with `fx/prep.py`), and `launcher/tests/broken/*.txt` against a second build
-   whose `plunge` path is missing.
+   the sandbox in its state with `fx/prep.py`), and each variant folder against its own build:
+   `broken/*.txt` (the `plunge` path is missing), `failcopy/*.txt` (the window reports the copy failed).
 4. Crops the launcher pane out of every light-theme shot into `out/launcher/shots/` (half size when wider
    than 2000 px, as the mock's shots.sh), with macOS `sips`.
 
@@ -77,8 +77,8 @@ def crop(out_dir, shots_dir, scenarios):
             rects = [e["rect"] for e in layout["elements"] if e["path"].endswith("div.lc-root") and e.get("visible")]
             src = os.path.join(out_dir, name, shot + ".png")
             dst = os.path.join(shots_dir, "%s%s.png" % (name, "" if shot == name[3:] else "-" + shot))
-            if not rects or int(name[:2]) >= 13:
-                # Flows (13 on) and shots where a game took the launcher's pane: the whole window, half size.
+            if not rects or 13 <= int(name[:2]) <= 18:
+                # Flows (13-18) and shots where a game took the launcher's pane: the whole window, half size.
                 k2 = layout["viewport"]
                 subprocess.run(["sips", "-z", str(int(k2["height"] * k / 2)), str(int(k2["width"] * k / 2)), src,
                                 "--out", dst], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
@@ -98,7 +98,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="launcher/tests/run.py", description=__doc__.split("\n\n")[0])
     ap.add_argument("--keep", action="store_true", help="keep the sandbox root and print it")
     ap.add_argument("--shots", default=os.path.join(REPO, "out", "launcher", "shots"))
-    ap.add_argument("--only", choices=["main", "broken"])
+    ap.add_argument("--only", choices=["main", "broken", "failcopy"])
     ap.add_argument("scenarios", nargs="*")
     args = ap.parse_args(argv)
 
@@ -123,8 +123,9 @@ def main(argv=None):
                     "debugLog": os.path.join(root, "debug") if args.keep else None}
         pkg = os.path.join(stage, "pkg")
         launcher_build.build(pkg, ID_BASE, settings)
-        broken = os.path.join(stage, "pkg-broken")
-        launcher_build.build(broken, ID_BASE, dict(settings, plunge=os.path.join(root, "no", "plunge")))
+        variants = {"broken": {"plunge": os.path.join(root, "no", "plunge")}, "failcopy": {"failCopy": True}}
+        for name, extra in variants.items():
+            launcher_build.build(os.path.join(stage, "pkg-" + name), ID_BASE, dict(settings, **extra))
         must(["tern", "plugin", "link", pkg], env)
         print("run: dungeon demo…", flush=True)
         demo = prep.plunge(fx, "play", "--demo", "dungeon", "--once", "--no-open")
@@ -143,16 +144,16 @@ def main(argv=None):
 
         out_dir = os.path.join(root, "out")
         groups = []
-        if args.scenarios:
-            main_s = [os.path.abspath(s) for s in args.scenarios if "/broken/" not in os.path.abspath(s)]
-            broken_s = [os.path.abspath(s) for s in args.scenarios if "/broken/" in os.path.abspath(s)]
-        else:
-            main_s = sorted(glob.glob(os.path.join(HERE, "*.txt")))
-            broken_s = sorted(glob.glob(os.path.join(HERE, "broken", "*.txt")))
-        if args.only != "broken" and main_s:
-            groups.append((pkg, main_s))
-        if args.only != "main" and broken_s:
-            groups.append((broken, broken_s))
+        def variant(path):
+            parent = os.path.basename(os.path.dirname(os.path.abspath(path)))
+            return parent if parent in variants else "main"
+        chosen = [os.path.abspath(s) for s in args.scenarios] or (
+            sorted(glob.glob(os.path.join(HERE, "*.txt")))
+            + sorted(f for v in variants for f in glob.glob(os.path.join(HERE, v, "*.txt"))))
+        for name in ["main"] + list(variants):
+            scens = [s for s in chosen if variant(s) == name]
+            if scens and args.only in (None, name):
+                groups.append((pkg if name == "main" else os.path.join(stage, "pkg-" + name), scens))
         failed = False
         for package, scens in groups:
             print("run: tern plugin test %s (%d scenarios)…" % (os.path.basename(package), len(scens)), flush=True)

@@ -63,6 +63,22 @@
 	color: #d8d4e8;
 }
 .lc-h.lc-gap { margin-top: calc(3px * var(--s)); }
+/* YOURS with more games than fit: the label, then how many sit above and below (each clickable). */
+.lc-h.lc-hx { display: flex; align-items: center; justify-content: space-between; padding-right: 0; }
+.lc-mores { display: flex; gap: calc(2px * var(--s)); }
+.lc-more {
+	display: flex;
+	align-items: center;
+	gap: calc(1px * var(--s));
+	height: calc(7px * var(--s));
+	padding: 0 calc(2px * var(--s)) 0 calc(1px * var(--s));
+	border-radius: calc(1px * var(--s));
+	background: rgb(255 255 255 / 12%);
+	letter-spacing: 0;
+	text-shadow: none;
+}
+.lc-more:hover { background: rgb(255 255 255 / 22%); }
+.lc-tri { position: relative; width: calc(5px * var(--s)); height: calc(7px * var(--s)); image-rendering: pixelated; }
 .lc-r {
 	display: flex;
 	align-items: center;
@@ -75,6 +91,8 @@
 	background: rgb(10 8 16 / 55%);
 	color: #d8d4e8;
 }
+.lc-r { cursor: pointer; }
+.lc-r:not(.lc-on):hover { background: rgb(255 255 255 / 10%); }
 .lc-r.lc-on { background: #f4d35e; color: #1b1424; text-shadow: none; }
 .lc-r.lc-field { justify-content: flex-start; gap: 0; }
 .lc-b {
@@ -104,10 +122,11 @@
 	color: #b8b0c8;
 }
 .lc-small + .lc-small { margin-top: calc(1px * var(--s)); }
+.lc-small.lc-act { cursor: pointer; }
 .lc-small.lc-act:hover { background: rgb(255 255 255 / 10%); }
 /* Something went wrong: a name the CLI refused, a folder it can't use, or the problem line in the caption
    row. Replay Red with white text, as the error badge (Heart Red fails contrast behind white). */
-.lc-small.lc-bad, .lc-pill.lc-bad { background: #b3362b; color: #fff; }
+.lc-small.lc-bad, .lc-pill.lc-bad { background: #b3362b; color: #fff; text-shadow: none; }
 
 /* Preview frame (the big screen): 170x96 inside 3 px padding and the panel edge. */
 .lc-frame {
@@ -237,7 +256,8 @@
 }
 .lc-kc { color: #f4d35e; }
 .lc-act { cursor: pointer; }
-.lc-act:hover { background: rgb(255 255 255 / 10%); }
+/* Key pills sit over art and the brick strip: hover deepens their ink rather than veiling it white. */
+.lc-k.lc-act:hover { background: rgb(10 8 16 / 92%); color: #fff; }
 .lc-arw { width: calc(11px * var(--s)); height: calc(11px * var(--s)); image-rendering: pixelated; }
 .lc-arw1 { width: calc(5px * var(--s)); }
 .lc-hint { position: absolute; bottom: calc(3px * var(--s)); }

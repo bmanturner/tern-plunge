@@ -27,6 +27,7 @@ type Entry = {
 	errAt: string?, -- own game that failed to build: where
 	err: string?, -- and what
 	building: boolean?,
+	slug: string?, -- own games: what scenarios name them by (the id is the folder)
 }
 
 local STARTERS: { [string]: { label: string, caption: string, icon: { any } } } = {
@@ -69,6 +70,7 @@ local NAME_ERRORS = {
 	reserved = "That name is taken.",
 }
 local FOLDER_ERRORS = {
+	empty = "Type a folder first.",
 	["bad-value"] = "That's a file.",
 }
 
@@ -89,6 +91,11 @@ local goSeen = 0
 local m: Model = {}
 local list: { Entry } = {}
 local groups: { { title: string, from: number, to: number } } = {}
+-- YOURS shows at most OWN_ROWS own games (then "+ New game"), so PLAY and LEARN stay on screen however many
+-- games there are: a window over them that follows the focus, with counts of the rows above and below.
+local OWN_ROWS = 3
+local ownFrom, ownTo = 0, -1 -- list indexes of the own games
+local ownTop = 0 -- the first own game shown
 
 local s = 1
 local blinkTimer: number? = nil
@@ -178,12 +185,14 @@ local function buildList()
 		local st = STARTERS[g.starter] or STARTERS.blank
 		local kind = if STARTERS[g.starter] then g.starter else "blank"
 		local e: Entry = {
-			id = tostring(g.key), label = tostring(g.name), kind = "own", starter = kind, icon = st.icon,
+			id = tostring(g.key), slug = g.slug, label = tostring(g.name), kind = "own", starter = kind, icon = st.icon,
 			caption = g.caption, errAt = g.errAt, err = g.err, building = g.building == true,
 			badge = if g.errAt then "error" elseif g.building then "building" else nil,
 		}
 		yours[#yours + 1] = e
 	end
+	ownFrom = #list + 1
+	ownTo = #list + #yours
 	yours[#yours + 1] = NEW
 	group("YOURS", yours)
 	group("LEARN", LEARN)
@@ -202,6 +211,22 @@ local function buildList()
 		focus = math.clamp(focus, 1, #list)
 	end
 	focusId = list[focus].id
+	-- Keep the window over the own games around the focus.
+	if ownTop < ownFrom then
+		ownTop = ownFrom
+	end
+	if focus >= ownFrom and focus <= ownTo then
+		if focus < ownTop then
+			ownTop = focus
+		elseif focus > ownTop + OWN_ROWS - 1 then
+			ownTop = focus - OWN_ROWS + 1
+		end
+	end
+	ownTop = math.max(ownFrom, math.min(ownTop, ownTo - OWN_ROWS + 1))
+end
+
+local function shown(i: number): boolean
+	return i < ownFrom or i > ownTo or (i >= ownTop and i < ownTop + OWN_ROWS)
 end
 
 local function scaled(items: { any }): { any }
@@ -236,6 +261,16 @@ local function arrows(downOnly: boolean?): { any }
 				end
 			end
 		end
+	end
+	return items
+end
+
+-- A 5x3 pixel triangle (Menu Lavender) for the "more games" counts.
+local function triangle(up: boolean): { any }
+	local items: { any } = {}
+	for r = 0, 2 do
+		local y = if up then 2 + r else 4 - r
+		items[#items + 1] = { "rect", 2 - r, y, 1 + 2 * r, 1, fill = "#d8d4e8" }
 	end
 	return items
 end
@@ -293,18 +328,48 @@ local function drawList(ui)
 	el(ui, "list", "game", "div", "lc-list")
 	if screen == "home" then
 		for gi, g in groups do
-			el(ui, "h" .. gi, "list", "div", "lc-h" .. (if gi > 1 then " lc-gap" else ""), g.title)
+			local hk = "h" .. gi
+			local above, below = 0, 0
+			if g.from == ownFrom then
+				above = ownTop - ownFrom
+				below = math.max(0, ownTo - (ownTop + OWN_ROWS - 1))
+			end
+			if above + below == 0 then
+				el(ui, hk, "list", "div", "lc-h" .. (if gi > 1 then " lc-gap" else ""), g.title)
+			else
+				-- More own games than fit: how many sit above and below, each a click away.
+				el(ui, hk, "list", "div", "lc-h lc-hx" .. (if gi > 1 then " lc-gap" else ""))
+				el(ui, hk .. "/t", hk, "span", "", g.title)
+				el(ui, hk .. "/m", hk, "span", "lc-mores")
+				for _, side in { "up", "down" } do
+					local n = if side == "up" then above else below
+					if n > 0 then
+						local mk = hk .. "/m/" .. side
+						el(ui, mk, hk .. "/m", "span", "lc-more lc-act")
+						el(ui, mk .. "/a", mk, "span", "lc-tri")
+						ui.canvas(mk .. "/a", scaled(triangle(side == "up")))
+						el(ui, mk .. "/n", mk, "span", "", tostring(n) .. " more")
+						pillKeys[mk] = if side == "up" then "MoreUp" else "MoreDown"
+						ui.bind(mk, "click")
+					end
+				end
+			end
 			for i = g.from, g.to do
 				local e = list[i]
+				if not shown(i) then
+					continue
+				end
 				local key = "r/" .. e.id
 				el(ui, key, "list", "div", "lc-r" .. (if i == focus then " lc-on" else ""))
 				ui.bind(key, "click")
 				el(ui, key .. "/l", key, "span", "", e.label)
+				local failed = e.kind == "agent" and m.copyFailed
 				local badge = if e.kind == "agent" and m.copied then "copied"
+					elseif failed then "failed"
 					elseif busy(e) and not e.errAt then "building"
 					else e.badge
 				if badge then
-					el(ui, key .. "/b", key, "span", "lc-b" .. (if e.errAt then " lc-err" else ""), badge)
+					el(ui, key .. "/b", key, "span", "lc-b" .. (if e.errAt or failed then " lc-err" else ""), badge)
 				end
 			end
 		end
@@ -400,8 +465,8 @@ local function drawPreview(ui)
 	else
 		local kind = art.STARTERS[starterIdx]
 		items = art.full(kind)
-		if screen ~= "starter" then
-			namePill(if name == "" then " " else name)
+		if screen ~= "starter" and string.find(name, "%S") then
+			namePill(name)
 		end
 	end
 	ui.canvas("pvc", scaled(items))
@@ -418,10 +483,11 @@ local function drawCaption(ui)
 		-- A CLI or Tern problem: one line naming it, and the command that says what to do.
 		el(ui, "cap/t", "cap", "div", "lc-pill lc-bad")
 		el(ui, "cap/t/a", "cap/t", "span", "", m.problem .. ". Try ")
-		el(ui, "cap/t/b", "cap/t", "span", "lc-kc", "plunge doctor")
+		el(ui, "cap/t/b", "cap/t", "span", "", "plunge doctor")
 		return
 	end
 	local icon: { any }?, text: string
+	local bad = false
 	if screen == "home" then
 		local e = entry()
 		icon = e.icon
@@ -429,6 +495,9 @@ local function drawCaption(ui)
 			text = progress(e.label)
 		elseif e.kind == "agent" and m.copied then
 			text = "Prompt copied. Paste away."
+		elseif e.kind == "agent" and m.copyFailed then
+			bad = true
+			text = "The copy failed. Try again."
 		else
 			text = e.caption or ""
 		end
@@ -449,7 +518,7 @@ local function drawCaption(ui)
 		el(ui, "cap/i", "cap", "div", "lc-ic")
 		ui.canvas("cap/i", scaled(art.icon(icon[1], icon[2])))
 	end
-	el(ui, "cap/t", "cap", "div", "lc-pill", text)
+	el(ui, "cap/t", "cap", "div", if bad then "lc-pill lc-bad" else "lc-pill", text)
 end
 
 local function drawActions(ui)
@@ -496,7 +565,7 @@ end
 local function stateLabel(): string
 	if screen == "home" then
 		local e = entry()
-		local id = string.gsub(e.id, "^[dg]:", "")
+		local id = e.slug or string.gsub(e.id, "^[dg]:", "")
 		return "home:" .. id .. (if m.copied and e.kind == "agent" then ":copied" else "")
 	elseif screen == "starter" then
 		return "starter:" .. art.STARTERS[starterIdx]
@@ -529,6 +598,11 @@ local function mirror(ui)
 	ui.attr("root", "data-listed", if m.listed then "1" else "0")
 	ui.attr("root", "data-restored", if m.restored then "1" else "0")
 	ui.attr("root", "data-err", if e and e.errAt then e.errAt else "")
+	ui.attr("root", "data-own-window", if ownTo >= ownFrom
+		then string.format("%d-%d/%d", ownTop - ownFrom + 1, math.min(ownTo, ownTop + OWN_ROWS - 1) - ownFrom + 1,
+			ownTo - ownFrom + 1)
+		else "")
+	ui.attr("root", "data-copy", if m.copied then "copied" elseif m.copyFailed then "failed" else "")
 end
 
 local function render(ui)
@@ -659,9 +733,7 @@ local function enter(ui)
 		send(ui, "new", art.STARTERS[starterIdx], name)
 		return
 	elseif screen == "folder" then
-		if folder ~= "" then
-			send(ui, "folder", folder)
-		end
+		send(ui, if string.find(folder, "%S") then "folder" else "nofolder", folder)
 		return
 	end
 	local e = entry()
@@ -679,7 +751,12 @@ local function enter(ui)
 end
 
 local function onKey(ui, k: string)
-	if screen == "folder" and k == "ArrowUp" then
+	if screen == "home" and (k == "MoreUp" or k == "MoreDown") then
+		local target = if k == "MoreUp" then ownTop - 1 else ownTop + OWN_ROWS
+		if target >= ownFrom and target <= ownTo then
+			moveFocus(ui, target - focus)
+		end
+	elseif screen == "folder" and k == "ArrowUp" then
 		goScreen(ui, "name")
 	elseif screen == "name" and k == "ArrowDown" and not busy(nil) then
 		folder = m.gamesDir or ""

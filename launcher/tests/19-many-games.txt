@@ -1,0 +1,33 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py many; sleep 2; clear" done
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# Seven own games: YOURS shows three around the focus, with how many sit above and below, so PLAY, New game
+# and LEARN stay on screen.
+expect-node "[data-v='home:moon-miner'][data-own-window='1-3/7']"
+boxes .lc-root
+wait 300
+shot many-top
+key ArrowDown
+key ArrowDown
+key ArrowDown
+expect-node "[data-v='home:cave-run'][data-own-window='2-4/7']"
+boxes .lc-root
+wait 300
+shot many-middle
+click ".lc-more:last-child"
+expect-node "[data-v='home:pixel-pets'][data-own-window='3-5/7']"
+key ArrowDown
+key ArrowDown
+expect-node "[data-v='home:box-push'][data-own-window='5-7/7']"
+boxes .lc-root
+wait 300
+shot many-end
+click ".lc-more"
+expect-node "[data-v='home:cave-run'][data-own-window='4-6/7']"

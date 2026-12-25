@@ -153,7 +153,7 @@ A Tern plugin (not an engine game) with three parts: `host.luau` (block `launche
 `tools/launcher_build.py --out OUT [--id ID] [--settings JSON]` writes the package with a generated
 `settings.luau` (absolute paths of `python3` and `bin/plunge`, `PLUNGE_HOME`, the games folder only when
 pinned by `PLUNGE_GAMES_DIR` or `--settings`, the plugin id base, the demos, the agent prompt text (as
-`plunge prompt` prints it) and its preview lines, and test switches: `recordCopy`, `debugLog`).
+`plunge prompt` prints it) and its preview lines, and test switches: `recordCopy`, `failCopy`, `debugLog`).
 `plunge setup` builds it into `<home>/builds/<id>`; tests build it under `out/` (`launcher/tests/run.py`
 runs the scenarios in the sandbox).
 

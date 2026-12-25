@@ -12,6 +12,9 @@ key Enter
 # the game box is mounted and stepping
 expect-node "[data-loaded]"
 expect-node "[data-tick]"
+# zoom the game pane to fill the window, so the picture is mostly the game
+palette "Zoom block"
+key Enter
 wait 500
 # some input, so the picture shows the game moving
 keydown ArrowRight

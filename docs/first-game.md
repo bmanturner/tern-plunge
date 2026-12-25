@@ -31,6 +31,8 @@ Watching ./moon-miner for saves. Ctrl-C stops watching; the game stays linked.
 ```
 
 Do what it says: ⌘K → **New Moon Miner block**. Then open `moon-miner/main.luau` in your editor.
+Want your shell back? `plunge play moon-miner --detach` watches in the background (its log is
+`moon-miner/.plunge/play.log`).
 
 Other starters: `blank` (one sprite, the smallest game), `topdown` (walk a room, open a chest) and `tiny`
 (160×90 pixels, 16 colors). With no `--starter` you get `blank`.
@@ -122,7 +124,16 @@ That's your game, changed, tested and running. Ten minutes.
 - Try `JUMP` (330) in `main.luau`. `plunge test` will notice: a test checks the jump is about three tiles
   high. Change the test to match what you like.
 - Read the rest of `main.luau` and `level.luau`. They're short, and the comments teach.
-- Make another game from a different starter: `plunge new "Slime Garden" --starter topdown`.
+- Make another game from a different starter: `plunge new "Slime Garden" --starter topdown`. A good
+  first number to change in each, and the test that will notice:
+
+  | Starter | In `main.luau` | Pinned by |
+  | --- | --- | --- |
+  | `blank` | `SPEED = 90` (walk speed), `SKY` (the background color) | `tests/blank.test.luau` (the alien walks 90 px in a second) |
+  | `topdown` | `SPEED = 70`, `SLIME_SPEED = 28`, `CHEST_POINTS = 5` | `tests/topdown.test.luau` (walk distance, score) |
+  | `tiny` | `RUN = 60`, `JUMP = 190`; colors come from `plunge.palettes.tiny` ([the 16 colors](engine/tiny.md)) | `tests/tiny.test.luau` (run distance, jump height, firefly count) |
+
+  A red test after a change you meant is fine: update the number in the test to what you like.
 - Let your agent help: `plunge prompt` prints a prompt for it (in the launcher: **Ask your agent** copies
   it).
 - The engine guides: [core](engine/core.md) first, then [sprites](engine/sprites.md),

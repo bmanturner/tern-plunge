@@ -3,6 +3,7 @@
 
     python3 fx/prep.py fresh       # no games at all (first run)
     python3 fx/prep.py returning   # Moon Miner (built, linked), Slime Garden (failed at main.luau:42), tiny-test
+    python3 fx/prep.py many        # the returning games and four more: seven own games
     python3 fx/prep.py fix-slime   # Slime Garden's main.luau fixed (its watcher rebuilds it)
     python3 fx/prep.py fix-slime-later &   # the same, once a watcher for it has started and built it
 
@@ -24,6 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The returning user's games: (name, starter, played seconds ago).
 RETURNING = [("Moon Miner", "platformer", 2 * 3600), ("Slime Garden", "topdown", 86400 + 3600),
              ("tiny-test", "tiny", 3 * 86400)]
+# Four more for the "many games" state, played 4 to 7 days ago.
+MORE = [("Cave Run", 4 * 86400), ("Pixel Pets", 5 * 86400), ("Star Hop", 6 * 86400), ("Box Push", 7 * 86400)]
 BROKEN_LINE = 42
 
 
@@ -147,20 +150,26 @@ def make_returning(fx):
     tpl = os.path.join(fx["templates"], "returning")
     shutil.rmtree(tpl, ignore_errors=True)
     shutil.copytree(games, tpl, symlinks=True)
+    for name, _ago in MORE:
+        plunge(fx, "new", name, "--starter", "blank", "--dir", games)
+    tpl = os.path.join(fx["templates"], "many")
+    shutil.rmtree(tpl, ignore_errors=True)
+    shutil.copytree(games, tpl, symlinks=True)
 
 
-def returning(fx):
+def returning(fx, template="returning", more=()):
     fresh(fx)
     shutil.rmtree(fx["gamesDir"])
-    shutil.copytree(os.path.join(fx["templates"], "returning"), fx["gamesDir"], symlinks=True)
+    shutil.copytree(os.path.join(fx["templates"], template), fx["gamesDir"], symlinks=True)
     for d in os.listdir(fx["gamesDir"]):  # no watcher survives the copy
         try:
             os.remove(os.path.join(fx["gamesDir"], d, ".plunge", "watch.pid"))
         except OSError:
             pass
     now = int(time.time())
+    played = [(n, ago) for n, _s, ago in RETURNING] + list(more)
     reg = {"games": [{"dir": os.path.join(fx["gamesDir"], "-".join(n.lower().split())), "lastPlayed": now - ago}
-                     for n, _s, ago in RETURNING]}
+                     for n, ago in played]}
     with open(os.path.join(fx["plungeHome"], "games.json"), "w") as f:
         json.dump(reg, f)
     build = os.path.join(fx["gamesDir"], "moon-miner", ".plunge", "build")
@@ -193,7 +202,7 @@ def fix_slime_later(fx):
 
 def main(argv):
     fx = load_fx()
-    {"fresh": fresh, "returning": returning, "fix-slime": fix_slime,
+    {"fresh": fresh, "returning": returning, "many": lambda f: returning(f, "many", MORE), "fix-slime": fix_slime,
      "fix-slime-later": fix_slime_later}[argv[1]](fx)
     print("fixture: %s" % argv[1])
 

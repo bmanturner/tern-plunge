@@ -13,7 +13,13 @@ LUAU_FIX = "Install Luau (it brings luau and luau-analyze): brew install luau"
 
 
 def path_line():
-    return 'export PATH="%s:$PATH"' % os.path.join(REPO, "bin")
+    """The line that puts plunge on PATH. macOS resolves /tmp and /var to /private/…; show the short form
+    people typed when it names the same folder."""
+    bindir = os.path.join(REPO, "bin")
+    for short in ("/tmp", "/var"):
+        if bindir.startswith("/private" + short + "/") and same_path(bindir[len("/private"):], bindir):
+            bindir = bindir[len("/private"):]
+    return 'export PATH="%s:$PATH"' % bindir
 
 
 def on_path(ctx):

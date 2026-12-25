@@ -24,3 +24,11 @@ expect-node "[data-v='home:agent:copied']"
 boxes .lc-root
 wait 300
 shot agent-copied
+# Leaving the row takes the confirmation away; it stays with that one copy.
+key ArrowUp
+expect-node "[data-copy=''][data-v='home:tutorial']"
+key ArrowDown
+expect-node "[data-copy=''][data-v='home:agent']"
+boxes .lc-root
+wait 300
+shot agent-reset

@@ -3,7 +3,8 @@
 -- host half for requests and carries each one out, reporting the result with its next poll:
 --   { op = "open", kind, pane }  -> the game in the launcher's slot until it closes (`over`)
 --   { op = "code", path, line? } -> the file beside the focused pane
---   { op = "copy", text }        -> the clipboard (with the test switch `recordCopy`, only reported back)
+--   { op = "copy", text }        -> the clipboard (with the test switch `recordCopy`, only reported back;
+--                                   `failCopy` reports a failure instead)
 -- The entry runs again on every reload, so polling starts again by itself. A poll lasts 5 s at most: one
 -- that a reloaded host half dropped would otherwise hang until it timed out.
 local settings: any = require("./settings")
@@ -104,7 +105,9 @@ local function carry(cx: any, ans: any)
 		end)
 		finish(cx, { id = ans.id, ok = ok, err = if ok then nil else tostring(err) })
 	elseif ans.op == "copy" then
-		if settings.recordCopy then
+		if settings.failCopy then
+			finish(cx, { id = ans.id, ok = false, err = "the clipboard refused (test switch failCopy)" })
+		elseif settings.recordCopy then
 			finish(cx, { id = ans.id, ok = true, recorded = true })
 		else
 			local ok, err = pcall(function()

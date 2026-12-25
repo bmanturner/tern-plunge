@@ -8,7 +8,9 @@
 -- scenes, entities), sprites.md (pictures), physics.md (gravity, jumping), hud.md, tiny.md.
 local plunge = require("@plunge")
 
--- The palette: C[1] … C[16] are "#rrggbb" strings; plunge.palettes.tinyNames says which is which.
+-- The palette: C[1] … C[16] are "#rrggbb" strings (names in plunge.palettes.tinyNames):
+--    1 night    2 slate    3 stone    4 paper    5 wine     6 red      7 orange   8 gold
+--    9 skin    10 bark    11 forest  12 grass   13 lime    14 navy    15 blue    16 sky
 -- Everything this game draws uses them: the clear color, the rects below, and assets/tiny.png (three
 -- Kenney Tiny Dungeon tiles recolored to the palette; assets/License.txt).
 local C = plunge.palettes.tiny

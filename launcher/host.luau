@@ -128,19 +128,17 @@ local function ago(t: number?): string
 	return "played " .. d // 86400 .. " days ago"
 end
 
--- Each own game gets a key that stays with its folder: "g:<slug>", "g:<slug>~2" for a second folder of that
--- name. The bundle's rows, focus and actions all use it.
+-- Each own game's key is its folder: `plunge list` gives real, deduplicated paths, so a row keeps its key (and
+-- the focus) however the list reorders. The bundle's rows, focus and actions all use it ("|" separates the
+-- bundle's message fields, so it is escaped).
+local function gameKey(dir: string): string
+	return "g:" .. (string.gsub(dir, "|", "%%7C"))
+end
+
 local function keyed(list: any): { any }
-	local out, seen = {}, {}
+	local out = {}
 	for _, g in (if type(list) == "table" then list.games or {} else {}) :: { any } do
-		local base = "g:" .. tostring(g.slug or g.name)
-		local key, n = base, 1
-		while seen[key] do
-			n += 1
-			key = base .. "~" .. n
-		end
-		seen[key] = true
-		out[#out + 1] = { key = key, game = g }
+		out[#out + 1] = { key = gameKey(tostring(g.dir)), game = g }
 	end
 	return out
 end
@@ -262,8 +260,9 @@ local function finished(done: any)
 				state.requestOk = if done.ok then (if done.recorded then "recorded" else "ok")
 					else "failed: " .. tostring(done.err)
 				local p = state.pending
-				if req.op == "copy" and done.ok then
-					state.copied = true
+				if req.op == "copy" then
+					state.copied = done.ok == true
+					state.copyFailed = not done.ok
 				elseif req.op == "open" and p and p.stage == "open" then
 					if not done.ok then
 						setProblem(state, { code = "open", message = tostring(done.err) })
@@ -491,7 +490,7 @@ local function startNew(state: State, starter: string, name: string)
 		else
 			local g = obj.game
 			p.dir, p.slug, p.stage, p.since = g.dir, g.slug, "build", now()
-			p.key = "g:" .. tostring(g.slug)
+			p.key = gameKey(tostring(g.dir))
 			playDetached(state, g.dir)
 			refresh(state)
 		end
@@ -626,6 +625,7 @@ local function model(state: State): any
 		nameError = state.nameError,
 		folderError = state.folderError,
 		copied = state.copied,
+		copyFailed = state.copyFailed,
 		request = state.request,
 		requestN = state.requestN,
 		requestOk = state.requestOk,
@@ -635,7 +635,7 @@ end
 
 -- --- the block --------------------------------------------------------------------------------------
 
-local SAVED = { "ui", "pending", "reqs", "copied", "request", "requestN", "requestOk", "goN", "go", "nameError",
+local SAVED = { "ui", "pending", "reqs", "copied", "copyFailed", "request", "requestN", "requestOk", "goN", "go", "nameError",
 	"folderError", "errors" }
 
 tern.block.define("launcher", {
@@ -688,11 +688,14 @@ tern.block.define("launcher", {
 		if u.name ~= f[4] then
 			state.nameError = nil
 		end
-		if u.screen ~= f[1] then
+		if u.screen ~= f[1] or u.folder ~= f[5] then
 			state.folderError = nil
 		end
 		state.ui = { screen = f[1], focus = f[2], starter = tonumber(f[3]) or 1, name = f[4] or "",
 			folder = f[5] or "" }
+		if f[1] ~= "home" or f[2] ~= "agent" then -- the copy's confirmation (or failure) stays with its row
+			state.copied, state.copyFailed = false, false
+		end
 		local op, a, b = f[6], f[7] or "", f[8] or ""
 		if op == "play" then
 			play(state, a, false)
@@ -705,9 +708,12 @@ tern.block.define("launcher", {
 			startNew(state, a, b)
 		elseif op == "noname" then
 			state.nameError = "empty"
+		elseif op == "nofolder" then
+			state.folderError = "empty"
 		elseif op == "cancel" then
 			state.pending = nil
 		elseif op == "copy" then
+			state.copied, state.copyFailed = false, false
 			request(state, { op = "copy", text = settings.prompt })
 		elseif op == "tutorial" then
 			request(state, { op = "code", path = settings.tutorial })
