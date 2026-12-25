@@ -29,6 +29,7 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 
 - Before writing headless scenarios for a game with hot reload, wait out Tern's one-time package reload in real time (`run "sleep 2; clear" done`). (Cycle 4: demo scenarios flaked under full-suite load.)
 
+- Before writing cleanup for anything on the user's machine, act only on what was positively observed as ours (exact link target, exact process argv, pane id with its own path); never by name pattern, substring, title, or a tool's own broader rules such as `plunge stop --all`. (Fire cycle 4: the live audit needed three rounds to strip such shortcuts out.)
 - Before the first run of any script that acts on the user's live Tern, have an independent reviewer audit it against the brief's gates, and only then launch it. (Cycle 5: the review of `tools/live/live.py` found it could close panes on an abort path and lacked a session quota; the launcher was stopped before it fired.)
 
 - Before a live measurement reads anything, wait for the block to finish loading (`data-loaded`), with no input sent. (Live session 1 aborted reading the status 0.1 s after opening, before staged loading finished.)
