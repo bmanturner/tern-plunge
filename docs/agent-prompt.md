@@ -23,7 +23,8 @@ The details:
 - Scenarios (`tests/*.txt`): commands in `tern docs scripts/harness` (`key ArrowUp`, `keydown`/`keyup`,
   `wait 500`, `expect-node`, `shot NAME`); copy the starter's. Wait on something that survives your edits
   (`[data-tick]`), not on exact text or positions.
-- Engine: `require("@plunge")`. Guides in `{{docs}}/engine/`: `core.md` (games, scenes, entities),
+- Engine: `require("@plunge")`. Guides in `{{docs}}/engine/`: `core.md` (games, scenes, entities; plain
+  colored boxes need no art: an entity with `rect = { w, h, fill }`),
   `sprites.md` (pictures and animation), `input.md` (keys and actions), `collision.md` (did things touch:
   `self:firstOverlap(a, "tag")`, `self:overlaps` lists), `physics.md` (gravity and platforms),
   `tilemaps.md` (levels from tiles), `hud.md` (text over game), `audio.md` (sounds and music). The demos
