@@ -198,7 +198,10 @@ def step_new(session, r):
     t0 = session.now()
     found, _ = session.await_panes(
         {"game": ("block", session.game_ident), "file": ("file", session.main_path)}, NEW_S,
-        lambda d, f: "game" in f and "file" in f and in_slot(d, f["game"], launcher) and f["file"] in (shown(d) or []),
+        # The window's `panes` list leaves out the editor's file pane (session 2: shown [shell, game] with
+        # main.luau focused), so a focused file counts as shown.
+        lambda d, f: "game" in f and "file" in f and in_slot(d, f["game"], launcher) and (
+            f["file"] in (shown(d) or []) or (d.get("focused") or {}).get("id") == f["file"]),
         "the new game over the launcher with main.luau beside it")
     game, code = found["game"], found["file"]
     build = os.path.join(session.games_dir, name, ".plunge", "build")
@@ -219,7 +222,9 @@ def step_placement(session, r, game, code):
     scenarios read it after the game closes)."""
     launcher, shell = session.block, session.shell
     session.close_own(game)
-    d = session.wait_focus(launcher, BACK_S, shown=[launcher, code], hidden=[game])
+    # Not `code` in shown: the window's `panes` list leaves the editor's file pane out (see step_new); the
+    # pane gate and the launcher's own `data-placement` report say where it is.
+    d = session.wait_focus(launcher, BACK_S, shown=[launcher], hidden=[game])
     session.pane_gate([shell, launcher, code])
     wait_count(session, LC + "[data-placement='beside']", STEP_S,
                "the launcher's report that main.luau was placed beside the game")

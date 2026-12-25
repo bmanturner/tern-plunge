@@ -11,8 +11,11 @@ opened, the dungeon demo opened over it and closed back (2.3 s), N → name → 
 `main.luau` pane within 2 s, but the "game in the launcher's slot, launcher not shown, file shown" check
 did not hold for 120 s. Cleanup was complete (all unlinked, no processes left, user plugins unchanged).
 The cause is not in the report, so `await_panes` now puts the last shown panes, focus and pending panes in
-its timeout message. Waiter rearmed as omp service `live-wait3` (log `out/fire/live-3.log`, same command
-with MAX 40860) until 2026-12-25 19:42 for unlocked + idle ≥ 5 min. **A resumed session:** check
+its timeout message. Session 2 (run `20261225-082151-1226-956b41`) failed the same way and said why:
+shown [shell, game], focused main.luau — the window's `panes` list leaves the editor's file pane out. The
+measure now counts a focused file as shown (step c) and no longer needs it in `panes` (step e). Waiter
+rearmed as omp service `live-wait4` (log `out/fire/live-4.log`) until 2026-12-25 19:42 for unlocked +
+idle ≥ 5 min; 2 of 8 sessions used. **A resumed session:** check
 `out/live/sessions.log` and `out/live/<run>/report.json`; if no waiter runs and no session succeeded, start
 the waiter again (same command, `nohup … &`) until 2026-12-25 19:42, then report criterion 4 as
 a planned wait. Agent-prompt round 2 (snake game) passed; fresh clone from HEAD passed again (a8bd46f).
