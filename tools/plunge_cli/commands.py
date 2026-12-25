@@ -337,7 +337,8 @@ def cmd_test(ctx, args, out):
         shots = sorted(glob.glob(os.path.join(shots_dir, "**", "*.png"), recursive=True),
                        key=lambda p: (p.endswith("-dark.png"), p))
         if code == 0:
-            step("tern", True, "%d scenario(s), %d shot(s)" % (len(scenarios), len(shots)))
+            light = [p for p in shots if not p.endswith("-dark.png")]
+            step("tern", True, "%d scenario(s), %d shot(s) (+ dark-theme copies)" % (len(scenarios), len(light)))
         else:
             step("tern", False, "exit %d\n%s" % (code, _tail(o + e)))
 

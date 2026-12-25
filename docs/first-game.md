@@ -10,7 +10,8 @@ Two ways in; both end with the game running and its `main.luau` open.
 
 **From the launcher.** Open Tern's command palette (⌘K) and pick **New Plunge block**. Press **N**, pick
 **Platformer**, type a name (say *Moon Miner*) and press **Enter**. The game opens in place with
-`main.luau` beside it. It lives in `~/Plunge/moon-miner` (`plunge config games-dir` moves that folder).
+`main.luau` beside it. It lives in your games folder, `~/Plunge/moon-miner` unless you moved it
+(`plunge setup` prints the folder; `plunge config games-dir` moves it).
 
 **From a shell.** Make it wherever you keep code:
 
@@ -95,7 +96,7 @@ $ plunge test moon-miner
     ...
 ✓ build  built
   running 1 scenario(s) headless…
-✓ tern  1 scenario(s), 2 shot(s)
+✓ tern  1 scenario(s), 1 shot(s) (+ dark-theme copies)
 plunge: 1 of 4 step(s) failed: unit tests/platformer.test.luau
 ```
 
@@ -108,7 +109,7 @@ $ plunge test moon-miner
 ✓ unit tests/platformer.test.luau  7 passed, 0 failed
 ✓ build  built
   running 1 scenario(s) headless…
-✓ tern  1 scenario(s), 2 shot(s)
+✓ tern  1 scenario(s), 1 shot(s) (+ dark-theme copies)
 Shots: ./moon-miner/.plunge/shots/play/play.png
 All green. Next: plunge play moon-miner
 ```

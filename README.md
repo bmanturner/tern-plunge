@@ -37,6 +37,7 @@ From a shell:
 ```sh
 plunge new "Moon Miner" --starter platformer   # makes ./moon-miner
 plunge play moon-miner                         # builds, links, rebuilds on every save
+plunge list                                    # your games: built? linked? watching?
 ```
 
 Open it with ⌘K → **New Moon Miner block**, then edit `moon-miner/main.luau`. Every save reloads the game
