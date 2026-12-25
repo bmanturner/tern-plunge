@@ -1,0 +1,14 @@
+size 1500 460 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py fresh; sleep 2; clear" done
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@2']"
+expect-node "[data-listed='1']"
+expect-node "[data-v='home:dungeon']"
+boxes .lc-root
+wait 300
+shot scale2

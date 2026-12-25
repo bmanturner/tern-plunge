@@ -1,0 +1,21 @@
+schema = 1
+id = "{{id}}"
+name = "{{name}}"
+version = "0.1.0"
+description = "Plunge: play the demos, make your own little games, hand a prompt to your agent."
+host = "host.luau"
+window = "window.luau"
+
+[ui.main]
+entry = "ui.luau"
+styles = ["pane.css"]
+modules = ["art.luau"]
+# Kenney "Tiny Dungeon" and "Pixel Platformer" packed tilemaps, unmodified (CC0; licenses beside them),
+# and three 170x96 previews resampled from the demos' own headless screenshots
+# (longshot/approved/launcher-mock/make-previews.py).
+images = ["dungeon.png", "platformer.png", "chars.png", "backgrounds.png",
+          "shot-dungeon.png", "shot-platformer.png", "shot-gallery.png"]
+
+[[blocks]]
+id = "launcher"
+title = "Plunge"

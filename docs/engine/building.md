@@ -216,18 +216,29 @@ end; exit status 1 if any step failed.
 | Step | What it runs |
 | --- | --- |
 | `gen` | data JSON and the `assets` section → `gen/` for every game (runs whenever `luau`, `unit`, `build` or `tern` does) |
-| `luau` | `luau-analyze` over `engine/src`, `engine/tern`, `engine/tests` and every game's Luau except `gen/`. The host adapter uses Tern's `tern` global, and `luau-analyze` cannot read Tern's type file (`tern plugin types`, luau-lsp syntax), so a copy of it is analyzed under `out/analyze/` beside a `.luaurc` declaring `tern` |
-| `lint` | lexes every shipped Luau file (`engine/src`, `engine/tern` except `host_main.luau`, each game's sources outside `tests/` and `gen/`) and fails, with file:line, on any bare use of a global the Tern UI bundle lacks: `setmetatable getmetatable rawget rawset rawequal xpcall print unpack newproxy vector _G _VERSION getfenv setfenv loadstring collectgarbage os debug coroutine`. Fields and methods (`table.unpack`, `t:print()`), table keys, strings and comments are fine; a local with one of those names is reported too |
+| `luau` | `luau-analyze` over `engine/src`, `engine/tern`, `engine/tests`, every game's Luau except `gen/`, and the launcher. Host halves use Tern's `tern` global, and `luau-analyze` cannot read Tern's type file (`tern plugin types`, luau-lsp syntax), so they are analyzed as copies under `out/analyze/` below a `.luaurc` declaring `tern`: the host adapter beside the modules it requires, and the launcher as `tools/launcher_build.py` builds it (its halves require the generated `settings.luau`; the UI bundle's bare `require("art")` reads `require("./art")` in the copy) |
+| `lint` | lexes every shipped Luau file (`engine/src`, `engine/tern` except `host_main.luau`, each game's sources outside `tests/` and `gen/`, the launcher's UI bundle: `launcher/plugin.toml`'s `[ui.main]` entry and modules) and fails, with file:line, on any bare use of a global the Tern UI bundle lacks: `setmetatable getmetatable rawget rawset rawequal xpcall print unpack newproxy vector _G _VERSION getfenv setfenv loadstring collectgarbage os debug coroutine`. Fields and methods (`table.unpack`, `t:print()`), table keys, strings and comments are fine; a local with one of those names is reported too |
 | `unit` | every `engine/tests/*.test.luau` and `games/*/tests/*.test.luau` under `luau`, from the repo root, in parallel |
-| `tools` | `python3 -m unittest discover -s tools/tests` |
+| `tools` | `python3 -m unittest discover` in `tools/tests` (the `plunge` CLI's tests included) and `tools/live` |
 | `helper` | `cargo test` in `helper/` (SKIP without `helper/Cargo.toml`) |
 | `build` | `tools/build.py` for every game with a `game.json` |
 | `tern` | `tern plugin test dist/<game> --out out/tern/<game>` for every built game with scenarios, listing the shot PNGs |
+| `starters` | in one sandbox (`tools/sandbox.py`, root `out/starters`, kept for the shots): `bin/plunge new t-<starter> --starter <starter>` then `bin/plunge test` for each `starters/*/`, listing the shots; the `lint` check over each starter's shipped Luau; `luau-analyze` over the made copies (they need the `.luaurc` that `plunge new` writes). Fails if the user's own `tern plugin list` changed. SKIP without starters |
+| `launcher` | `tools/launcher_build.py --out out/launcher/pkg`, then `launcher/tests/run.py`: the headless scenarios in its own sandbox, shots cropped into `out/launcher/shots/`. SKIP without `launcher/plugin.toml`, `tools/launcher_build.py` or `launcher/tests/run.py` |
 
 Flags:
 
-- `--only STEP[,STEP]` (repeatable): `luau`, `lint`, `unit`, `tools`, `helper`, `build`, `tern` (`tern` builds first).
+- `--only STEP[,STEP]` (repeatable): `luau`, `lint`, `unit`, `tools`, `helper`, `build`, `tern`, `starters`,
+  `launcher` (`tern` builds first).
 - `--game NAME`: limit game-specific work (data, analysis, game unit tests, build, Tern) to one game;
   engine checks still run.
 - `-k PATTERN`: run only the Luau unit test files whose path contains PATTERN (or matches it as a glob).
 - `--quiet`: only step lines, failures and the summary.
+
+A fresh copy of the repo, as a newcomer gets it, is checked by `python3 tools/fresh_clone.py` (not part of
+`tools/test.py`): it clones HEAD (`--worktree`: copies the working tree's tracked and untracked files, so
+it runs before a commit) and, in a sandbox, runs `plunge doctor`, `setup`, `new` with each starter, `test`
+on each, `play --detach` on one (status ok, linked in the sandbox's Tern), an edit while it plays (rebuilt),
+and `stop` (unlinked). Once with cargo hidden (no helper; the games still build and test green) and once
+with it (setup builds the copy's helper); `--cargo` / `--no-cargo` picks one. It prints a step table and
+writes `out/fresh-clone/report.json`.

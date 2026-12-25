@@ -1,0 +1,33 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py fresh; sleep 2; clear" done
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# The games folder: Down (or a click on the folder line) on the name step, typed like the name.
+key n
+key Enter
+type moon-min
+key ArrowDown
+expect-node "[data-v='folder:~/Plunge']"
+boxes .lc-root
+wait 300
+shot folder
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+type Games
+expect-node "[data-v='folder:~/Games']"
+key Enter
+expect-node "[data-v='name:moon-min']"
+expect-node "[data-games-dir='~/Games']"
+boxes .lc-root
+wait 300
+shot folder-set

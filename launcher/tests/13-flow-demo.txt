@@ -1,0 +1,20 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py fresh; sleep 2; clear" done
+plugins load plug-demo
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# Window timers run on the scenario clock: let it pass, so a first poll that a reload cut off is retried.
+wait 7000
+# Enter on a demo: the window half opens it over the launcher (the dungeon demo is loaded in this run).
+expect-node "[data-v='home:dungeon']"
+key Enter
+expect-node "[data-request='open plunge-dungeon.dungeon over']"
+expect-node "[data-scene='title']"
+wait 1500
+shot demo-open

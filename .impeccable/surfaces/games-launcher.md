@@ -1,7 +1,7 @@
 ---
 version: 1
 slug: "games-launcher"
-primary_target: "games/launcher"
+primary_target: "launcher"
 related_targets: []
 ---
 

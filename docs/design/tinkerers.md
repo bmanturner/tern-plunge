@@ -151,26 +151,41 @@ focus events.
 A Tern plugin (not an engine game) with three parts: `host.luau` (block `launcher`, title "Plunge"),
 `window.luau` and the UI bundle (from the approved mock, `longshot/approved/launcher-mock/pkg/`).
 `tools/launcher_build.py --out OUT [--id ID] [--settings JSON]` writes the package with a generated
-`settings.luau` (absolute paths of `python3` and `bin/plunge`, `PLUNGE_HOME`, games folder, the plugin id
-base, the demos, the agent prompt text, and test switches). `plunge setup` builds it into
-`<home>/builds/<id>`; tests build it under `out/`.
+`settings.luau` (absolute paths of `python3` and `bin/plunge`, `PLUNGE_HOME`, the games folder only when
+pinned by `PLUNGE_GAMES_DIR` or `--settings`, the plugin id base, the demos, the agent prompt text (as
+`plunge prompt` prints it) and its preview lines, and test switches: `recordCopy`, `debugLog`).
+`plunge setup` builds it into `<home>/builds/<id>`; tests build it under `out/` (`launcher/tests/run.py`
+runs the scenarios in the sandbox).
 
 - **Host half**: owns the block. Gets data by running the CLI (`tern.process.run`, `opts.env` carrying
-  `PLUNGE_HOME`, `PLUNGE_GAMES_DIR` and `PLUNGE_ID` from settings): `plunge list --all --json` on open and
-  every 2 s while any game is `building` or a request is pending; `plunge new … --dir <gamesDir> --json`;
-  `plunge play DIR --detach --no-open --json`. Never reads stdout of a process that outlives a reload:
-  `play --detach` returns at once and results come back through `plunge list`.
+  `PLUNGE_HOME` and `PLUNGE_ID` from settings, and `PLUNGE_GAMES_DIR` when settings pin it or the user picked
+  a folder in the launcher): `plunge list --all --json` on open (the last list is cached in `tern.kv`, so a
+  returning user's games show at once) and every 2 s while any game is `building`, a game in `error` has a
+  watcher (so a fix clears the error), or an action is in progress; `plunge new … --dir <gamesDir> --json`;
+  `plunge play DIR --detach --no-open --json`; `plunge play --demo NAME --once --no-open` for a demo that is
+  not linked; `plunge config games-dir DIR --json` from the folder step. Never reads stdout of a process that
+  outlives a reload: `play --detach` returns at once and results come back through `plunge list`.
 - **Reloads**: linking reloads every plugin, the launcher included. The block's `save` returns the whole
-  launcher state (screen, focus, name being typed, pending request); `init(cx, args, saved)` resumes it.
+  launcher state (screen, focus, name being typed, the action in progress, window requests not yet
+  reported done); `init(cx, args, saved)` resumes it and sends those requests again.
 - **Window half**: opens panes (`cx:new_block`, `cx:open`) and copies. It long-polls its host half with
-  `cx.hosts:send(nil, { op = "next" }, { timeout_ms = 600000 })` and runs each answer:
+  `cx.hosts:send(nil, { op = "next", done = <last result> }, { timeout_ms = 5000 })` (the host answers
+  `{ op = "idle" }` after 4 s; a watchdog polls again after 6.5 s, because a poll that reached a host half a
+  reload then retired is never answered, measured headless) and runs each answer:
   `{ op = "open", kind, pane }` → `cx:new_block(kind, nil, "over", { target = pane })` (retried for up to 10 s
   while it returns nil: a freshly linked game may not be Ready yet); `{ op = "code", path, line? }` →
   `cx:open(path, "beside")`; `{ op = "copy", text }` → `cx:copy(text)`, or, with the test switch
-  `recordCopy`, only reported back. Then it polls again; on reload it starts polling again.
+  `recordCopy`, only reported back. Then it polls again, carrying `{ id, ok, err?, recorded? }`; on reload it
+  starts polling again. A request stays the window's until reported: a new poll from the same window without
+  its report means the window never got it, and it goes out again. A `code` request with a line opens
+  `file://<path>#L<line>`.
 - **Headless proof**: the bundle mirrors every request it causes into `data-request` ("open
-  plunge-x.game over", "code /abs/main.luau:42", "copy 812 chars") and status into `data-…` attributes.
+  plunge-x.game over", "code /abs/main.luau:42", "copy 812 chars"), the window's report into
+  `data-request-ok` (`ok`, `recorded`, `failed: …`) and status into `data-v`, `data-status`,
+  `data-games`, `data-err`, `data-problem`, `data-name-error`, `data-games-dir`, `data-restored`.
 - **Flows**: Enter on a demo → open over the launcher. Enter on an own game → `play --detach`, then open
   over. E → the same plus code beside. N → starter → name → Enter: `new`, `play --detach`, open over, code
   beside. Enter on a game whose last build failed → code beside at the failing line (never a rebuild). A
-  build that succeeds later clears the error. Esc → back one step, or close the launcher.
+  build that succeeds later clears the error; when no watcher runs for that game, Enter starts one (so the
+  saved fix gets built) without waiting on it. On the name step, Down (or a click on the folder line) edits
+  the games folder. Esc → back one step, or close the launcher.

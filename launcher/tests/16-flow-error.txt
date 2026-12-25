@@ -1,0 +1,27 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py returning; sleep 2; clear" done
+run "python3 fx/prep.py fix-slime-later >/dev/null 2>&1 &" done
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# Window timers run on the scenario clock: let it pass, so a first poll that a reload cut off is retried.
+wait 7000
+# Enter on a game whose build failed: its code beside at the failing line, no rebuild asked for. The fix
+# (saved by a background fixture once the game's watcher runs) builds, and the error clears.
+expect-node "[data-v='home:moon-miner']"
+key ArrowDown
+expect-node "[data-v='home:slime-garden']"
+key Enter
+expect-node "[data-request$='/slime-garden/main.luau:42'][data-request-ok='ok']"
+expect-node "[data-status='idle']"
+wait 300
+shot error-code
+expect-node "[data-games*='slime-garden:ok']"
+expect-node "[data-err='']"
+wait 300
+shot error-cleared

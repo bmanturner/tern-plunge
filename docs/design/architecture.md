@@ -150,9 +150,15 @@ Test modes need no device: `--render <out.wav> --script <file>` mixes a scripted
 
 ## Tests and the one command
 
-- `python3 tools/test.py` runs everything: `luau-analyze` on all Luau, every `engine/tests/*.test.luau` and
-  game unit test under `luau`, `cargo test` in `helper/`, the tool tests, a build of every game, and
-  `tern plugin test` on every built package with `--out out/tern/<name>`. Exit 0 only when all are green.
+- `python3 tools/test.py` runs everything: `luau-analyze` on all Luau (the launcher's too), the UI-bundle
+  globals lint, every `engine/tests/*.test.luau` and game unit test under `luau`, `cargo test` in
+  `helper/`, the tool tests (the `plunge` CLI's included), a build of every game, `tern plugin test` on
+  every built package with `--out out/tern/<name>`, `plunge new` + `plunge test` for every starter in the
+  sandbox, and the launcher's build and headless scenarios (`launcher/tests/run.py`). Exit 0 only when all
+  are green. Step table: `docs/engine/building.md`.
+- `python3 tools/fresh_clone.py [--worktree]` checks a fresh copy of the repo the way a newcomer meets it,
+  in the sandbox, with and without cargo: doctor, setup, each starter made and tested, play, an edit
+  rebuilt, stop.
 - A unit test file is a plain script: `local t = require("./testkit")`, `t.test("name", function() … end)`,
   and it ends with `t.done()`, which errors (non-zero exit) if any test failed.
 - Headless Tern scenarios live in `games/<name>/tests/*.txt` and are copied into the built package. Assert

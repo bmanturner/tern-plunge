@@ -1,0 +1,19 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py fresh; sleep 2; clear" done
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# A reload (linking a game reloads every plugin) keeps the launcher where it was.
+key n
+key Enter
+type moon
+expect-node "[data-v='name:moon'][data-restored='0']"
+# Any change in the package folder reloads every plugin, as linking a game does.
+click 400 400
+run "touch pkg/plugin.toml" done
+expect-node "[data-v='name:moon'][data-restored='1']"

@@ -1,0 +1,33 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py fresh; sleep 2; clear" done
+plugins load plug-new
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# Window timers run on the scenario clock: let it pass, so a first poll that a reload cut off is retried.
+wait 7000
+# N, starter, name, Enter: `plunge new`, `plunge play --detach`, then open over and code beside. The game is
+# built and linked in the sandbox. plug-new holds a link to where its build will be; a change in the
+# package folder (as linking does in a real window) reloads every plugin, which loads the game into this
+# run, and the launcher carries on from its saved state.
+key n
+key Enter
+type "Rock Hop"
+key Enter
+expect-node "[data-status^='new:']"
+expect-node "[data-request='open plunge-rock-hop.game over']"
+click 400 400
+run "touch plug-new/.reload pkg/plugin.toml; sleep 3" done
+wait 7000
+expect-node "[data-tick]"
+# Headless only: a package that arrives with a reload's rescan gets no style sheets (the same build loaded
+# with `plugins load` renders right), so load the folder once more before the picture; the game stays open.
+plugins load plug-new
+expect-node "[data-tick]"
+wait 1500
+shot new-open

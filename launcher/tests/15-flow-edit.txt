@@ -1,0 +1,20 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py returning; sleep 2; clear" done
+plugins load plug-own
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# Window timers run on the scenario clock: let it pass, so a first poll that a reload cut off is retried.
+wait 7000
+# E on an own game: play --detach, open it over the launcher, its code beside.
+expect-node "[data-v='home:moon-miner']"
+key e
+expect-node "[data-request='open plunge-moon-miner.game over']"
+expect-node "[data-tick]"
+wait 1500
+shot edit-open
