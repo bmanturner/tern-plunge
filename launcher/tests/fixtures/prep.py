@@ -67,9 +67,22 @@ def linked_ids(fx):
     return [p.get("id") for p in json.loads(out).get("plugins", [])]
 
 
-def stop_watchers(fx):
-    """SIGTERM every watcher a game folder records, and wait for them to go."""
+def stop_watchers(fx, root=None):
+    """SIGTERM every watcher a game folder records, and wait for them to go. With `root` (the final teardown
+    only): first raise the CLI's stop barrier (`<plunge home>/stop-all`: no new links, watchers exit), and
+    also stop every plunge process whose arguments name the sandbox root (a `play --detach` the launcher
+    started may still be spawning a watcher)."""
     pids = []
+    if root:
+        try:
+            open(os.path.join(fx["plungeHome"], "stop-all"), "a").close()
+        except OSError:
+            pass
+        time.sleep(0.5)
+    if root:
+        found = subprocess.run(["pgrep", "-f", "bin/plunge .*" + os.path.realpath(root)], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL)
+        pids += [int(p) for p in found.stdout.decode().split()]
     if os.path.isdir(fx["gamesDir"]):
         for name in os.listdir(fx["gamesDir"]):
             pidfile = os.path.join(fx["gamesDir"], name, ".plunge", "watch.pid")

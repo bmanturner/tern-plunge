@@ -167,7 +167,7 @@ def main(argv=None):
                 print("shot:", dst)
         rc = 1 if failed else 0
     finally:
-        prep.stop_watchers(fx)
+        prep.stop_watchers(fx, root)
         after = sandbox.user_plugins()
         if before != after:
             print("run: the user's plugin list CHANGED: before %r, after %r" % (before, after))
