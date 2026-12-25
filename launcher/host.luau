@@ -193,26 +193,54 @@ local function describe(req: Req): string
 	return "copy " .. (utf8.len(req.text or "") or #(req.text or "")) .. " chars"
 end
 
+-- `target` is the pane the receiving window must hold before it acts: the game's pane for code beside it, else
+-- the launcher's own pane.
 local function payload(req: Req, state: State): any
 	return { op = req.op, id = req.id, kind = req.kind, pane = state.cx.pane, path = req.path, line = req.line,
-		text = req.text, beside = req.beside }
+		text = req.text, beside = req.beside, target = req.beside or state.cx.pane }
 end
 
--- Hands queued requests to waiting polls. A request stays the window's until the window reports it done:
--- each window carries out one request at a time and polls again only after reporting it, so a new poll from
--- the window that holds an unreported request means that window never got it (its VM was reloaded, or the
--- answer went to a poll it had given up on), and the request goes out again.
+-- Hands queued requests to waiting polls. Every Tern window runs a window half and polls, so a request goes to
+-- a window that has not declined it: the window acts only when the request's target pane is in its own layout
+-- on the local host, and otherwise answers "not mine" without acting. A declined request waits for another
+-- window's poll (a decline is forgotten after DECLINE_MS, in case the layout changed).
+-- A request stays the window's until the window reports it: each window carries out one request at a time and
+-- polls again only after reporting it, so a new poll from the window that holds an unreported request means
+-- that window never got it (its VM was reloaded, or the answer went to a poll it had given up on), and the
+-- request goes out again.
+local DECLINE_MS = 10000
+
+local function declinedBy(item: any, window: string): boolean
+	local t = item.req.declined and item.req.declined[window]
+	return t ~= nil and tern.now() - t < DECLINE_MS
+end
+
 local function pump()
-	while #queue > 0 and #waiting > 0 do
-		local item = table.remove(queue, 1) :: any
-		if not item.state.dead and not item.req.done then
-			local w = table.remove(waiting, 1) :: any
-			w.timer:cancel()
-			item.handedTo = w.window
-			item.req.handed = true
-			dlog("hand", item.req.id, item.req.op, "to window", w.window)
-			w.ev:reply(payload(item.req, item.state))
-			table.insert(handed, item)
+	local i = 1
+	while i <= #queue and #waiting > 0 do
+		local item = queue[i] :: any
+		if item.state.dead or item.req.done then
+			table.remove(queue, i)
+		else
+			local wi = nil
+			for j, w in waiting do
+				if not declinedBy(item, w.window) then
+					wi = j
+					break
+				end
+			end
+			if wi then
+				table.remove(queue, i)
+				local w = table.remove(waiting, wi) :: any
+				w.timer:cancel()
+				item.handedTo = w.window
+				item.req.handed = true
+				dlog("hand", item.req.id, item.req.op, "to window", w.window)
+				w.ev:reply(payload(item.req, item.state))
+				table.insert(handed, item)
+			else
+				i += 1
+			end
 		end
 	end
 end
@@ -248,6 +276,24 @@ local function codeFor(game: any, err: any): Req
 		return { op = "code", path = if file then game.dir .. "/" .. file else game.main, line = err.line }
 	end
 	return { op = "code", path = game.main }
+end
+
+-- A window that does not hold the request's target pane declined it without acting: queue it again for
+-- another window's poll.
+local function declined(done: any, window: string)
+	for i, h in handed do
+		if h.req.id == done.id then
+			table.remove(handed, i)
+			h.req.handed = false
+			h.req.declined = h.req.declined or {}
+			h.req.declined[window] = tern.now()
+			dlog("declined", done.id, "by window", window, done.err)
+			h.state.declines = (h.state.declines or 0) + 1
+			render(h.state)
+			table.insert(queue, { req = h.req, state = h.state })
+			return
+		end
+	end
 end
 
 -- What the window reports after carrying a request out.
@@ -302,7 +348,11 @@ tern.on("message", function(ev: any, _cx: any): any
 	local window = tostring(ev.window or "")
 	dlog("poll from", window, "done", d.done and d.done.id, d.done and tostring(d.done.ok), d.done and d.done.err)
 	if type(d.done) == "table" then
-		finished(d.done)
+		if d.done.notMine then
+			declined(d.done, window)
+		else
+			finished(d.done)
+		end
 	end
 	for i = #handed, 1, -1 do
 		local h = handed[i]
@@ -449,6 +499,7 @@ refresh = function(state: State)
 		end
 		if obj then
 			state.list = obj
+			state.listGen = (state.listGen or 0) + 1 -- lists fetched by this VM (not saved: a kv list is not fresh)
 			remember(state)
 			if state.problemFrom == "list" then
 				state.problem, state.problemDetail, state.problemFrom = nil, nil, nil
@@ -615,6 +666,8 @@ local function model(state: State): any
 		demos = demos,
 		games = games,
 		listed = state.list ~= nil,
+		listGen = state.listGen or 0,
+		declines = state.declines or 0,
 		gamesDir = short(gamesDirEnv() or (state.list and state.list.gamesDir)),
 		prompt = settings.promptLines,
 		ui = state.ui,
@@ -659,7 +712,8 @@ tern.block.define("launcher", {
 			state.list = cached
 		end
 		table.insert(blocks, state)
-		for _, req in state.reqs do -- requests a reload cut off go out again
+		for _, req in state.reqs do -- requests a reload cut off go out again (declines were this VM's clock)
+			req.declined = nil
 			table.insert(queue, { req = req, state = state })
 		end
 		pump()

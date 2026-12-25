@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the launcher's headless scenarios inside the sandbox and crops their shots.
 
-    python3 launcher/tests/run.py [--keep] [--shots DIR] [--only main|broken|failcopy] [SCENARIO.txt ...]
+    python3 launcher/tests/run.py [--keep] [--shots DIR] [--only main|broken|failcopy|decline] [SCENARIO.txt ...]
 
 Everything that touches Tern or Plunge runs with `tools/sandbox.py`'s environment (no inherited `TERN_*`,
 HOME and Tern's config in a temporary root): the launcher under test runs the real `bin/plunge`, which links.
@@ -14,7 +14,8 @@ Steps:
    dungeon demo; `plug-own`: plus Moon Miner; `plug-new`: plus the game the New flow makes).
 3. Runs `tern plugin test` with the stage as working folder over `launcher/tests/*.txt` (each scenario puts
    the sandbox in its state with `fx/prep.py`), and each variant folder against its own build:
-   `broken/*.txt` (the `plunge` path is missing), `failcopy/*.txt` (the window reports the copy failed).
+   `broken/*.txt` (the `plunge` path is missing), `failcopy/*.txt` (the window reports the copy failed),
+   `decline/*.txt` (the window declines its first request as another window would).
 4. Crops the launcher pane out of every light-theme shot into `out/launcher/shots/` (half size when wider
    than 2000 px, as the mock's shots.sh), with macOS `sips`.
 
@@ -98,7 +99,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="launcher/tests/run.py", description=__doc__.split("\n\n")[0])
     ap.add_argument("--keep", action="store_true", help="keep the sandbox root and print it")
     ap.add_argument("--shots", default=os.path.join(REPO, "out", "launcher", "shots"))
-    ap.add_argument("--only", choices=["main", "broken", "failcopy"])
+    ap.add_argument("--only", choices=["main", "broken", "failcopy", "decline"])
     ap.add_argument("scenarios", nargs="*")
     args = ap.parse_args(argv)
 
@@ -123,7 +124,8 @@ def main(argv=None):
                     "debugLog": os.path.join(root, "debug") if args.keep else None}
         pkg = os.path.join(stage, "pkg")
         launcher_build.build(pkg, ID_BASE, settings)
-        variants = {"broken": {"plunge": os.path.join(root, "no", "plunge")}, "failcopy": {"failCopy": True}}
+        variants = {"broken": {"plunge": os.path.join(root, "no", "plunge")}, "failcopy": {"failCopy": True},
+                    "decline": {"declineFirst": True}}
         for name, extra in variants.items():
             launcher_build.build(os.path.join(stage, "pkg-" + name), ID_BASE, dict(settings, **extra))
         must(["tern", "plugin", "link", pkg], env)

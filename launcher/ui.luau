@@ -596,6 +596,10 @@ local function mirror(ui)
 	ui.attr("root", "data-games-dir", m.gamesDir or "")
 	ui.attr("root", "data-games", table.concat(games, ","))
 	ui.attr("root", "data-listed", if m.listed then "1" else "0")
+	-- Set only once this VM's host half fetched a list (`data-listed` is also set by the list cached in kv).
+	ui.attr("root", "data-listed-fresh", if (m.listGen or 0) > 0 then "1" else "0")
+	ui.attr("root", "data-list-gen", tostring(m.listGen or 0))
+	ui.attr("root", "data-declined", tostring(m.declines or 0))
 	ui.attr("root", "data-restored", if m.restored then "1" else "0")
 	ui.attr("root", "data-err", if e and e.errAt then e.errAt else "")
 	ui.attr("root", "data-own-window", if ownTo >= ownFrom

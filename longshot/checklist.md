@@ -20,6 +20,7 @@ Checks to make before starting a piece of work, each with the mistake it came fr
 ## Code for Tern
 
 - Before writing code that runs in a Tern VM, check its builtin set, not only its APIs (UI bundle: `longshot/spikes/globals/FINDINGS.md`; `tools/test.py` lint now rejects the missing ones in shipped Luau). Aim: have spikes probe the VM's builtins. (Cycle 1: the kernel used `setmetatable`, which the UI bundle lacks; found only when the first build faulted in Tern.)
+- Before designing anything in a plugin's window half, write into the contract that it runs in every Tern window on the machine, remote-session windows included: address the local host explicitly and run a request only in the window that shows its target pane. (Fire cycle 4: the launcher's polls could reach a remote host and its requests could run in the user's other windows; headless has one window, so only the live audit caught it.)
 - Before trusting a contradiction of a ground fact from a headless run, put it on the live-check list instead of acting on it. (Cycle 1: the runtime spike found CSS `transform: scale` crisp headless, against the brief.)
 
 - Before fanning out features that share a lifecycle (restore, restart, serialization), define the cross-cutting hooks in the contract first. (Cycle 3: seven feature owners had to add restore hooks after StateTools landed.)

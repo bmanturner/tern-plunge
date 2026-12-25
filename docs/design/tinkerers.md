@@ -153,7 +153,7 @@ A Tern plugin (not an engine game) with three parts: `host.luau` (block `launche
 `tools/launcher_build.py --out OUT [--id ID] [--settings JSON]` writes the package with a generated
 `settings.luau` (absolute paths of `python3` and `bin/plunge`, `PLUNGE_HOME`, the games folder only when
 pinned by `PLUNGE_GAMES_DIR` or `--settings`, the plugin id base, the demos, the agent prompt text (as
-`plunge prompt` prints it) and its preview lines, and test switches: `recordCopy`, `failCopy`, `debugLog`).
+`plunge prompt` prints it) and its preview lines, and test switches: `recordCopy`, `failCopy`, `declineFirst`, `debugLog`).
 `plunge setup` builds it into `<home>/builds/<id>`; tests build it under `out/` (`launcher/tests/run.py`
 runs the scenarios in the sandbox).
 
@@ -169,7 +169,8 @@ runs the scenarios in the sandbox).
   launcher state (screen, focus, name being typed, the action in progress, window requests not yet
   reported done); `init(cx, args, saved)` resumes it and sends those requests again.
 - **Window half**: opens panes (`cx:new_block`, `cx:open`) and copies. It long-polls its host half with
-  `cx.hosts:send(nil, { op = "next", done = <last result> }, { timeout_ms = 5000 })` (the host answers
+  `cx.hosts:send("local", { op = "next", done = <last result> }, { timeout_ms = 5000 })`, always the local
+  host by name, never the window's current host (which can be a remote machine) (the host answers
   `{ op = "idle" }` after 4 s; a watchdog polls again after 6.5 s, because a poll that reached a host half a
   reload then retired is never answered, measured headless) and runs each answer:
   `{ op = "open", kind, pane }` → `cx:new_block(kind, nil, "over", { target = pane })` (retried for up to 10 s
@@ -181,10 +182,21 @@ runs the scenarios in the sandbox).
   `file://<path>#L<line>`. After an open, the `code` request carries `beside` (the game's pane): `beside`
   alone put the file under the whole row (measured headless), so the window moves the new file pane to the
   game's right (`cx.layout:move(file, game, "right")`).
+- **Only the window that shows the launcher acts.** Every Tern window runs the window half and polls. Each
+  request carries `target`: the launcher's pane for open and copy, the game's pane for code beside it. A window
+  acts only when its current host is the local one (`cx.hosts:current().kind == "local"`) and `target` is both
+  in the local host's `panes` (`cx.hosts:list()`) and among this window's panes (`cx.session:panes()`);
+  otherwise it acts on nothing, answers `{ id, ok = false, notMine = true, err }` with its next poll, and waits
+  2 s before that poll. The host half then keeps the request and hands it only to other windows' polls for
+  10 s (by poll `ev.window`); after that it may offer it again, in case the layout changed. Test switch
+  `declineFirst` makes the window decline its first request through this same path.
 - **Headless proof**: the bundle mirrors every request it causes into `data-request` ("open
   plunge-x.game over", "code /abs/main.luau:42", "copy 812 chars"), the window's report into
   `data-request-ok` (`ok`, `recorded`, `failed: …`) and status into `data-v`, `data-status`,
-  `data-games`, `data-err`, `data-problem`, `data-name-error`, `data-games-dir`, `data-restored`.
+  `data-games`, `data-err`, `data-problem`, `data-name-error`, `data-games-dir`, `data-restored`,
+  `data-declined` (requests windows declined). `data-listed` is set by any list, the one cached in
+  `tern.kv` included; `data-listed-fresh="1"` (and `data-list-gen`, a count) only once this host half's own
+  `plunge list` succeeded, so a check can wait for fresh data.
 - **Flows**: Enter on a demo → open over the launcher. Enter on an own game → `play --detach`, then open
   over. E → the same plus code beside. N → starter → name → Enter: `new`, `play --detach`, open over, code
   beside. Enter on a game whose last build failed → code beside at the failing line (never a rebuild). A

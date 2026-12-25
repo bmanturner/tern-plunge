@@ -8,6 +8,7 @@ key Enter
 expect-node "[data-loaded='1']"
 expect-node "[data-fit$='@4']"
 expect-node "[data-listed='1']"
+expect-node "[data-listed-fresh='1']"
 expect-node "[data-games='']"
 expect-node "[data-v='home:dungeon']"
 boxes .lc-root

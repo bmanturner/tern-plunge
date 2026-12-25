@@ -10,6 +10,8 @@
 local settings: any = require("./settings")
 
 local POLL_MS = 5000
+local DECLINE_BACKOFF_MS = 2000
+local declinedOnce = false
 local WINDOW_VM = string.gsub(tostring({}), "%W", "")
 local OPEN_RETRY_MS = settings.openRetryMs or 10000
 local OPEN_EVERY_MS = 250
@@ -87,7 +89,65 @@ local function openOver(cx: any, ans: any, started: number)
 	end
 end
 
+-- Only the window that shows the launcher acts on its requests, and only on the local host. The host half is
+-- addressed as "local" (never the window's current host, which may be a remote machine). A request is this
+-- window's when the window's current host is the local one and its target pane (the launcher's, or the game's
+-- for code beside it) is among this window's panes on that host.
+local function localHost(cx: any): any
+	for _, h in cx.hosts:list() do
+		if h.kind == "local" then
+			return h
+		end
+	end
+	return nil
+end
+
+local function mine(cx: any, target: any): (boolean, string?)
+	local ok, why = pcall(function(): string?
+		local current = cx.hosts:current()
+		if current == nil or current.kind ~= "local" then
+			return "this window shows a remote host"
+		end
+		local host = localHost(cx)
+		local onHost = false
+		for _, p in (host and host.panes or {}) :: { any } do
+			if p == target then
+				onHost = true
+			end
+		end
+		if not onHost then
+			return "pane " .. tostring(target) .. " is not on this window's local host"
+		end
+		for _, p in cx.session:panes() do
+			if p.pane == target then
+				return nil
+			end
+		end
+		return "pane " .. tostring(target) .. " is not in this window"
+	end)
+	if not ok then
+		return false, tostring(why)
+	end
+	return why == nil, why
+end
+
 local function carry(cx: any, ans: any)
+	if ans.op == "open" or ans.op == "code" or ans.op == "copy" then
+		local yes, why = mine(cx, ans.target)
+		if settings.declineFirst and not declinedOnce then
+			-- Test switch: act as another window would for the first request (the same path, no action).
+			declinedOnce = true
+			yes, why = false, "test switch declineFirst"
+		end
+		if not yes then
+			-- Not this window's: say so without acting, and wait before polling again so the host half can hand
+			-- the request to the window that shows the launcher.
+			dlog("not mine", ans.id, why)
+			done = { id = ans.id, ok = false, notMine = true, err = why }
+			tern.timer(DECLINE_BACKOFF_MS, poll)
+			return
+		end
+	end
 	if ans.op == "open" then
 		openOver(cx, ans, tern.now())
 	elseif ans.op == "code" then
@@ -137,7 +197,7 @@ poll = function(cx: any)
 			poll(cx2)
 		end
 	end)
-	cx.hosts:send(nil, msg, { timeout_ms = POLL_MS }):next(function(ans: any, err: any, cx2: any)
+	cx.hosts:send("local", msg, { timeout_ms = POLL_MS }):next(function(ans: any, err: any, cx2: any)
 		dlog("answer", mine, generation, err, type(ans) == "table" and ans.op, type(ans) == "table" and ans.id)
 		if mine ~= generation then
 			return
