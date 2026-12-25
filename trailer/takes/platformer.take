@@ -1,0 +1,46 @@
+# Segment 4: the platformer demo: run, jump into the ? block, over the pit for two coins, onto the walker
+# (the bounce carries onto the raised ground), over the spikes (inputs found with tools/play.py). If the
+# hero sails over the walker, make the `wait 810` 760; if it runs into it, 860.
+size {SIZEG}
+ready
+run "sleep 2; clear" done
+plugins load {STAGE}/plug-demo
+palette "New Plunge Platformer"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-fit$='@3']"
+wait 1000
+expect-node "[data-sel='start']"
+key Enter
+wait 1200
+expect-node "[data-scene='level']"
+shot platformer
+record start platformer
+keydown ArrowRight
+wait 1000
+keyup ArrowRight
+@mark jump
+keydown Space
+wait 250
+keyup Space
+wait 800
+keydown ArrowRight
+wait 750
+@mark jump
+keydown Space
+wait 250
+keyup Space
+wait 810
+@mark jump
+keydown Space
+wait 900
+keyup Space
+wait 765
+@mark jump
+keydown Space
+wait 450
+keyup Space
+wait 425
+keyup ArrowRight
+record stop
+expect-node "[data-scene='level']"

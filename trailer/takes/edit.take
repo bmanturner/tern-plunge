@@ -1,0 +1,58 @@
+# Segments 6-7: Moon Miner beside its code (the window's right half: E opens the game over the launcher and the
+# code beside it, the shell keeps the left half). Two jumps; 330 becomes 520 and is saved; the watcher rebuilds
+# it, and the same hero, in the same spot, jumps two and a half times as high.
+size {SIZEE}
+ready
+run "python3 {REPO}/trailer/fx.py moon-miner; sleep 2; clear" done
+plugins load {STAGE}/plug-edit
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-listed='1']"
+wait 7000
+expect-node "[data-v='home:moon-miner']"
+key e
+expect-node "[data-request='open plunge-moon-miner.game over']"
+expect-node "[data-tick]"
+expect-node "[data-fit$='@2']"
+wait 1500
+shot edit
+click {GAME}
+wait 300
+record start edit-a
+wait 200
+@mark jump
+keydown Space
+wait 200
+keyup Space
+wait 700
+@mark jump
+keydown Space
+wait 200
+keyup Space
+wait 400
+click {CODE}
+file select {JUMP_A} {JUMP_B}
+wait 300
+@type "520" 200
+wait 210
+# The save lands 3.2 s into the clip (`file select` and `file save` take 350 ms each, typing 13 ms a key).
+file save
+wait 450
+record stop
+file wait saved
+click {SHELL}
+run "python3 {REPO}/trailer/fx.py wait-built {GAMES}/moon-miner; clear" done
+plugins load {STAGE}/plug-edit
+expect-node "[data-tick]"
+wait 500
+record start edit-b
+wait 300
+click {GAME}
+wait 500
+@mark jump
+keydown Space
+wait 350
+keyup Space
+wait 1250
+record stop

@@ -1,0 +1,30 @@
+# Segment 5: N, the platformer starter, a name, Enter: the launcher makes the game and starts building it.
+size {SIZEG}
+ready
+run "python3 fx/prep.py fresh; sleep 2; clear" done
+plugins load {STAGE}/plug-demo
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@3']"
+expect-node "[data-listed='1']"
+wait 7000
+expect-node "[data-v='home:dungeon']"
+shot make
+record start make
+wait 700
+key n
+wait 900
+key ArrowDown
+wait 500
+key ArrowDown
+wait 900
+key Enter
+wait 600
+@type "Moon Miner" 90
+wait 700
+key Enter
+wait 1200
+record stop
+expect-node "[data-status^='new:']"
+wait 7000

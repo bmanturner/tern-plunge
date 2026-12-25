@@ -1,0 +1,10 @@
+# realtime
+# Segment 9: `plunge test` plays the game headless in the shell; time-lapsed into its slot.
+size {SIZE1}
+ready
+run "python3 {REPO}/trailer/fx.py moon-miner; sleep 2; clear" done
+run "{SHENV}; cd {GAMES}; clear" done
+record start test
+run "plunge test moon-miner" done
+wait 600
+record stop

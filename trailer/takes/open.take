@@ -1,0 +1,31 @@
+# Segments 1-2: the palette opens the launcher beside the shell; the selection walks the demos.
+size {SIZEG}
+ready
+run "sleep 2; clear" done
+plugins load {STAGE}/plug-demo
+record start open-a
+wait 500
+key Meta+k
+wait 300
+@type "New Plunge" 70
+wait 500
+key Enter
+wait 400
+record stop
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@3']"
+expect-node "[data-listed='1']"
+wait 7000
+expect-node "[data-v='home:dungeon']"
+shot open
+record start open-b
+wait 600
+key ArrowDown
+wait 900
+key ArrowDown
+wait 900
+key ArrowUp
+wait 500
+key ArrowUp
+wait 1100
+record stop

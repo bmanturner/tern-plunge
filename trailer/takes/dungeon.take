@@ -1,0 +1,48 @@
+# Segment 3: the dungeon demo from its title: Start, onto the first coin, a swing; then the spider that comes
+# for the hero dies in two swings, the key is picked up and the door unlocks (inputs found with tools/play.py,
+# at 60 steps a second: they hold with every wait moved by ±20 ms).
+size {SIZEG}
+ready
+run "sleep 2; clear" done
+plugins load {STAGE}/plug-demo
+palette "New Plunge Dungeon"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-fit$='@3']"
+wait 1000
+expect-node "[data-scene='title']"
+shot dungeon
+record start dungeon
+wait 900
+key Enter
+wait 900
+keydown ArrowRight
+wait 1300
+keyup ArrowRight
+wait 100
+@mark swing
+key Space
+wait 300
+keydown ArrowDown
+wait 100
+keyup ArrowDown
+keydown ArrowLeft
+wait 50
+keyup ArrowLeft
+wait 30
+@mark swing
+key Space
+wait 400
+@mark swing
+key Space
+wait 50
+keydown ArrowUp
+wait 430
+keydown ArrowLeft
+wait 1100
+keyup ArrowUp
+wait 740
+keyup ArrowLeft
+record stop
+expect-node "[data-scene='level']"
+expect-node "[data-text='×01']"

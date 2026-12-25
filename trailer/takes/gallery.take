@@ -1,0 +1,54 @@
+# Segment 10: four gallery pages, 0.8 s each, at three times the game's size.
+size {SIZEG}
+ready
+run "sleep 2; clear" done
+plugins load {STAGE}/plug-demo
+palette "New Plunge Gallery"
+key Enter
+expect-node "[data-loaded]"
+expect-node "[data-fit$='@3']"
+expect-node "[data-text='PLUNGE GALLERY']"
+shot gallery
+key m
+expect-node "[data-text='#22 Lighting']"
+wait 300
+record start g-lighting
+keydown ArrowRight
+wait 850
+keyup ArrowRight
+record stop
+key Escape
+expect-node "[data-text='PLUNGE GALLERY']"
+key d
+expect-node "[data-text='#13 Particles']"
+wait 300
+record start g-particles
+wait 100
+key Space
+wait 400
+key Space
+wait 350
+record stop
+key Escape
+expect-node "[data-text='PLUNGE GALLERY']"
+key k
+expect-node "[data-text='#20 Physics']"
+wait 300
+record start g-physics
+wait 100
+key Space
+wait 750
+record stop
+key Escape
+expect-node "[data-text='PLUNGE GALLERY']"
+key n
+expect-node "[data-text='#23 2.5D planes']"
+wait 300
+record start g-planes
+keydown ArrowRight
+wait 400
+keyup ArrowRight
+keydown ArrowUp
+wait 450
+keyup ArrowUp
+record stop
