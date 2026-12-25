@@ -304,7 +304,7 @@
           "#f0ecf9"
         ]
       },
-      "loading-grey": {
+      "loading-gray": {
         "role": "neutral",
         "displayName": "Loading Gray",
         "canonical": "#8a8698",
@@ -393,6 +393,36 @@
           "#b5c9c8",
           "#e4f2f1"
         ]
+      },
+      "badge-hover": {
+        "role": "neutral",
+        "displayName": "Badge Hover",
+        "canonical": "rgb(255 255 255 / 22%)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ]
+      },
+      "hud-ink-press": {
+        "role": "neutral",
+        "displayName": "Hud Ink Press",
+        "canonical": "rgb(10 8 16 / 92%)",
+        "tonalRamp": [
+          "#0b0a0f",
+          "#25232b",
+          "#403e47",
+          "#5e5c64",
+          "#7e7c83",
+          "#9f9da3",
+          "#c4c3c8",
+          "#eeeef0"
+        ]
       }
     },
     "typographyMeta": {
@@ -455,6 +485,16 @@
         "name": "none-in-css",
         "value": "none",
         "purpose": "No CSS transitions or animations; HUD nodes snap to each frame's state."
+      },
+      {
+        "name": "channel-change-blink",
+        "value": "17ms",
+        "purpose": "Launcher preview: on every focus move the new picture is drawn at once and one frame of blank CRT glass with its collapse line sits over it; never a transition that delays input."
+      },
+      {
+        "name": "building-dots",
+        "value": "350ms steps",
+        "purpose": "Launcher building caption: the dots after \"Building <name>\" count up while the CLI builds, padded to a fixed width; only after an action."
       }
     ],
     "breakpoints": [
@@ -536,6 +576,22 @@
       "description": "REPLAY status pill in white on red while watching a recorded run.",
       "html": "<span class=\"ds-replay\">REPLAY  0:01.5 / 0:03.5</span>",
       "css": ".ds-replay { display: inline-block; padding: 0 6px; border-radius: 6px; background: #b3362b; font: 700 16px/1.4 \"SF Mono\", Menlo, monospace; letter-spacing: 2px; color: #fff; white-space: pre; }"
+    },
+    {
+      "name": "Key Pill",
+      "kind": "button",
+      "refersTo": "key-pill",
+      "description": "Launcher action or hint: gold key cap, pale verb on 78% ink; clickable, does what its key does; hover deepens the ink.",
+      "html": "<span class=\"ds-key\"><span class=\"ds-key-cap\">Enter</span> play</span>",
+      "css": ".ds-key { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border-radius: 6px; background: rgb(10 8 16 / 78%); font: 700 16px/22px \"SF Mono\", Menlo, monospace; color: #e8e4f0; text-shadow: 0 2px 0 #000; white-space: pre; cursor: pointer; } .ds-key-cap { color: #f4d35e; } .ds-key:hover, .ds-key:focus-visible { background: rgb(10 8 16 / 92%); color: #fff; outline: none; } .ds-key:active { background: rgb(10 8 16 / 92%); }"
+    },
+    {
+      "name": "Error Pill",
+      "kind": "chip",
+      "refersTo": "error-pill",
+      "description": "Launcher inline error or problem line: names the problem and the recovery in one line; Replay Red, white text, no drop.",
+      "html": "<span class=\"ds-error\">That folder exists.</span>",
+      "css": ".ds-error { display: inline-block; height: 22px; padding: 0 6px; border-radius: 6px; background: #b3362b; font: 700 16px/22px \"SF Mono\", Menlo, monospace; color: #fff; text-shadow: none; white-space: pre; }"
     }
   ],
   "narrative": {
@@ -587,6 +643,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "20e0252889a59eef05b5996d3657985df65871f03753f1dc780bb31346c1e940"
+    "digest": "984597ceb4080eb9ce5368cae20f33cc779a3f00cf827e43675ebeb27c67010b"
   }
 }

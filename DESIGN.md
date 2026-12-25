@@ -10,6 +10,8 @@ colors:
   panel-edge: "rgb(255 255 255 / 14%)"
   row-hover: "rgb(255 255 255 / 10%)"
   badge-off: "rgb(255 255 255 / 12%)"
+  badge-hover: "rgb(255 255 255 / 22%)"
+  hud-ink-press: "rgb(10 8 16 / 92%)"
   text-white: "#ffffff"
   menu-lavender: "#d8d4e8"
   coin-gold: "#f4d35e"
@@ -22,7 +24,7 @@ colors:
   hint-lilac: "#d8c8e8"
   hint-pale: "#e8e4f0"
   dim-lilac: "#b8b0c8"
-  loading-grey: "#8a8698"
+  loading-gray: "#8a8698"
   debug-mint: "#b8f5c0"
   debug-ink: "rgb(0 0 0 / 60%)"
   dungeon-void: "#472d3c"
@@ -164,6 +166,41 @@ components:
     typography: "{typography.micro}"
     rounded: "{rounded.row}"
     padding: "1px 2px"
+  error-pill:
+    backgroundColor: "{colors.replay-red}"
+    textColor: "{colors.text-white}"
+    typography: "{typography.body}"
+    rounded: "{rounded.pill}"
+    padding: "0 3px"
+    height: "11px"
+  key-pill:
+    backgroundColor: "{colors.hud-ink-hint}"
+    textColor: "{colors.hint-pale}"
+    typography: "{typography.body}"
+    rounded: "{rounded.pill}"
+    padding: "0 3px"
+    height: "11px"
+  key-pill-hover:
+    backgroundColor: "{colors.hud-ink-press}"
+    textColor: "{colors.text-white}"
+  folder-line:
+    backgroundColor: "{colors.hud-ink}"
+    textColor: "{colors.dim-lilac}"
+    typography: "{typography.body}"
+    rounded: "{rounded.pill}"
+    padding: "0 3px"
+    height: "11px"
+  folder-line-hover:
+    backgroundColor: "{colors.row-hover}"
+  count-pill:
+    backgroundColor: "{colors.badge-off}"
+    textColor: "{colors.menu-lavender}"
+    typography: "{typography.label}"
+    rounded: "{rounded.hair}"
+    padding: "0 2px 0 1px"
+    height: "7px"
+  count-pill-hover:
+    backgroundColor: "{colors.badge-hover}"
 ---
 
 # Design System: Plunge
@@ -220,6 +257,8 @@ the rest.
 - **Selected Ink** (#1b1424): text on the gold selection.
 - **Quiet text**: Hint Lilac (#d8c8e8) for subtitles, Hint Pale (#e8e4f0) for platformer key hints, Dim Lilac
   (#b8b0c8) for the least important lines, Loading Gray (#8a8698) for the loading line.
+- **Badge Hover** (rgb(255 255 255 / 22%)) and **Hud Ink Press** (rgb(10 8 16 / 92%)): the launcher's hovers, on its
+  count pills and key pills.
 
 ### Signal
 - **Heart Red** (#e4533d): meter fill.
@@ -321,6 +360,37 @@ styled by `engine/tern/pane.css`. Games add a class (`class = "pf-gold"`) for lo
   78% ink, title and settings hints are Body Quiet.
 - **Replay Banner** (`.dg-replay`, `.pf-replay`): "REPLAY 0:01.5 / 0:03.5" in white on red, +1px tracking, no drop.
 - **Debug Pill** (`.pl-debug`): Micro mint text on 60% black, only with debug tools on.
+
+### Launcher components
+
+The launcher (`launcher/ui.luau`, `launcher/pane.css`) is not an engine game; it builds its own elements with the
+same tokens. Its list and preview are DESIGN.md's pills, rows and panel; these pieces are its own.
+
+- **Key Pill** (`.lc-k`): an action or hint, "Enter play", "Esc close": the key cap in Coin Gold, the verb in Hint
+  Pale, on 78% ink. Every one is clickable and does what its key does (`.lc-act`). Hover deepens the ink to 92%
+  (Hud Ink Press) and turns the verb white; it never takes a white veil, because pills sit over art and the brick
+  strip.
+- **Pixel Key Cap** (`.lc-arw`): arrow keys are drawn as pixels in gold with the 1px black drop, never the font's
+  thin glyphs: both arrows (11px slot) for "pick a game", one down arrow (`.lc-arw1`, 5px slot) for "↓ folder".
+- **Row hover** (`.lc-r`): every clickable unselected row takes the 10% Row Hover veil; the gold selected row keeps
+  its gold.
+- **Error Pill** (`.lc-small.lc-bad`, `.lc-pill.lc-bad`): what went wrong, inline where it happened ("That folder
+  exists.", "Type a folder first.", "The copy failed. Try again."): Replay Red, white text, no black drop (a drop
+  on solid red muddies the letters). It names the problem and the recovery in one line.
+- **Problem Line**: an Error Pill in the caption row for a problem outside the launcher, "Can't run plunge. Try
+  plunge doctor"; the command is white like the rest, never gold on red.
+- **Folder Line** (`.lc-small.lc-act`): the path a new game will get, Dim Lilac in a HUD Pill under the name field;
+  a click (or Down) edits the games folder in the same field-row form, so settings never become a dialog. Hover:
+  Row Hover veil.
+- **Building Caption**: after New or Enter, while the CLI builds, the caption reads "Building moon-min" and its
+  dots count up every 350 ms, padded to a fixed width so the pill does not jump. Nothing animates before the first
+  action.
+- **Count Pills** (`.lc-mores`, `.lc-more`, `.lc-tri`): when YOURS holds more games than fit, its group label carries
+  "▲N more" and "▼N more" on the Badge Off veil (Badge Hover on hover), each with a 5×3 Menu Lavender pixel triangle;
+  a click moves the focus to the next hidden game.
+- **The YOURS window**: YOURS shows at most three own games around the focus, then "+ New game", so PLAY and LEARN
+  stay on screen however many games there are. Rows keep their identity (the game's folder) as the list reorders,
+  and the focus stays on its game.
 
 ## Do's and Don'ts
 
