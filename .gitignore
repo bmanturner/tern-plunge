@@ -10,3 +10,5 @@ helper/target/
 gen/
 .impeccable/tmp/
 .impeccable/review/
+.luaurc
+.plunge/

@@ -35,9 +35,11 @@ type Game = {
 	receive: (self: Game, msg: { [string]: any }) -> (),
 	snapshot: (self: Game) -> any,
 	restore: (self: Game, snap: any) -> (),
+	setFocus: (self: Game, focused: boolean) -> (),
 	tick: number,
 	rate: number,
 	paused: boolean,
+	autoPaused: boolean,
 	config: { [string]: any },
 }
 type UI = {
@@ -129,6 +131,7 @@ local game = (require("../../games/hello/main") :: any) :: Game -- plunge:game
 local STAGE = "stage"
 local BOX = "game"
 local STACK = "pl-stack"
+local PILL = "pl-paused" -- the "paused" pill, shown while the game is auto-paused (no focus)
 local RELAY_A, RELAY_B = "pl-ra", "pl-rb"
 local SENSOR_GROW, SENSOR_SHRINK = "pl-sc", "pl-ss"
 local WATCHDOG_MS = 16 -- ui.every's smallest delay
@@ -162,6 +165,7 @@ local dirty = true -- draw at the next chance even if the game did not step
 local layersDirty = true -- redraw every layer (scale changed)
 local blurPending = false -- a real blur waits for the next callback (a focus inside cancels it)
 local paused = false -- last pause state reported to the host
+local pauseShown: string? = nil -- the stage's data-paused: "auto" (pill shown), "game" or nil
 local meter: benchmeter.Meter? = nil -- bench instrumentation, only when the game config has `bench = true`
 local ticks = 0
 local shown: { [string]: any } = {} -- attribute mirrors: "key name" -> value last set
@@ -803,12 +807,34 @@ local function consume(model: Model)
 	end
 end
 
+-- Focus left the instance: held input is released and the game auto-pauses (game:setFocus).
+local function lostFocus()
+	game:input({ type = "blur" })
+	game:setFocus(false)
+end
+
 -- A real blur since the last callback (no focus inside the instance cancelled it): the game gets it
 -- before the callback advances, so no catch-up step runs with keys held after focus left.
 local function settleBlur()
 	if blurPending then
 		blurPending = false
-		game:input({ type = "blur" })
+		lostFocus()
+	end
+end
+
+-- Reports a pause change to the host (on the next send) and shows the auto-pause pill.
+local function syncPaused(ui: UI)
+	if game.paused ~= paused then
+		paused = game.paused
+		box.ctl = true
+		if not paused then
+			heartbeat.hold(clk) -- the slow paused beats must not replay as a burst
+		end
+	end
+	local state = if game.autoPaused then "auto" elseif paused then "game" else nil
+	if state ~= pauseShown then
+		pauseShown = state
+		mirror(ui, STAGE, "data-paused", state)
 	end
 end
 
@@ -839,16 +865,11 @@ local function pump(ui: UI)
 		end
 		benchmeter.publish(m, ui, force, game.tick, box.requested, box.fired, panefit.label(fit), fit.n)
 	end
-	if game.paused ~= paused then
-		paused = game.paused
-		box.ctl = true
-		if not paused then
-			heartbeat.hold(clk) -- the slow paused beats must not replay as a burst
-		end
-	end
+	syncPaused(ui)
 	local span, left = outbox.request(box)
 	if left then
-		game:input({ type = "blur" })
+		lostFocus()
+		syncPaused(ui)
 	end
 	if span then
 		ui.focus(span)
@@ -899,6 +920,7 @@ local function mount(ui: UI, model: Model)
 	dirty, layersDirty, blurPending = true, true, false
 	scale[1], scale[4] = 1, 1
 	paused = game.paused
+	pauseShown = nil
 	meter = if game.config.bench == true then benchmeter.new() else nil
 	box.ctl = true -- the first relay reports the pause state and the queue cursor
 	hotReload = game.config.hotReload ~= false
@@ -934,6 +956,11 @@ local function mount(ui: UI, model: Model)
 		ui.el("pl-hud-" .. p, "pl-hud", "div")
 		ui.classes("pl-hud-" .. p, "pl-corner pl-" .. p)
 	end
+	ui.el(PILL, BOX, "div")
+	ui.classes(PILL, "pl-paused")
+	ui.el(PILL .. "/t", PILL, "span")
+	ui.classes(PILL .. "/t", "pl-pill")
+	ui.text(PILL .. "/t", "paused")
 	applyFit(ui)
 
 	for _, e in { "keydown", "keyup", "pointerdown", "pointermove", "pointerup", "wheel", "focus", "blur" } do
@@ -983,6 +1010,9 @@ end
 
 local function event(ui: UI, ev: Event)
 	local kind = ev.ev
+	if kind == "focus" or kind == "keydown" or kind == "keyup" or kind == "pointerdown" then
+		game:setFocus(true) -- focus is inside the instance: an auto-pause ends before the input lands
+	end
 	if kind == "keydown" or kind == "keyup" then
 		outbox.back(box)
 		game:input({ type = kind, key = ev.value })
@@ -1033,6 +1063,7 @@ local function event(ui: UI, ev: Event)
 		dirty = true
 		render(ui)
 	end
+	syncPaused(ui) -- a resume rides on this send: the host's heartbeat speeds up at once
 	flush(ui, ev.key)
 end
 

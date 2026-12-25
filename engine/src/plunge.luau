@@ -16,6 +16,7 @@ local input = require("./input")
 local scene = require("./scene")
 local entity = require("./entity")
 local hud = require("./hud")
+local palettes = require("./palettes")
 
 -- Types for game code, e.g. `function level.step(self: plunge.Scene, dt: number)`.
 export type Game = game.Game
@@ -69,6 +70,8 @@ local plunge = {
 	replay = replay.replay,
 	-- plunge.hash(value) -> 16 hex digits over canonical JSON
 	hash = replay.hash,
+	-- plunge.palettes.tiny: 16 "#rrggbb" colors (names in plunge.palettes.tinyNames), see tiny.md
+	palettes = palettes,
 }
 
 return plunge

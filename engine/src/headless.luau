@@ -126,6 +126,21 @@ function Run.input(self: any, ev: { [string]: any }): any
 	return self
 end
 
+-- The pane loses focus, as the Tern adapter reports it: held input is released and the game
+-- auto-pauses (unless config.pauseOnBlur is false). run:steps still runs steps; game.paused stops advance.
+function Run.blur(self: any): any
+	local game = self.game
+	game:input({ type = "blur" })
+	game:setFocus(false)
+	return self
+end
+
+-- The pane gets focus back: an auto-pause ends (a pause the game made itself stays).
+function Run.focus(self: any): any
+	self.game:setFocus(true)
+	return self
+end
+
 -- Gives the game a host-side message.
 function Run.receive(self: any, msg: { [string]: any }): any
 	self.game:receive(msg)

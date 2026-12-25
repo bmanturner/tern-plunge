@@ -1,0 +1,12 @@
+{
+	"id": "plunge-{{slug}}",
+	"name": "{{name}}",
+	"version": "0.1.0",
+	"description": "160x90 pixels, 16 colors: catch fireflies before the bat does.",
+	"starter": "tiny",
+	"entry": "main.luau",
+	"blocks": [{ "id": "game", "title": "{{name}}" }],
+	"images": ["assets/tiny.png"],
+	"files": ["assets/License.txt"],
+	"helper": true
+}

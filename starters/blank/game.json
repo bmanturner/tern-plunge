@@ -1,0 +1,12 @@
+{
+	"id": "plunge-{{slug}}",
+	"name": "{{name}}",
+	"version": "0.1.0",
+	"description": "One sprite and a line of text: the smallest complete Plunge game.",
+	"starter": "blank",
+	"entry": "main.luau",
+	"blocks": [{ "id": "game", "title": "{{name}}" }],
+	"images": ["assets/characters.png", "assets/tiles.png"],
+	"files": ["assets/License.txt"],
+	"helper": true
+}

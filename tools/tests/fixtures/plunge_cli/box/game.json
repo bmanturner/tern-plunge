@@ -1,0 +1,9 @@
+{
+	"id": "plunge-box",
+	"name": "Box",
+	"version": "0.1.0",
+	"description": "plunge CLI test fixture: a box that moves with the arrow keys.",
+	"starter": "blank",
+	"entry": "main.luau",
+	"blocks": [{ "id": "game", "title": "Box" }]
+}

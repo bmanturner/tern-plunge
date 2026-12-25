@@ -1,0 +1,19 @@
+# A Tern scenario (`plunge test` runs it headless): open the game from the palette, walk the alien right
+# and back, and take a picture (in .plunge/shots/). Commands: `tern help dev`.
+size 1600 1000
+# Tern reloads a freshly loaded game once, just after loading it: wait that out before opening the block.
+ready
+run "sleep 2; clear" done
+palette "New {{name}}"
+key Enter
+expect-node "[data-loaded]"
+wait 500
+expect-node "[data-text^='Hi from']"
+keydown ArrowRight
+wait 300
+keyup ArrowRight
+keydown ArrowLeft
+wait 300
+keyup ArrowLeft
+wait 200
+shot play

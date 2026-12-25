@@ -74,6 +74,8 @@ run:press("right"):steps(10)         -- an action (its first binding) or a raw k
 run:tap("jump")                      -- press, one step, release (applies on the next step)
 run:pointer(100, 50, true):steps(1)  -- move, then press the primary button
 run:release("right"):steps(1)
+run:blur()                           -- the pane loses focus: held input released, game auto-paused
+run:focus()                          -- focus back: the auto-pause ends (see core.md)
 ```
 
 `engine/tests/input.test.luau` covers edges inside one step, repeat, blur, pointer, pads and rebinding.

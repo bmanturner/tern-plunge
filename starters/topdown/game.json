@@ -1,0 +1,12 @@
+{
+	"id": "plunge-{{slug}}",
+	"name": "{{name}}",
+	"version": "0.1.0",
+	"description": "Walk a room, pick up potions, open the chest, dodge the slime.",
+	"starter": "topdown",
+	"entry": "main.luau",
+	"blocks": [{ "id": "game", "title": "{{name}}" }],
+	"images": ["assets/dungeon.png"],
+	"files": ["assets/License.txt"],
+	"helper": true
+}

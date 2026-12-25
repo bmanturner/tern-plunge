@@ -31,6 +31,7 @@ plunge.feature(spec) -> spec                       -- register an extension (bel
 plunge.record(game, opts?) -> Recording            -- see replay.md (also game:record(opts?))
 plunge.replay(game, data) -> Replay                -- see replay.md
 plunge.hash(value) -> string                       -- deterministic hash of plain data
+plunge.palettes.tiny, plunge.palettes.tinyNames    -- 16 "#rrggbb" colors and their names, see tiny.md
 plunge.registry                                    -- the registry itself
 ```
 
@@ -66,7 +67,8 @@ tables). Consequences:
 | `layers` | `{"world"}` | draw layers in order |
 | `layer` | `"world"` if listed, else the first | default entity layer |
 | `start` | first scene defined | first scene |
-| `clear` | nil | background colour |
+| `clear` | nil | background color |
+| `pauseOnBlur` | `true` | pause while the pane has no focus (see [Pause on focus loss](#pause-on-focus-loss)) |
 | `assets` | nil | the generated manifest or name lists; the [assets](assets.md) feature replaces `game.assets` with its service (it also reads `config.manifest`) |
 
 Unknown keys stay in `game.config` for features.
@@ -83,6 +85,7 @@ game:frame() -> Frame       -- draw description (reused tables, valid until the 
 game:drain() -> {Msg}       -- take queued outgoing messages
 game:receive(msg)           -- a message from the host side
 game:snapshot() -> table    -- the whole state as plain data
+game:setFocus(focused)      -- the pane lost (false) or got back (true) the focus
 ```
 
 What games and features call:
@@ -103,13 +106,26 @@ queued outgoing messages stay. Called inside a step, it happens at the end of th
 [hot reload](hot-reload.md). Recording and replay: [replay](replay.md).
 
 Fields: `config`, `size`, `rate` (steps/s), `dt` (`1/rate`), `tick` (steps run), `steps` (run by the last
-advance), `alpha` (leftover step fraction), `paused`, `seed`, `rng`, `controls` (the input state; scenes see
+advance), `alpha` (leftover step fraction), `paused`, `autoPaused` (paused by a focus loss, see below),
+`focused` (the pane has focus, as last reported), `seed`, `rng`, `controls` (the input state; scenes see
 it as `self.input`), `layers`, `clock` (stats: `droppedMs`, `droppedSteps`, `behind`), `transition`
 (the last scene switch: `{op, from, to, tick, fade}`), `services`, `features` (per-feature state by name).
 
 One step: apply the pending scene switch (or enter the start scene) → apply queued input → feature
 `prestep` hooks → top scene's `step(dt)` → feature `poststep` hooks → drop removed entities → `tick += 1`
 → a restart requested during the step → the active recording or replay sees the step's end.
+
+### Pause on focus loss
+
+The Tern adapter calls `game:setFocus(false)` when the pane loses focus and `game:setFocus(true)` when it
+gets it back ([Tern adapter](tern-adapter.md#focus-and-auto-pause)). Losing focus pauses a running game and
+sets `game.autoPaused`; getting focus back resumes only that auto-pause. A game that paused itself
+(`game:pause()`, the debug tools) before or during the auto-pause stays paused: `game:pause()` and
+`game:resume()` clear `autoPaused`. `config.pauseOnBlur = false` turns it off (the game keeps running;
+held keys are still released). A restart or a restore while the pane has no focus waits for it again.
+The adapter shows a small "paused" pill while `autoPaused` is set; the game draws nothing for it. Headless,
+nothing changes unless a test calls `run:blur()` / `run:focus()` (or `game:setFocus`); `run:steps` steps
+regardless, `game:advance` runs nothing while paused.
 
 ## Frame
 
@@ -150,6 +166,7 @@ own kinds (`audio`, `save`, `load`, `log`, `clock`, `reload`).
 ```luau
 {
 	tick, seed, rate, paused,
+	autoPaused = true?,  -- only while auto-paused (focus loss)
 	scene = "level", stack = { "level", "pause" },
 	state = { … },       -- the top scene's own fields (not kernel fields or services)
 	entities = { { id, kind, x, y, rotation, sx, sy, layer, alive, scene = "level",

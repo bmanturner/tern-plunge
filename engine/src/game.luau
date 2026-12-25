@@ -25,6 +25,8 @@ export type Game = {
 	steps: number,
 	alpha: number,
 	paused: boolean,
+	autoPaused: boolean,
+	focused: boolean,
 	seed: any,
 	rng: rng.Rng,
 	controls: input.Input,
@@ -42,6 +44,7 @@ export type Game = {
 	advance: (self: Game, ms: number) -> number,
 	pause: (self: Game) -> (),
 	resume: (self: Game) -> (),
+	setFocus: (self: Game, focused: boolean) -> (),
 	input: (self: Game, ev: { [string]: any }) -> (),
 	reseed: (self: Game, seed: any) -> (),
 	service: (self: Game, name: string, obj: any) -> any,
@@ -74,8 +77,9 @@ end
 
 -- config: size {w, h} (default {320, 180}), tick (steps per second, default 60), maxCatchUp (default 5),
 -- seed (default 1), actions ({ action = { binding, … } }), layers (default {"world"}), layer (default
--- entity layer), start (first scene; default the first one defined), clear (background colour),
--- assets (for the assets feature). Other keys are kept in game.config for features.
+-- entity layer), start (first scene; default the first one defined), clear (background color),
+-- assets (for the assets feature), pauseOnBlur (default true: pause while the pane has no focus, see
+-- setFocus). Other keys are kept in game.config for features.
 function game.new(config: { [string]: any }?): Game
 	local cfg: { [string]: any } = config or {}
 	local size = cfg.size or { 320, 180 }
@@ -98,6 +102,8 @@ function game.new(config: { [string]: any }?): Game
 	self.steps = 0 -- steps run by the last advance
 	self.alpha = 0 -- leftover fraction of a step after the last advance (for interpolation)
 	self.paused = false
+	self.autoPaused = false -- paused by setFocus(false), not by the game
+	self.focused = true -- the pane has focus (the adapter reports it through setFocus)
 	self.seed = if cfg.seed == nil then 1 else cfg.seed
 	self.rng = rng.new(self.seed)
 	self.controls = input.new(cfg.actions)
@@ -330,7 +336,7 @@ function Methods.restart(self: any, seed: any?)
 		self.seed = seed
 	end
 	self.rng:seed(self.seed)
-	self.tick, self.steps, self.alpha, self.paused = 0, 0, 0, false
+	self.tick, self.steps, self.alpha, self.paused, self.autoPaused = 0, 0, 0, false, false
 	local c = self.clock
 	c.acc, c.alpha, c.droppedMs, c.droppedSteps, c.behind = 0, 0, 0, 0, 0
 	self.controls:reset()
@@ -338,6 +344,9 @@ function Methods.restart(self: any, seed: any?)
 	self._ids = 0
 	for _, f in registry.hooks.restart do
 		(f :: any).restart(self, self.features[f.name])
+	end
+	if not self.focused then -- restarted while the pane has no focus: wait for it like before
+		Methods.setFocus(self, false)
 	end
 end
 
@@ -374,15 +383,34 @@ function Methods.advance(self: any, ms: number): number
 	return n
 end
 
+-- The game's own pause: it stays paused when the pane gets focus back (it takes over an auto-pause).
 function Methods.pause(self: any)
 	self.paused = true
+	self.autoPaused = false
 end
 
 function Methods.resume(self: any)
+	self.autoPaused = false
 	if self.paused then
 		self.paused = false
 		clock.reset(self.clock)
 		self.alpha = 0
+	end
+end
+
+-- The pane lost (false) or got back (true) the focus; the Tern adapter calls it. Losing it pauses a
+-- running game (game.autoPaused, unless config.pauseOnBlur is false); getting it back resumes only that
+-- auto-pause, so a game the author paused (game:pause(), debug tools) stays paused. Input is separate:
+-- the adapter also sends `{ type = "blur" }` to release held keys.
+function Methods.setFocus(self: any, focused: boolean)
+	self.focused = focused
+	if focused then
+		if self.autoPaused then
+			Methods.resume(self)
+		end
+	elseif not self.paused and self.config.pauseOnBlur ~= false then
+		self.paused = true
+		self.autoPaused = true
 	end
 end
 
@@ -618,6 +646,7 @@ function Methods.snapshot(self: any): { [string]: any }
 		seed = self.seed,
 		rate = self.rate,
 		paused = self.paused,
+		autoPaused = if self.autoPaused then true else nil, -- only while auto-paused
 		scene = if top then top.name else nil,
 		stack = names,
 		state = if top then sceneState(top) else {},

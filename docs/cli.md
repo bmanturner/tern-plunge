@@ -1,0 +1,218 @@
+# The `plunge` command
+
+`plunge` makes, runs and tests small games that live in a Tern pane. It is `bin/plunge` in this repo
+(Python 3.9 or newer, nothing to install). `plunge setup` prints the line that puts it on your `PATH`.
+
+```sh
+plunge new "Moon Miner"        # make ./moon-miner from a starter
+plunge play moon-miner         # build, link into Tern, rebuild on every save
+plunge test moon-miner         # Luau tests + headless Tern scenarios
+```
+
+| Command | Does |
+| --- | --- |
+| [`new NAME`](#new) | make a game in `./NAME` from a starter |
+| [`play [DIR]`](#play) | build, link into Tern, rebuild on save (hot reload) |
+| [`stop [DIR]`](#stop) | stop watching and unlink it |
+| [`test [DIR]`](#test) | Luau tests + headless Tern scenarios |
+| [`list`](#list) | your games and their state |
+| [`setup`](#setup) | link the launcher and the demos; check Tern, luau, cargo |
+| [`doctor`](#doctor) | say what's missing and how to fix it |
+| [`prompt`](#prompt) | print a prompt for your AI agent |
+| [`config [KEY [VALUE]]`](#config) | read or set settings |
+
+`DIR` defaults to the current folder. It can also be a game's name or folder name (`plunge play "Moon
+Miner"` finds `./moon-miner`, or a game in `plunge list`).
+
+## For scripts and agents: `--json`
+
+Every command takes `--json`: exactly one JSON object on stdout, progress on stderr.
+
+```json
+{"ok": true, ...}
+{"ok": false, "error": {"code": "exists", "message": "./moon-miner already exists. ..."}}
+```
+
+Exit status: 0 ok, 1 failed, 2 usage (unknown command or flag, a missing argument; code `usage`).
+
+A **game** object (from `new`, `play`, `list`):
+
+```json
+{ "name": "Moon Miner", "slug": "moon-miner", "dir": "/abs/moon-miner", "main": "/abs/moon-miner/main.luau",
+  "id": "plunge-moon-miner", "kind": "plunge-moon-miner.game", "starter": "platformer",
+  "status": "ok", "error": null, "linked": true, "watching": true, "lastPlayed": 1766612345 }
+```
+
+- `status`: `new` (never built), `building`, `ok` or `error`. With `error`, `error` is
+  `{"file": "main.luau", "line": 42, "message": "..."}` (`file` and `line` may be null).
+- `linked`: Tern has this game's build linked. `watching`: a `plunge play` watcher runs for it.
+- `lastPlayed`: Unix seconds of the last `plunge play`, or null.
+
+A **demo** object: `{"name": "Plunge Dungeon", "demo": "dungeon", "id": "plunge-dungeon", "kind":
+"plunge-dungeon.dungeon", "linked": true}`.
+
+## new
+
+```
+plunge new NAME [--starter blank|topdown|platformer|tiny] [--dir PARENT]
+```
+
+Copies a starter (default `blank`) to `PARENT/<slug>` (default: the current folder), fills in the name and
+id, writes `.luaurc` and `.gitignore` and remembers the game for `plunge list`.
+
+The slug is NAME lowercased, spaces and `_` turned into `-`, everything but `a-z`, `0-9` and `-` dropped:
+`"Moon Miner"` → `moon-miner`. It must be 1–20 characters and start with a letter. The plugin id is
+`plunge-<slug>`; `game.json` keeps the name as you typed it.
+
+| Error code | When |
+| --- | --- |
+| `exists` | the folder is already there |
+| `bad-name` | the slug comes out empty, too long or not starting with a letter |
+| `reserved` | `dungeon`, `platformer`, `gallery`, `dev` or `dev-…` (Plunge's own ids) |
+| `no-starter` | no such starter |
+
+`--json`: `{"ok": true, "game": {...}}`.
+
+## play
+
+```
+plunge play [DIR] [--once] [--detach] [--no-open]
+plunge play --demo dungeon|platformer|gallery
+```
+
+Builds the game into `DIR/.plunge/build`, links that folder into Tern (only when it isn't linked yet; a
+rebuild that changes nothing touches nothing, so Tern doesn't reload), then watches the folder about four
+times a second and rebuilds on every save until Ctrl-C. The game stays linked after Ctrl-C.
+
+Open the game in Tern from the command palette: **⌘K → New *Moon Miner* block**. (Tern's command line
+can open shells and files but not a plugin block, so `play` prints this line instead; `--no-open` leaves
+it out.)
+
+- `--once`: build and link, then exit. A failed build exits 1 with code `build-failed`.
+- `--detach`: run the watcher in the background and return at once. It is its own session, its output
+  goes to `.plunge/play.log` and its pid to `.plunge/watch.pid`. When a watcher already runs for the game,
+  `play --detach` reuses it. The first build happens in the background: read the result with
+  `plunge list` (`status` goes from `building` to `ok` or `error`).
+- A detached watcher exits by itself when the game folder disappears, when the game is unlinked, or when
+  the launcher is unlinked (checked every 5 seconds).
+- A foreground `plunge play` takes over from a background watcher of the same game.
+- `--demo NAME`: build `games/NAME` into `~/.config/plunge/builds/plunge-NAME` and link it (no watching).
+
+Before each build, `play` runs `luau-analyze` over the game's own Luau (when it is installed) and stops at
+the first error; then the build itself checks the game. Either way the error lands in
+`.plunge/state.json` and in `plunge list`.
+
+`--json`: `{"ok": true, "game": {...}, "watcher": {"pid": 4242, "started": true}}`. `started` is false when
+an existing watcher was reused; `watcher` is null with `--once`. With `--demo`: `{"ok": true, "demo":
+{...}, "watcher": null}`.
+
+## stop
+
+```
+plunge stop [DIR] [--demo NAME] [--all]
+```
+
+Stops the game's watcher and unlinks it from Tern. `--all` does that for every game in `plunge list` and
+every demo (not the launcher). A game whose folder you deleted can still be stopped by name or id.
+
+`--json`: `{"ok": true, "stopped": ["plunge-moon-miner"]}` (ids that had a watcher or a link).
+
+## test
+
+```
+plunge test [DIR] [--no-tern]
+```
+
+1. `luau-analyze` over the game's Luau, tests included;
+2. each `tests/*.test.luau` with `luau`, run from the game folder;
+3. a build into `.plunge/test-build`;
+4. the `tests/*.txt` scenarios headless with `tern plugin test` (no window, nothing linked); screenshots
+   go to `.plunge/shots/`. `--no-tern` skips this step.
+
+Every step runs even when an earlier one failed (but the scenarios need the build).
+
+`--json`: `{"ok": true, "steps": [{"name": "analyze", "ok": true, "detail": "3 file(s)"}, ...], "shots":
+["/abs/.plunge/shots/open/open.png", ...]}`. When a step fails: exit 1, code `tests-failed`, with `steps`
+and `shots` beside `error`.
+
+## list
+
+```
+plunge list [--all]
+```
+
+Your games: the games folder's (`plunge config games-dir`) plus every game `new` or `play` touched,
+wherever it lives. Most recently played first, then the never-played ones by name. Games whose folder is
+gone drop off. `--all` adds the demos.
+
+`--json`: `{"ok": true, "gamesDir": "/Users/you/Plunge", "games": [...], "demos": [...]}` (`demos` only
+with `--all`).
+
+## setup
+
+```
+plunge setup
+```
+
+1. Finds `tern`, `luau`, `luau-analyze` and `cargo` and records where in `config.json` (Tern's
+   background process may have a shorter `PATH` than your shell).
+2. With `cargo`: builds the sound and gamepad helper when it is missing or older than its source. Without
+   it, games run silently.
+3. Builds the launcher and the three demos into `~/.config/plunge/builds/` and links them.
+4. Prints the line that puts `plunge` on your `PATH`. It never edits your shell files.
+
+Run it again any time; it relinks nothing that is already linked.
+
+`--json`: `{"ok": true, "linked": ["plunge", "plunge-dungeon", ...], "pathLine": "export PATH=\"...\"",
+"checks": [...]}` (`checks` as in `doctor`). Exit 1 (code `setup-failed`) when a build or link failed or a
+required check fails.
+
+## doctor
+
+```
+plunge doctor
+```
+
+Checks Python (3.9 or newer), `tern` and its version, `luau` and `luau-analyze`, `cargo` (optional: sound
+and gamepads), the helper, the launcher, `plunge` on `PATH` and whether the games folder is writable. Each
+failed check says what to do. Exit 1 (code `checks-failed`) when a required one fails.
+
+`--json`: `{"ok": true, "checks": [{"name": "cargo", "ok": false, "required": false, "detail": "not found
+...", "fix": "Optional, for sound and gamepads: ..."}, ...]}` (`fix` is null when the check passed).
+
+## prompt
+
+```
+plunge prompt
+```
+
+Prints a prompt to paste into your AI agent: how to make, play and test a game with Plunge, with this
+machine's paths filled in. Its source is `docs/agent-prompt.md`.
+
+`--json`: `{"ok": true, "prompt": "You're helping me make a small game with Plunge: ..."}`.
+
+## config
+
+```
+plunge config                       # every setting
+plunge config games-dir             # one
+plunge config games-dir ~/Games     # set it
+```
+
+| Key | Default | What |
+| --- | --- | --- |
+| `games-dir` | `~/Plunge` | where the launcher makes new games (`plunge new` uses the current folder) |
+
+`--json`: `{"ok": true, "config": {"games-dir": "/Users/you/Plunge"}}`. Unknown key: code `unknown-key`.
+
+## Files and environment
+
+| What | Where |
+| --- | --- |
+| Settings, registry, launcher and demo builds | `$PLUNGE_HOME`, default `~/.config/plunge` (`config.json`, `games.json`, `builds/`) |
+| Games folder | `$PLUNGE_GAMES_DIR`, else `config.json` `gamesDir`, else `~/Plunge` |
+| Plugin ids | `$PLUNGE_ID` (default `plunge`): the launcher is `plunge`, a game `plunge-<slug>`, a demo `plunge-<demo>` |
+| In each game | `.luaurc` (makes `require("@plunge")` and `require("@plunge-test")` work in `luau` and editors), `.plunge/` (`build/`, `test-build/`, `shots/`, `state.json`, `watch.pid`, `play.log`), `gen/` |
+
+Tools are looked up on `PATH`, then where `plunge setup` recorded them, then in
+`/Applications/Tern.app/Contents/MacOS`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.cargo/bin`.

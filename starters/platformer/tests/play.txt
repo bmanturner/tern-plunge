@@ -1,0 +1,20 @@
+# A Tern scenario (`plunge test` runs it headless): open the game from the palette, run right, jump onto
+# the floating platform for its coins, and take a picture (in .plunge/shots/). Commands: `tern help dev`.
+size 1600 1000
+# Tern reloads a freshly loaded game once, just after loading it: wait that out before opening the block.
+ready
+run "sleep 2; clear" done
+palette "New {{name}}"
+key Enter
+expect-node "[data-loaded]"
+wait 500
+expect-node "[data-text='×0']"
+keydown ArrowRight
+wait 1100
+keydown Space
+wait 300
+keyup ArrowRight
+wait 300
+keyup Space
+wait 500
+shot play

@@ -26,7 +26,12 @@ _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class BuildError(Exception):
-    """A problem the user must fix; the message is printed as-is."""
+    """A problem the user must fix; the message is printed as-is. `file` (relative to the game folder when
+    inside it) and `line` say where, when known; build entry points fill them in on the way out."""
+
+    file = None
+    line = None
+    message = None
 
 
 class LuauSyntaxError(BuildError):

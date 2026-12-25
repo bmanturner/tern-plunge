@@ -102,6 +102,15 @@ local function answer(ui: Fake)
 	adapter.event(ui, ev(span, "focus"))
 end
 
+-- n heartbeats in a pane that has focus: each relay the adapter asks for arrives (an unanswered relay
+-- means focus left, and the game would auto-pause).
+local function live(ui: Fake, model: any, n: number)
+	for _ = 1, n do
+		beats(ui, model, 1)
+		answer(ui)
+	end
+end
+
 local function hudText(ui: Fake, key: string): string?
 	return ui.attrs["hud/" .. key .. " data-text"]
 end
@@ -144,7 +153,7 @@ end)
 
 t.test("heartbeats advance the game by host time: 60 beats of 16.7 ms = 60 steps", function()
 	local tick0 = game.tick
-	beats(ui, model, 60)
+	live(ui, model, 60)
 	t.near(game.tick - tick0, 60, 1)
 	t.eq(ui.attrs["stage data-tick"], tostring(game.tick))
 	t.eq(hudText(ui, "x"), "x=160")
@@ -228,7 +237,7 @@ end)
 
 t.test("pointer events map to virtual px", function()
 	adapter.event(ui, ev("stage", "pointermove", { x = 78 + 41, y = 299 + 21 }))
-	beats(ui, model, 1)
+	live(ui, model, 2) -- the first beat after the auto-pause above ended advances nothing
 	t.eq(game.controls.pointer.x, 20)
 	t.eq(game.controls.pointer.y, 10)
 end)
@@ -301,6 +310,67 @@ t.test("a restart drops the old run's pending snapshot and snapshots the new run
 	local payload = codec.decode(u.sends[#u.sends])
 	t.truthy(type(payload.s) == "string", "a snapshot rides on the relay")
 	t.truthy(codec.decode(payload.s).tick <= 2, "of the new run")
+end)
+
+t.test("a real blur auto-pauses with the pill; focus back resumes and tells the host at once", function()
+	local u, m = remount("vm7")
+	live(u, m, 2)
+	adapter.event(u, ev("pl-ra", "blur")) -- no relay in flight: focus really left
+	beats(u, m, 1)
+	t.eq(game.autoPaused, true)
+	t.eq(u.attrs["stage data-paused"], "auto", "the pill shows")
+	t.eq(u.texts["pl-paused/t"], "paused")
+	t.eq(u.parents["pl-paused"], "game")
+	local tick0 = game.tick
+	beats(u, m, 10)
+	t.eq(game.tick, tick0, "no steps without focus")
+	local sent = #u.sends
+	adapter.event(u, ev("stage", "focus")) -- a click back into the game
+	t.eq(game.paused, false)
+	t.eq(u.attrs["stage data-paused"], nil, "the pill hides")
+	t.eq(#u.sends, sent + 1)
+	t.eq(codec.decode(u.sends[#u.sends]).p, false, "the resume rides on the focus event's send")
+	live(u, m, 3)
+	t.truthy(game.tick > tick0, "steps again")
+end)
+
+t.test("an unanswered relay auto-pauses; a key press brings focus back", function()
+	local u, m = remount("vm8")
+	beats(u, m, 6) -- the mount's relay is never answered
+	t.eq(game.autoPaused, true)
+	t.eq(u.attrs["stage data-paused"], "auto")
+	adapter.event(u, ev("stage", "keydown", { value = "ArrowRight" }))
+	t.eq(game.paused, false, "resumed before the key lands")
+	adapter.event(u, ev("stage", "keyup", { value = "ArrowRight" }))
+end)
+
+t.test("a pause the game made stays paused after focus returns (no pill)", function()
+	local u, m = remount("vm9")
+	live(u, m, 2)
+	game:pause()
+	adapter.event(u, ev("pl-ra", "blur"))
+	beats(u, m, 1)
+	t.eq(game.autoPaused, false)
+	t.eq(u.attrs["stage data-paused"], "game", "no pill for the game's own pause")
+	adapter.event(u, ev("stage", "focus"))
+	t.eq(game.paused, true, "still paused")
+	game:resume()
+	live(u, m, 1)
+	t.eq(u.attrs["stage data-paused"], nil)
+end)
+
+t.test("pauseOnBlur = false: a blur releases keys but the game runs on", function()
+	local u, m = remount("vm10")
+	live(u, m, 2)
+	game.config.pauseOnBlur = false
+	adapter.event(u, ev("pl-ra", "blur"))
+	local tick0 = game.tick
+	beats(u, m, 2)
+	t.eq(game.paused, false)
+	t.truthy(game.tick > tick0, "still stepping")
+	t.eq(u.attrs["stage data-paused"], nil)
+	game.config.pauseOnBlur = nil
+	adapter.event(u, ev("stage", "focus"))
 end)
 
 t.done()

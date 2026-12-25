@@ -1,0 +1,8 @@
+# Opens the box game and shoots it (after Tern's one-time package reload).
+size 1200 700
+ready
+run "sleep 2; clear" done
+palette "New Box"
+key Enter
+expect-node "[data-text='x=160']"
+shot open

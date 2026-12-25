@@ -1,4 +1,5 @@
-"""Turn `games/<game>/` into a Tern plugin folder: config, data generation, bundling, limits, manifest.
+"""Turn a game folder (`games/<game>/` or any folder with a `game.json`) into a Tern plugin folder: config,
+data generation, bundling, limits, manifest.
 
 Python 3.9 standard library only. `tools/build.py` is the command line over this module; see
 `docs/engine/building.md` for the `game.json` reference and the limits checked here.
@@ -6,14 +7,17 @@ Python 3.9 standard library only. `tools/build.py` is the command line over this
 
 import filecmp
 import glob
+import json
 import os
 import re
 import shutil
 import stat
+import sys
+import tempfile
 
 import atlas as atlas_tool
 import tmx2json
-from plunge_bundle import bundle
+from plunge_bundle import Layout, bundle, located
 from plunge_luau import KEYWORDS, BuildError, json_to_luau, load_json, lua_string
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,7 +44,7 @@ HELPER_BIN = "helper/target/release/plunge-helper"
 
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 _GAME_KEYS = {"id", "name", "version", "description", "entry", "blocks", "images", "sounds", "data",
-              "files", "styles", "helper", "helperArgs", "host", "assets"}
+              "files", "styles", "helper", "helperArgs", "host", "assets", "starter"}
 _BLOCK_KEYS = {"id", "title", "kind", "icon", "palette", "fullscreen"}
 _ASSET_KINDS = ("atlases", "maps", "sounds", "data")
 _ASSET_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
@@ -54,6 +58,57 @@ def rel(path, root=ROOT):
     return os.path.relpath(path, root).replace(os.sep, "/")
 
 
+def _inside(path, folder):
+    return os.path.commonpath([folder, path]) == folder
+
+
+def _game_dir(name, root):
+    """games/<name>/ when that holds a game.json, else `name` as a folder path (relative to the cwd)."""
+    if name and os.sep not in name and "/" not in name and name not in (".", ".."):
+        d = os.path.join(root, "games", name)
+        if os.path.isfile(os.path.join(d, "game.json")):
+            return os.path.normpath(d)
+    d = os.path.normpath(os.path.abspath(name))
+    if os.path.isfile(os.path.join(d, "game.json")):
+        return d
+    raise located("no game %s: neither games/%s/game.json nor %s holds a game.json" % (name, name, d))
+
+
+def _finish(e, game):
+    """Give a BuildError about `game` its `.file` (relative to the game folder when inside it, else to the
+    project, else absolute), `.line` and `.message`, whichever it lacks."""
+    path = getattr(e, "file", None)
+    if path is not None and os.path.isabs(path):
+        if _inside(path, game.dir):
+            path = rel(path, game.dir)
+        elif _inside(path, game.root):
+            path = rel(path, game.root)
+    e.file = path
+    e.line = getattr(e, "line", None)
+    if getattr(e, "message", None) is None:
+        e.message = str(e)
+    return e
+
+
+def _about(e, path, prefix):
+    """A BuildError whose text starts with `prefix: ` is about `path` (game.json) unless it names a file."""
+    if getattr(e, "file", None) is None:
+        e.file = path
+        text = str(e)
+        e.message = text[len(prefix) + 2:] if text.startswith(prefix + ": ") else text
+    return e
+
+
+def _load_json(path, game):
+    """load_json with the error located at the file and, for a syntax error, the line."""
+    try:
+        return load_json(path)
+    except BuildError as e:
+        ctx = e.__context__
+        line = ctx.lineno if isinstance(ctx, json.JSONDecodeError) else None
+        raise located("invalid JSON: %s" % ctx, path, line, game.show(path))
+
+
 def games(root=ROOT):
     """Names of the games: folders under games/ with a game.json."""
     return sorted(os.path.basename(os.path.dirname(p))
@@ -61,17 +116,34 @@ def games(root=ROOT):
 
 
 class Game:
-    """A parsed and checked `games/<name>/game.json`."""
+    """A parsed and checked game.json: `name` is a folder under games/ or the path of any game folder.
+    A game inside the project keeps project-relative names; one outside it is its own little world (module
+    keys `game/…`, every path inside its folder). `id` replaces the manifest id."""
 
-    def __init__(self, name, root=ROOT):
-        self.name = name
-        self.root = root
-        self.dir = os.path.normpath(os.path.abspath(os.path.join(root, "games", name)))
+    def __init__(self, name, root=ROOT, id=None):
+        self.root = os.path.normpath(os.path.abspath(root))
+        if id is not None and not _ID.match(id):
+            raise located("--id %r must be a lowercase letter, then lowercase letters, digits or -, 1-32 long" % id)
+        self.dir = _game_dir(name, self.root)
+        self.name = os.path.basename(self.dir)
+        self.in_project = _inside(self.dir, self.root)
+        self.layout = Layout(self.root, self.dir)
+        self.label = rel(self.dir, self.root) if self.in_project else self.dir
+        self.where = self.label + "/game.json" if self.in_project else "game.json"
         path = os.path.join(self.dir, "game.json")
-        if not os.path.isfile(path):
-            raise BuildError("no game %s: %s is missing" % (name, rel(path, root)))
-        cfg = load_json(path)
-        where = rel(path, root)
+        try:
+            self._parse(path, id)
+        except BuildError as e:
+            raise _finish(_about(e, path, self.where), self)
+
+    def show(self, path):
+        """`path` for messages and generated headers: project-relative, or game-relative outside it."""
+        return self.layout.show(path)
+
+    def _parse(self, path, id):
+        cfg = _load_json(path, self)
+        where = self.where
+        label = self.label if self.in_project else "the game folder"
         if not isinstance(cfg, dict):
             raise BuildError("%s: must be a JSON object" % where)
         unknown = sorted(set(cfg) - _GAME_KEYS)
@@ -92,13 +164,17 @@ class Game:
             for p in v:
                 full = os.path.normpath(os.path.join(self.dir, p))
                 if os.path.isabs(p) or os.path.commonpath([self.dir, full]) != self.dir:
-                    raise BuildError("%s: %s entry %r must be a path inside games/%s" % (where, key, p, name))
+                    raise BuildError("%s: %s entry %r must be a path inside %s" % (where, key, p, label))
             return v
 
         self.id = text("id")
-        if not _ID.match(self.id):
+        if id is not None:  # replaced (and checked) as a whole
+            self.id = id
+        elif not _ID.match(self.id):
             raise BuildError("%s: id %r must be a lowercase letter, then lowercase letters, digits or -, "
                              "1-32 long" % (where, self.id))
+        if "starter" in cfg:
+            text("starter")
         self.title = text("name")
         if not 1 <= len(self.title) <= 64:
             raise BuildError("%s: name must be 1-64 characters" % where)
@@ -108,7 +184,7 @@ class Game:
             raise BuildError("%s: description must be one line" % where)
         self.entry = text("entry", "main.luau")
         if not self.entry.endswith(".luau") or not os.path.isfile(os.path.join(self.dir, self.entry)):
-            raise BuildError("%s: entry %s is not a .luau file in games/%s" % (where, self.entry, name))
+            raise BuildError("%s: entry %s is not a .luau file in %s" % (where, self.entry, label))
         self.images = paths("images")
         self.sounds = paths("sounds")
         self.data = paths("data")
@@ -164,22 +240,32 @@ class Game:
     def path(self, p):
         return os.path.normpath(os.path.join(self.dir, p))
 
+    @property
+    def asset_root(self):
+        """The folder asset paths must stay inside (and where pack licenses are looked for): the project,
+        or the game folder for a game outside it."""
+        return self.root if self.in_project else self.dir
+
     def asset_path(self, p, where):
-        """A path from the `assets` section: relative to games/<name>/, or else to the project root (so
-        `assets-src/…` works). It must exist and stay inside the project."""
+        """A path from the `assets` section: relative to the game folder, or else (for a game inside the
+        project) to the project root, so `assets-src/…` works. It must exist and stay inside the project,
+        or inside the game folder for a game outside it."""
         if not isinstance(p, str) or not p:
             raise BuildError("%s: expected a file path" % where)
         if os.path.isabs(p):
             raise BuildError("%s: %r must be a relative path" % (where, p))
-        root = os.path.normpath(os.path.abspath(self.root))
-        candidates = [os.path.normpath(os.path.join(self.dir, p)), os.path.normpath(os.path.join(root, p))]
+        top = self.asset_root
+        candidates = [os.path.normpath(os.path.join(self.dir, p))]
+        if self.in_project:
+            candidates.append(os.path.normpath(os.path.join(top, p)))
         for full in candidates:
-            if os.path.commonpath([root, full]) != root:
-                raise BuildError("%s: %r leaves the project" % (where, p))
+            if not _inside(full, top):
+                raise BuildError("%s: %r leaves the %s" % (where, p, "project" if self.in_project else "game folder"))
         for full in candidates:
             if os.path.isfile(full):
                 return full
-        raise BuildError("%s: %s is missing (looked in games/%s/ and the project root)" % (where, p, self.name))
+        raise BuildError("%s: %s is missing (looked in %s)" % (
+            where, p, "%s/ and the project root" % self.label if self.in_project else "the game folder"))
 
 
 # --- the `assets` section of game.json ---------------------------------------------------------
@@ -354,8 +440,8 @@ def tmx_images(path):
 
 
 def find_licence(path, root):
-    """The licence of the pack holding `path`: the nearest License.txt in its folder or above, below the
-    project root; None if there is none."""
+    """The licence of the pack holding `path`: the nearest License.txt in its folder or above, below
+    `root` (the project, or the folder of a game outside it); None if there is none."""
     root = os.path.normpath(os.path.abspath(root))
     d = os.path.dirname(os.path.normpath(os.path.abspath(path)))
     while d != root and os.path.commonpath([root, d]) == root:
@@ -378,10 +464,10 @@ def _png_size(path, where):
         raise BuildError("%s: %s" % (where, e))
 
 
-def manifest_luau(game_name, sections):
-    """gen/assets.luau: `sections` is [(key, [(name, Luau expression)])]."""
+def manifest_luau(where, sections):
+    """gen/assets.luau: `where` names the game.json; `sections` is [(key, [(name, Luau expression)])]."""
     lines = ["--!nocheck",
-             "-- Generated by tools/build.py from games/%s/game.json (assets). Do not edit." % game_name,
+             "-- Generated by tools/build.py from %s (assets). Do not edit." % where,
              "-- Each loader requires its module inside a function, so the bundle loads it on first use.",
              "return {"]
     for key, items in sections:
@@ -398,13 +484,21 @@ def manifest_luau(game_name, sections):
 
 def asset_plan(game):
     """Reads and converts what the `assets` section names (atlases, TMX maps, sounds, data) and works out
-    the package's images. Raises BuildError; writes nothing."""
+    the package's images. Raises BuildError (about game.json unless it names another file); writes
+    nothing."""
+    try:
+        return _asset_plan(game)
+    except BuildError as e:
+        raise _finish(_about(e, os.path.join(game.dir, "game.json"), game.where), game)
+
+
+def _asset_plan(game):
     plan = AssetPlan()
     plan.images = [(p, game.path(p)) for p in game.images]
     a = game.assets
     if a is None:
         return plan
-    root = game.root
+    show = game.show
     declared = {}  # file stem -> source path of the game's own images
     for p, src in plan.images:
         declared.setdefault(os.path.splitext(os.path.basename(p))[0], src)
@@ -412,14 +506,14 @@ def asset_plan(game):
 
     def use_image(token, path, what):
         if not os.path.isfile(path):
-            raise BuildError("%s: image %s is missing" % (what, rel(path, root)))
+            raise BuildError("%s: image %s is missing" % (what, show(path)))
         prev = tokens.get(token) or ((declared[token], "images") if token in declared else None)
         if prev is None:
             tokens[token] = (path, what)
         elif not _same_file(prev[0], path):
             raise BuildError("%s: the image token %r already names %s (%s), a different file than %s; rename one "
                              "(maps: \"image\": {\"%s\": \"<new token>\"})"
-                             % (what, token, rel(prev[0], root), prev[1], rel(path, root),
+                             % (what, token, show(prev[0]), prev[1], show(path),
                                 os.path.splitext(os.path.basename(path))[0]))
 
     def add_module(name, value, src, what):
@@ -427,21 +521,21 @@ def asset_plan(game):
             raise BuildError("%s: gen/%s.luau is the asset manifest; pick another name" % (what, name))
         if name in plan.modules:
             raise BuildError("%s: gen/%s.luau is already made from %s; names of atlases, maps and data must differ"
-                             % (what, name, rel(plan.modules[name][1], root)))
-        plan.modules[name] = (gen_module_text(value, rel(src, root)), src)
+                             % (what, name, show(plan.modules[name][1])))
+        plan.modules[name] = (gen_module_text(value, show(src)), src)
 
     def loader(name):
         return "function() return require(%s) end" % lua_string("./" + name)
 
-    where = "games/%s/game.json" % game.name
+    where = game.where
     atlases, maps, sounds, data = [], [], [], []
 
     for name, spec in sorted(a["atlases"].items()):
         w = "%s: assets.atlases.%s" % (where, name)
         src = spec["src"]
-        value = load_json(src)
+        value = _load_json(src, game)
         if not isinstance(value, dict) or not isinstance(value.get("image"), str) or not value["image"]:
-            raise BuildError("%s: %s is not a plunge-atlas with an image token" % (w, rel(src, root)))
+            raise BuildError("%s: %s is not a plunge-atlas with an image token" % (w, show(src)))
         token = value["image"]
         png = spec["png"]
         if png is None:
@@ -449,7 +543,7 @@ def asset_plan(game):
             png = beside if os.path.isfile(beside) else declared.get(token)
             if png is None:
                 raise BuildError('%s: no %s.png beside %s or among images; give its sheet as "png"'
-                                 % (w, token, rel(src, root)))
+                                 % (w, token, show(src)))
         problems = atlas_tool.validate(value, png)
         if problems:
             raise BuildError("%s: %s" % (w, "; ".join(problems)))
@@ -481,7 +575,7 @@ def asset_plan(game):
         src = spec["src"]
         pkg = "sounds/%s%s" % (name, os.path.splitext(src)[1].lower())
         plan.files.append((pkg, src))
-        lic = find_licence(src, root)
+        lic = find_licence(src, game.asset_root)
         if lic is not None:
             lpkg = "sounds/LICENSE-%s.txt" % os.path.basename(os.path.dirname(lic))
             prev = licences.get(lpkg)
@@ -490,7 +584,7 @@ def asset_plan(game):
                 plan.files.append((lpkg, lic))
             elif not _same_file(prev, lic):
                 raise BuildError("%s: licences %s and %s would both ship as %s"
-                                 % (w, rel(prev, root), rel(lic, root), lpkg))
+                                 % (w, show(prev), show(lic), lpkg))
         entry = dict(spec["extra"])
         entry["id"] = name
         entry["path"] = pkg
@@ -498,7 +592,7 @@ def asset_plan(game):
 
     for name, spec in sorted(a["data"].items()):
         w = "%s: assets.data.%s" % (where, name)
-        add_module(name, load_json(spec["src"]), spec["src"], w)
+        add_module(name, _load_json(spec["src"], game), spec["src"], w)
         plan.sources.add(spec["src"])
         data.append((name, loader(name)))
 
@@ -515,13 +609,13 @@ def asset_plan(game):
     images.sort()
 
     plan.counts = {"atlases": len(atlases), "maps": len(maps), "sounds": len(sounds), "data": len(data)}
-    plan.manifest = manifest_luau(game.name, [("atlases", atlases), ("maps", maps), ("sounds", sounds),
-                                              ("data", data), ("images", images)])
+    plan.manifest = manifest_luau(where, [("atlases", atlases), ("maps", maps), ("sounds", sounds),
+                                          ("data", data), ("images", images)])
     return plan
 
 
 def gen(game, plan=None):
-    """Write games/<game>/gen/: <stem>.luau for every data JSON, and for an assets section a module per
+    """Write the game's gen/: <stem>.luau for every data JSON, and for an assets section a module per
     atlas, map (plus the converted <name>.json) and data entry and the manifest assets.luau. Removes stale
     generated files. Returns the written module paths."""
     if plan is None:
@@ -537,13 +631,18 @@ def gen(game, plan=None):
         texts[MANIFEST_STEM] = plan.manifest
     for src in data_sources(game, plan.sources):
         if not os.path.isfile(src):
-            raise BuildError("games/%s/game.json: data file %s is missing" % (game.name, rel(src, game.root)))
+            raise _finish(located("data file %s is missing" % game.show(src), os.path.join(game.dir, "game.json"),
+                                  None, game.where), game)
         stem = os.path.splitext(os.path.basename(src))[0]
         if stem in stems:
-            raise BuildError("data files %s and %s both generate gen/%s.luau; rename one"
-                             % (rel(stems[stem], game.root), rel(src, game.root), stem))
+            raise _finish(BuildError("data files %s and %s both generate gen/%s.luau; rename one"
+                                     % (game.show(stems[stem]), game.show(src), stem)), game)
         stems[stem] = src
-        texts[stem] = gen_module_text(load_json(src), rel(src, game.root))
+        try:
+            value = _load_json(src, game)
+        except BuildError as e:
+            raise _finish(e, game)
+        texts[stem] = gen_module_text(value, game.show(src))
     if texts:
         os.makedirs(gen_dir, exist_ok=True)
     out = []
@@ -651,7 +750,7 @@ def _toml_list(items):
 
 def manifest_text(game, modules, images, host):
     lines = [
-        "%s from games/%s/game.json. Do not edit." % (GENERATED_MARK, game.name),
+        "%s from %s. Do not edit." % (GENERATED_MARK, game.where),
         "schema = 1",
         "id = %s" % toml_string(game.id),
         "name = %s" % toml_string(game.title),
@@ -768,9 +867,24 @@ class Report:
     def __init__(self):
         self.warnings = []
         self.lines = []
+        self.changed = False  # whether the build wrote or deleted anything in the output folder
+        self.out = None  # the output folder (absolute)
 
 
-def _prepare_out(out):
+class Result:
+    """What build_game returns: `changed` (did the output folder change), `warnings` and `report` (the
+    report lines tools/build.py prints), both lists of strings."""
+
+    def __init__(self, changed, warnings, report):
+        self.changed = changed
+        self.warnings = warnings
+        self.report = report
+
+
+def _check_out(out):
+    """The output folder may be replaced only if it is missing, empty or was written by the build."""
+    if os.path.lexists(out) and not os.path.isdir(out):
+        raise BuildError("%s is not a folder; pick another --out" % out)
     if os.path.isdir(out) and os.listdir(out):
         manifest = os.path.join(out, "plugin.toml")
         marked = False
@@ -779,13 +893,79 @@ def _prepare_out(out):
                 marked = f.readline().startswith(GENERATED_MARK)
         if not marked:
             raise BuildError("%s is not empty and was not written by tools/build.py; pick another --out" % out)
-        shutil.rmtree(out)
+
+
+def _files(top):
+    """{relative path: full path} of every file under `top`."""
+    found = {}
+    for d, _, names in os.walk(top):
+        for n in names:
+            full = os.path.join(d, n)
+            found[os.path.relpath(full, top)] = full
+    return found
+
+
+def _same(new, old):
+    """Whether `old` already is `new`: a regular file with the same bytes and executable bits."""
+    if os.path.islink(old) or not os.path.isfile(old):
+        return False
+    a, b = os.stat(new), os.stat(old)
+    if a.st_size != b.st_size or (a.st_mode & 0o111) != (b.st_mode & 0o111):
+        return False
+    with open(new, "rb") as f, open(old, "rb") as g:
+        return f.read() == g.read()
+
+
+def _put(src, out, dst):
+    """Move `src` to `dst` under `out`, clearing a folder at `dst` or a file where a parent folder goes."""
+    if os.path.isdir(dst) and not os.path.islink(dst):
+        shutil.rmtree(dst)
+    d = os.path.dirname(dst)
+    while d != out:
+        if os.path.lexists(d) and not os.path.isdir(d):
+            os.remove(d)
+        d = os.path.dirname(d)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    os.replace(src, dst)
+
+
+def _sync(tmp, out):
+    """Make `out` hold exactly the files rendered in `tmp`: writes only files whose bytes (or executable
+    bits) differ, deletes files no longer produced and empty folders, and writes plugin.toml last, so an
+    unchanged build touches nothing and Tern sees a complete package when the manifest changes. Returns
+    whether anything changed."""
     os.makedirs(out, exist_ok=True)
+    want, have = _files(tmp), _files(out)
+    changed = False
+    for r in sorted(want):
+        if r != "plugin.toml" and not _same(want[r], os.path.join(out, r)):
+            _put(want[r], out, os.path.join(out, r))
+            changed = True
+    for r in sorted(set(have) - set(want)):
+        p = os.path.join(out, r)
+        if os.path.lexists(p) and not os.path.isdir(p):
+            os.remove(p)
+            changed = True
+    for d, dirs, names in os.walk(out, topdown=False):  # bottom-up: `dirs` may list folders removed already
+        if d != out and not names and not any(os.path.lexists(os.path.join(d, x)) for x in dirs):
+            os.rmdir(d)
+    if not _same(want["plugin.toml"], os.path.join(out, "plugin.toml")):
+        _put(want["plugin.toml"], out, os.path.join(out, "plugin.toml"))
+        changed = True
+    return changed
+
+
+def _write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
 def _copy(src, dst):
+    """Copy bytes and mode (not times: a rewritten package file is new)."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.copy2(src, dst)
+    shutil.copyfile(src, dst)
+    shutil.copymode(src, dst)
 
 
 def _fmt(n):
@@ -801,19 +981,19 @@ def cap_helper_gain(game, cap):
     if not game.helper:
         return
     if not game.host:
-        raise BuildError("games/%s: the helper's gain cannot be capped without the host half (host is false)"
-                         % game.name)
+        raise BuildError("%s: the helper's gain cannot be capped without the host half (host is false)"
+                         % game.label)
     args = list(game.helper_args)
     found = False
     i = 0
     while i < len(args):
         if args[i] == "--max-gain":
             if i + 1 >= len(args):
-                raise BuildError("games/%s: helperArgs ends with --max-gain and no value" % game.name)
+                raise BuildError("%s: helperArgs ends with --max-gain and no value" % game.label)
             try:
                 value = float(args[i + 1])
             except ValueError:
-                raise BuildError("games/%s: helperArgs has --max-gain %r, not a number" % (game.name, args[i + 1]))
+                raise BuildError("%s: helperArgs has --max-gain %r, not a number" % (game.label, args[i + 1]))
             if not value <= cap:  # also lowers NaN
                 args[i + 1] = "%g" % cap
             found = True
@@ -825,19 +1005,46 @@ def cap_helper_gain(game, cap):
     game.helper_args = args
 
 
-def build(name, out=None, root=ROOT, strip=True, max_gain=None):
-    """Build games/<name>/ into `out` (default dist/<name>). Returns a Report; raises BuildError.
-    `max_gain`: cap the helper's master gain (see cap_helper_gain)."""
-    game = Game(name, root)
+def build(name, out=None, root=ROOT, strip=True, max_gain=None, id=None):
+    """Build a game (a folder under games/ by name, or any game folder's path) into `out` (default
+    dist/<name> for a game inside the project, <game>/.plunge/build for one outside it), updating `out` in
+    place. `id` replaces the manifest id; `max_gain` caps the helper's master gain (see cap_helper_gain).
+    Returns a Report (`changed`: whether `out` changed); raises BuildError with `.file`, `.line` and
+    `.message` (see _finish)."""
+    game = Game(name, root, id=id)
+    try:
+        return _build(game, out, strip, max_gain)
+    except BuildError as e:
+        raise _finish(e, game)
+
+
+def build_game(dir, out, id=None, quiet=True):
+    """Build the game folder `dir` (or a name under games/) into `out`. Prints the report and warnings
+    unless `quiet`. Returns a Result; raises BuildError with `.file` (relative to the game folder when the
+    problem is inside it), `.line` (or None) and `.message`."""
+    report = build(dir, out, id=id)
+    if not quiet:
+        print("\n".join(report.lines))
+        for w in report.warnings:
+            print("warning: %s" % w, file=sys.stderr)
+    return Result(report.changed, report.warnings, report.lines)
+
+
+def _build(game, out, strip, max_gain):
+    root, name = game.root, game.name
     if max_gain is not None:
         cap_helper_gain(game, max_gain)
-    out = os.path.abspath(out or os.path.join(root, "dist", name))
+    if out is None:
+        out = os.path.join(root, "dist", name) if game.in_project else os.path.join(game.dir, ".plunge", "build")
+    out = os.path.abspath(out)
+    _check_out(out)
     report = Report()
+    report.out = out
     plan = asset_plan(game)
     gen(game, plan)
 
     ui_path, ui_source = ui_adapter_source(game, root)
-    b = bundle(ui_path, root, overrides={ui_path: ui_source}, strip=strip, staged=True)
+    b = bundle(ui_path, game.layout, overrides={ui_path: ui_source}, strip=strip, staged=True)
     errors, warnings = check_bundle(b)
     warnings += plan.warnings
 
@@ -860,7 +1067,7 @@ def build(name, out=None, root=ROOT, strip=True, max_gain=None):
         if not os.path.isfile(full):
             errors.append("style sheet %s is missing" % p)
             continue
-        styles.append(("games/%s/%s" % (name, p), _read(full)))
+        styles.append((game.show(full), _read(full)))
     e, w = check_styles(styles)
     errors += e
     warnings += w
@@ -884,17 +1091,14 @@ def build(name, out=None, root=ROOT, strip=True, max_gain=None):
     for full, p in image_sources + copies:
         key = os.path.normcase(os.path.normpath(p))
         if key in targets and targets[key] != full:
-            errors.append("%s and %s would both be copied to %s" % (rel(targets[key], root), rel(full, root), p))
+            errors.append("%s and %s would both be copied to %s" % (game.show(targets[key]), game.show(full), p))
         targets[key] = full
 
     helper = None
-    if game.helper:
+    if game.helper:  # not built: the package ships without it and the host half spawns nothing
         hp = os.path.join(root, HELPER_BIN)
         if os.path.isfile(hp):
             helper = hp
-        else:
-            warnings.append("helper is on but %s is not built (cargo build --release in helper/); "
-                            "the package ships without it" % HELPER_BIN)
 
     modules = sorted((f for f in b.files if f != "ui.luau"), key=lambda f: int(f[len("plunge_b"):-5]))
     host = host_adapter_source(game, root) if game.host else None
@@ -909,33 +1113,36 @@ def build(name, out=None, root=ROOT, strip=True, max_gain=None):
     if errors:
         raise BuildError("build of %s failed:\n  " % name + "\n  ".join(errors))
 
-    _prepare_out(out)
-    for fname, text in b.files.items():
-        with open(os.path.join(out, fname), "w", encoding="utf-8") as f:
-            f.write(text)
-    if host is not None:
-        with open(os.path.join(out, "host.luau"), "w", encoding="utf-8") as f:
-            f.write(host)
-        for mod, full in host_mods:
-            _copy(full, os.path.join(out, mod + ".luau"))
-    with open(os.path.join(out, "pane.css"), "w", encoding="utf-8") as f:
-        f.write(pane_css)
-    for full, p in image_sources:
-        _copy(full, os.path.join(out, p))
-    for full, p in copies:
-        _copy(full, os.path.join(out, p))
-    if helper:
-        dst = os.path.join(out, "bin", "plunge-helper")
-        _copy(helper, dst)
-        os.chmod(dst, os.stat(dst).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     scenarios = sorted(glob.glob(os.path.join(game.dir, "tests", "*.txt")))
-    for s in scenarios:
-        _copy(s, os.path.join(out, "tests", os.path.basename(s)))
-    with open(os.path.join(out, "plugin.toml"), "w", encoding="utf-8") as f:
-        f.write(manifest)
+    parent = os.path.dirname(out)
+    os.makedirs(parent, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=".plunge-build-", dir=parent)  # beside `out`: same disk, so files move
+    try:
+        for fname, text in b.files.items():
+            _write(os.path.join(tmp, fname), text)
+        if host is not None:
+            _write(os.path.join(tmp, "host.luau"), host)
+            for mod, full in host_mods:
+                _copy(full, os.path.join(tmp, mod + ".luau"))
+        _write(os.path.join(tmp, "pane.css"), pane_css)
+        for full, p in image_sources:
+            _copy(full, os.path.join(tmp, p))
+        for full, p in copies:
+            _copy(full, os.path.join(tmp, p))
+        if helper:
+            dst = os.path.join(tmp, "bin", "plunge-helper")
+            _copy(helper, dst)
+            os.chmod(dst, os.stat(dst).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        for s in scenarios:
+            _copy(s, os.path.join(tmp, "tests", os.path.basename(s)))
+        _write(os.path.join(tmp, "plugin.toml"), manifest)
+        report.changed = _sync(tmp, out)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
     r = report.lines
-    r.append("%s -> %s" % (name, rel(out, root)))
+    r.append("%s -> %s%s" % (name, rel(out, root) if _inside(out, root) else out,
+                             "" if report.changed else " (no change)"))
     r.append("  modules: %d source modules in %d UI module(s) + ui.luau (limit %d)"
              % (len(b.modules), len(b.chunks), MAX_UI_MODULES))
     r.append("    %-18s %10s B" % ("ui.luau", _fmt(len(b.files["ui.luau"].encode("utf-8")))))

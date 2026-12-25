@@ -81,11 +81,11 @@ Every other event (keys, pointer, wheel, focus, blur, scroll) sends what is queu
 
 - One relay in flight at a time.
 - A `blur` (on a span or the stage) while a relay is in flight is the relay's own hop; any other blur
-  is real. A real blur waits for the next callback and becomes `game:input{type="blur"}` before that
-  callback advances the game, unless a focus inside the instance comes first (a click on the game moves
-  focus from the span to the stage).
-- A relay unanswered for 2 callbacks means focus left the instance: the game gets a blur and relays
-  stop until an event shows focus is back.
+  is real. A real blur waits for the next callback and becomes `game:input{type="blur"}` and
+  `game:setFocus(false)` before that callback advances the game, unless a focus inside the instance
+  comes first (a click on the game moves focus from the span to the stage).
+- A relay unanswered for 2 callbacks means focus left the instance: the game gets the same blur and
+  `setFocus(false)`, and relays stop until an event shows focus is back.
 - The outbox is bounded (128 droppable messages): the oldest disposable `audio` line (`play`, the bench's
   `ping`) goes first, then the oldest other message. `save`, `load` and the helper's setup and state
   lines (`load`, `pads on`, `music`, `music-stop`, `volume`, `stop`) are never dropped.
@@ -166,7 +166,8 @@ mirrors `data-fit="WxH@s"`. The host `resize` hook is not used (it reports cells
   `right`), keyed `hud/<key>` and diffed: created, updated (class, `x`/`y` offsets in virtual px through
   `--hx`/`--hy`, text) and removed. Text nodes get class `pl-pill`, other kinds `pl-node pl-<kind>`, plus
   the node's `class`. Each node mirrors its text into `data-text`.
-- The stage mirrors `data-tick` (game tick), `data-scene`, `data-fit`, `data-kind`, and once a second
+- The stage mirrors `data-tick` (game tick), `data-scene`, `data-fit`, `data-kind`, `data-paused`
+  (`auto` while auto-paused, `game` while the game paused itself, absent while running), and once a second
   `data-relay="<requested>/<fired>/<unanswered> dropped=<n> rejected=<n> qlost=<n>"` (`rejected`: messages
   the codec refused).
 
@@ -175,6 +176,28 @@ mirrors `data-fit="WxH@s"`. The host `resize` hook is not used (it reports cells
 Bound on the stage (events bubble from the relay spans): `keydown`/`keyup` (`key = ev.value`),
 `pointerdown`/`pointermove`/`pointerup` (`x, y` in virtual px: `floor((ev.x − ox)/s)`, `button`),
 `wheel` (`dx, dy`), `focus`/`blur`. Blur handling is described under the relay.
+
+## Focus and auto-pause
+
+A real focus loss (above) calls `game:setFocus(false)`: a running game pauses and sets `game.autoPaused`
+unless its config has `pauseOnBlur = false` ([core](core.md#pause-on-focus-loss)). Any `focus`, `keydown`,
+`keyup` or `pointerdown` event calls `game:setFocus(true)` before the event's input reaches the game, so
+the click or key that brings focus back also lands; only an auto-pause ends, a pause the game made
+stays. The pause state goes to the host on the next send (an event's own `ui.send` when focus returns),
+so the host's heartbeat slows to its paused rate and speeds up again at once. While `data-paused="auto"`,
+the game box shows a "paused" pill in its middle (`.pl-paused`: a HUD pill on hint-pill ink, scaled with
+`--s`); a pause the game made shows only its own UI.
+
+Measured headless (`tern plugin test`, Tern 1.0.4): clicking another pane sends `blur` (and `focusout`) to
+the focused span; clicking back into the game sends `pointerdown` and then `focus` on the stage. Opening
+the command palette over the game blurs the focused span; closing it (Escape) sends `focus` to that span
+again, so the game pauses while the palette is open and resumes after.
+`window-focus off`/`on` (the window losing system focus) sends nothing to the bundle, and the window's
+`focus` event is not a bundle event either, so headless a game keeps running when only the window loses
+focus. Still to check in a real window: whether the macOS window losing key focus blurs the bundle
+(a browser would), whether focusing the pane by keyboard (Tern's pane navigation) gives DOM focus back to
+the bundle (then a `focus` event resumes; otherwise the first key or click does), and whether Tern's
+pane-inactive veil and the pill read well together.
 
 ## Limits
 
@@ -201,7 +224,8 @@ the model offers it (`snap`, `snapId`) until the new bundle restores it before i
 Unit tests (`luau engine/tests/<name>.test.luau`): `tern_codec`, `tern_heartbeat` (equal simulated time
 at 40/60/120 callbacks a second, stalls, resets, the host schedule), `tern_outbox`, `tern_panefit`,
 `tern_canvassplit`, `tern_hud` (HUD node rendering), and `tern_ui` (the bundle adapter driven with a fake
-`ui` and hand-made models).
+`ui` and hand-made models, the auto-pause included: a real blur or an unanswered relay pauses and shows
+the pill, focus or a key resumes, a pause the game made survives, `pauseOnBlur = false`).
 The host half has no unit test (it needs the `tern` global); the scenarios cover it.
 
 Scenarios in `games/hello/tests/` (`tern plugin test`): `open` (open and move), `fit` (`data-fit` scale at

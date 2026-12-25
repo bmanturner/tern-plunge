@@ -11,6 +11,7 @@ local game = plunge.game({ tick = 60, maxCatchUp = 5 })
 game:advance(ms) -> number   -- real elapsed ms since the last call; returns steps run
 game:step()                  -- one step, also while paused (single-step for debugging)
 game:pause()  game:resume()  game.paused
+game:setFocus(focused)  game.autoPaused   -- pause on focus loss (the Tern adapter calls it)
 game.tick                    -- steps run so far
 game.steps                   -- steps run by the last advance
 game.alpha                   -- leftover fraction of a step (0..1), for interpolating drawing
@@ -28,6 +29,9 @@ game.clock.behind            -- advances that dropped time
   pause does not replay as a burst. `step()` works regardless.
 - `frame()` never steps; call it after `advance`. `frame().debug` carries `tick`, `steps`, `alpha`,
   `paused` and `droppedMs`.
+- When the pane loses focus the game pauses (`game.autoPaused`) and resumes when focus returns; a pause
+  the game made itself survives that. `plunge.game({ pauseOnBlur = false })` turns it off. Details:
+  [core](core.md#pause-on-focus-loss).
 
 ## Example (adapter side)
 
@@ -46,4 +50,6 @@ end
 
 `engine/tests/clock.test.luau` feeds `advance` at 40, 60 and 120 callbacks a second for 10 s and checks
 600 steps each, plus catch-up, clamping, alpha and pause/step. Games use `plunge.headless(game)`, whose
-`run:steps(n)` calls `game:step()` directly, so tests are exact and fast.
+`run:steps(n)` calls `game:step()` directly, so tests are exact and fast. `run:blur()` releases held
+input and auto-pauses as a focus loss in Tern does, `run:focus()` ends the auto-pause
+(`engine/tests/focuspause.test.luau`).

@@ -1,0 +1,540 @@
+"""Tests for the `plunge` CLI (bin/plunge, tools/plunge_cli). Everything that links, unlinks or makes games
+runs bin/plunge in a sandbox environment (tools/sandbox.py): no TERN_* variable reaches the real Tern.
+
+    python3 -m unittest tools/tests/test_plunge_cli.py
+"""
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)
+REPO = os.path.dirname(TOOLS)
+sys.path.insert(0, TOOLS)
+
+import sandbox  # noqa: E402
+from plunge_cli import builder  # noqa: E402
+from plunge_cli.core import CliError  # noqa: E402
+from plunge_cli.games import check_name, slugify  # noqa: E402
+
+BIN = os.path.join(REPO, "bin", "plunge")
+FIXTURE = os.path.join(HERE, "fixtures", "plunge_cli", "box")
+GAME_KEYS = {"name", "slug", "dir", "main", "id", "kind", "starter", "status", "error", "linked", "watching",
+             "lastPlayed"}
+DEMO_KEYS = {"name", "demo", "id", "kind", "linked"}
+CHECK_KEYS = {"name", "ok", "required", "detail", "fix"}
+HAVE_TERN = sandbox.find_tool("tern") is not None
+HAVE_LUAU = sandbox.find_tool("luau") is not None and sandbox.find_tool("luau-analyze") is not None
+
+
+def wait_for(pred, timeout=15.0, step=0.1):
+    end = time.time() + timeout
+    while time.time() < end:
+        value = pred()
+        if value:
+            return value
+        time.sleep(step)
+    return pred()
+
+
+class Names(unittest.TestCase):
+    def test_slug_rules(self):
+        self.assertEqual(slugify("Moon Miner"), "moon-miner")
+        self.assertEqual(slugify("  Space_Cats!! 2 "), "space-cats-2")
+        self.assertEqual(slugify("a -- b"), "a-b")
+        self.assertEqual(slugify("Café Été"), "caf-t")
+        self.assertEqual(check_name("Moon Miner"), "moon-miner")
+        self.assertEqual(check_name("x" * 20), "x" * 20)
+
+    def test_bad_names(self):
+        for name in ("", "!!!", "2048", "-", "x" * 21, "9 lives"):
+            with self.assertRaises(CliError) as cm:
+                check_name(name)
+            self.assertEqual(cm.exception.code, "bad-name", name)
+
+    def test_reserved_names(self):
+        for name in ("dungeon", "Platformer", "gallery", "dev", "dev-tools", "Dev Tools"):
+            with self.assertRaises(CliError) as cm:
+                check_name(name)
+            self.assertEqual(cm.exception.code, "reserved", name)
+        self.assertEqual(check_name("developer"), "developer")
+
+    def test_analyze_output(self):
+        out = ("./tests/a.test.luau(3,7): LocalUnused: Variable 'x' is never used\n"
+               "../../engine/src/x.luau(1,1): TypeError: not ours\n"
+               "./main.luau(42,5): TypeError: Key 'speeed' not found in table 'Speeds'\n"
+               "./main.luau(50,1): SyntaxError: later\n")
+        self.assertEqual(builder.parse_analyze(out, "/g/moon"),
+                         {"file": "main.luau", "line": 42, "message": "Key 'speeed' not found in table 'Speeds'"})
+        self.assertIsNone(builder.parse_analyze("./a.luau(1,1): LocalUnused: x\n", "/g/moon"))
+
+
+class Sandboxed(unittest.TestCase):
+    """Each test gets its own sandbox root; bin/plunge runs with the sandbox environment."""
+
+    cargo = True
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="plunge-cli-test-")
+        self.env = sandbox.env(self.root, cargo=self.cargo)
+        self.work = os.path.join(self.root, "work")
+        os.makedirs(self.work)
+
+    def tearDown(self):
+        # nothing may outlive the test: stop every watcher this sandbox started
+        for folder, _dirs, files in os.walk(self.root):
+            if "watch.pid" in files and os.path.basename(folder) == ".plunge":
+                try:
+                    with open(os.path.join(folder, "watch.pid")) as f:
+                        os.kill(int(f.read().strip()), signal.SIGKILL)
+                except (OSError, ValueError):
+                    pass
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def plunge(self, *args, cwd=None, env=None, code=0):
+        p = subprocess.run([sys.executable, BIN] + list(args), cwd=cwd or self.work, env=env or self.env,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600)
+        out, err = p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
+        if code is not None:
+            self.assertEqual(p.returncode, code, "plunge %s\nstdout:\n%s\nstderr:\n%s" % (" ".join(args), out, err))
+        return p.returncode, out, err
+
+    def plunge_json(self, *args, code=0, **kw):
+        _rc, out, err = self.plunge(*(list(args) + ["--json"]), code=code, **kw)
+        lines = out.strip().splitlines()
+        self.assertEqual(len(lines), 1, "exactly one JSON line on stdout, got:\n%s\nstderr:\n%s" % (out, err))
+        return json.loads(lines[0])
+
+    def fixture(self, name="box", parent=None, title=None, slug=None):
+        dest = os.path.join(parent or self.work, name)
+        shutil.copytree(FIXTURE, dest)
+        if title or slug:
+            path = os.path.join(dest, "game.json")
+            with open(path) as f:
+                m = json.load(f)
+            if title:
+                m["name"] = title
+                m["blocks"][0]["title"] = title
+            if slug:
+                m["id"] = "plunge-" + slug
+            with open(path, "w") as f:
+                json.dump(m, f)
+        return dest
+
+    def tern_ids(self):
+        out = subprocess.run([sandbox.find_tool("tern"), "plugin", "list", "--json"], env=self.env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        return {p["id"] for p in json.loads(out.decode("utf-8"))["plugins"]}
+
+    def logging_tern(self):
+        """An environment whose `tern` logs each call to a file, then runs the real one."""
+        wrap = os.path.join(self.root, "wrap")
+        os.makedirs(wrap, exist_ok=True)
+        log = os.path.join(self.root, "tern-calls.log")
+        with open(os.path.join(wrap, "tern"), "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> %s\nexec %s "$@"\n' % (log, sandbox.find_tool("tern")))
+        os.chmod(os.path.join(wrap, "tern"), 0o755)
+        env = dict(self.env)
+        env["PATH"] = wrap + os.pathsep + env["PATH"]
+        return env, log
+
+
+class Help(Sandboxed):
+    def test_help_lists_every_command(self):
+        _rc, out, _err = self.plunge("--help")
+        for cmd in ("new", "play", "stop", "test", "list", "setup", "doctor", "prompt", "config"):
+            self.assertRegex(out, r"\n\s+%s\s" % cmd)
+        self.assertNotIn("_watch", out)
+
+    def test_usage_errors_exit_2_with_json(self):
+        body = self.plunge_json("new", code=2)
+        self.assertEqual(body["ok"], False)
+        self.assertEqual(body["error"]["code"], "usage")
+        body = self.plunge_json("frobnicate", code=2)
+        self.assertEqual(body["error"]["code"], "usage")
+
+
+class New(Sandboxed):
+    def test_new_makes_a_filled_in_game(self):
+        body = self.plunge_json("new", 'Bob\'s "Moon" Miner', "--starter", "blank")
+        game = body["game"]
+        self.assertEqual(set(game), GAME_KEYS)
+        dest = os.path.join(os.path.realpath(self.work), "bobs-moon-miner")
+        self.assertEqual(os.path.realpath(game["dir"]), dest)
+        self.assertEqual(game["slug"], "bobs-moon-miner")
+        self.assertEqual(game["id"], "plunge-bobs-moon-miner")
+        self.assertEqual(game["kind"], "plunge-bobs-moon-miner.game")
+        self.assertEqual((game["status"], game["linked"], game["watching"], game["lastPlayed"]),
+                         ("new", False, False, None))
+        with open(os.path.join(dest, "game.json")) as f:
+            manifest = json.load(f)
+        self.assertEqual(manifest["name"], 'Bob\'s "Moon" Miner')
+        self.assertEqual(manifest["id"], "plunge-bobs-moon-miner")
+        self.assertEqual(manifest["starter"], "blank")
+        for folder, _dirs, files in os.walk(dest):
+            for name in files:
+                with open(os.path.join(folder, name), "rb") as f:
+                    self.assertNotIn(b"{{name}}", f.read(), name)
+        with open(os.path.join(dest, ".luaurc")) as f:
+            aliases = json.load(f)["aliases"]
+        self.assertEqual(aliases["plunge"], os.path.join(REPO, "engine", "src", "plunge"))
+        self.assertEqual(aliases["plunge-test"], os.path.join(REPO, "engine", "tests", "testkit"))
+        with open(os.path.join(dest, ".gitignore")) as f:
+            self.assertTrue({".plunge/", "gen/", ".luaurc"} <= set(f.read().split()))
+        with open(os.path.join(self.env["PLUNGE_HOME"], "games.json")) as f:
+            self.assertEqual([os.path.realpath(g["dir"]) for g in json.load(f)["games"]], [dest])
+
+    def test_new_with_dir_and_errors(self):
+        parent = os.path.join(self.root, "somewhere", "deeper")
+        body = self.plunge_json("new", "Moon Miner", "--dir", parent)
+        self.assertTrue(os.path.isfile(os.path.join(parent, "moon-miner", "game.json")))
+        self.assertEqual(body["game"]["starter"], "blank")
+        for args, code in ((["Moon Miner", "--dir", parent], "exists"), (["!!"], "bad-name"),
+                           (["Dungeon"], "reserved"), (["dev-x"], "reserved"),
+                           (["Fine Name", "--starter", "rpg"], "no-starter")):
+            body = self.plunge_json("new", *args, code=1)
+            self.assertEqual(body, {"ok": False, "error": {"code": code, "message": body["error"]["message"]}})
+        self.assertFalse(os.path.exists(os.path.join(self.work, "fine-name")))
+
+
+class Config(Sandboxed):
+    def test_games_dir(self):
+        env = dict(self.env)
+        del env["PLUNGE_GAMES_DIR"]
+        self.assertEqual(self.plunge_json("config", env=env)["config"]["games-dir"],
+                         os.path.join(env["HOME"], "Plunge"))
+        target = os.path.join(self.root, "my games")
+        body = self.plunge_json("config", "games-dir", target, env=env)
+        self.assertEqual(body["config"]["games-dir"], target)
+        with open(os.path.join(env["PLUNGE_HOME"], "config.json")) as f:
+            self.assertEqual(json.load(f)["gamesDir"], target)
+        self.assertEqual(self.plunge_json("config", "games-dir", env=env)["config"]["games-dir"], target)
+        # the environment variable wins over the setting
+        self.assertEqual(self.plunge_json("config", "games-dir")["config"]["games-dir"], self.env["PLUNGE_GAMES_DIR"])
+        self.assertEqual(self.plunge_json("config", "colour", code=1)["error"]["code"], "unknown-key")
+
+
+class Prompt(Sandboxed):
+    def test_prompt_fills_in_paths(self):
+        text = self.plunge_json("prompt")["prompt"]
+        self.assertIn(BIN, text)
+        self.assertNotIn("{{", text)
+        self.assertIn("plunge new", text)
+        _rc, out, _err = self.plunge("prompt")
+        self.assertEqual(out.rstrip("\n"), text.rstrip("\n"))
+
+
+class Doctor(Sandboxed):
+    cargo = False
+
+    def test_doctor_with_cargo_hidden(self):
+        rc, out, _err = self.plunge("doctor", "--json", code=None)
+        body = json.loads(out)
+        checks = body["checks"]
+        by_name = {c["name"]: c for c in checks}
+        for c in checks:
+            self.assertEqual(set(c), CHECK_KEYS)
+            self.assertEqual(c["fix"] is None, c["ok"], c)
+        self.assertFalse(by_name["cargo"]["ok"])
+        self.assertFalse(by_name["cargo"]["required"])
+        self.assertIn("rustup", by_name["cargo"]["fix"])
+        self.assertFalse(by_name["launcher"]["ok"])
+        self.assertFalse(by_name["plunge on PATH"]["ok"])
+        self.assertIn(os.path.join(REPO, "bin"), by_name["plunge on PATH"]["fix"])
+        required_failed = [c for c in checks if c["required"] and not c["ok"]]
+        self.assertEqual(rc, 1 if required_failed else 0)
+        self.assertEqual(body["ok"], not required_failed)
+
+    def test_doctor_fails_on_a_required_check(self):
+        env = dict(self.env)
+        env["PLUNGE_GAMES_DIR"] = "/dev/null/games"
+        body = self.plunge_json("doctor", env=env, code=1)
+        self.assertEqual(body["error"]["code"], "checks-failed")
+        self.assertIn("games folder", body["error"]["message"])
+
+
+@unittest.skipUnless(HAVE_TERN and HAVE_LUAU, "needs tern, luau and luau-analyze")
+class Play(Sandboxed):
+    def test_play_once_links_and_a_no_change_rebuild_does_not_relink(self):
+        env, log = self.logging_tern()
+        game_dir = self.fixture()
+        body = self.plunge_json("play", game_dir, "--once", env=env)
+        self.assertEqual(set(body), {"ok", "game", "watcher"})
+        self.assertIsNone(body["watcher"])
+        game = body["game"]
+        self.assertEqual(set(game), GAME_KEYS)
+        self.assertEqual((game["status"], game["linked"], game["id"]), ("ok", True, "plunge-box"))
+        self.assertIsInstance(game["lastPlayed"], int)
+        self.assertIn("plunge-box", self.tern_ids())
+        self.assertTrue(os.path.isfile(os.path.join(game_dir, ".plunge", "build", "plugin.toml")))
+        with open(os.path.join(game_dir, ".plunge", "state.json")) as f:
+            state = json.load(f)
+        self.assertEqual((state["status"], state["id"], state["error"]), ("ok", "plunge-box", None))
+        self.plunge_json("play", game_dir, "--once", env=env)
+        with open(log) as f:
+            links = [l for l in f.read().splitlines() if l.startswith("plugin link")]
+        self.assertEqual(len(links), 1, links)
+
+    def test_plunge_id_changes_the_plugin_id(self):
+        env = dict(self.env, PLUNGE_ID="plunge-dev")
+        game = self.plunge_json("play", self.fixture(), "--once", env=env)["game"]
+        self.assertEqual((game["id"], game["kind"]), ("plunge-dev-box", "plunge-dev-box.game"))
+        self.assertIn("plunge-dev-box", self.tern_ids())
+
+    def test_build_errors_land_in_state_json(self):
+        game_dir = self.fixture()
+        main = os.path.join(game_dir, "main.luau")
+        with open(main) as f:
+            src = f.read()
+        lines = src.splitlines()
+        lines[4] = "local SPEED = = 120"
+        with open(main, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        body = self.plunge_json("play", game_dir, "--once", code=1)
+        self.assertEqual(body["error"]["code"], "build-failed")
+        with open(os.path.join(game_dir, ".plunge", "state.json")) as f:
+            state = json.load(f)
+        self.assertEqual(state["status"], "error")
+        self.assertEqual((state["error"]["file"], state["error"]["line"]), ("main.luau", 5))
+        self.assertNotIn("plunge-box", self.tern_ids())
+        listed = self.plunge_json("list")["games"][0]
+        self.assertEqual((listed["status"], listed["error"]["line"]), ("error", 5))
+        # fixed: the error clears
+        with open(main, "w") as f:
+            f.write(src)
+        self.assertEqual(self.plunge_json("play", game_dir, "--once")["game"]["error"], None)
+
+    def test_play_finds_a_game_by_name(self):
+        self.fixture(name="moon-miner", title="Moon Miner", slug="moon-miner")
+        game = self.plunge_json("play", "Moon Miner", "--once")["game"]
+        self.assertEqual(game["id"], "plunge-moon-miner")
+        self.assertEqual(self.plunge_json("play", "nope", "--once", code=1)["error"]["code"], "not-a-game")
+
+    def test_detached_watcher_rebuilds_on_edit_and_exits_when_folder_goes(self):
+        game_dir = self.fixture()
+        body = self.plunge_json("play", game_dir, "--detach", "--no-open")
+        pid = body["watcher"]["pid"]
+        self.assertTrue(body["watcher"]["started"])
+        self.assertTrue(body["game"]["watching"])
+        state_path = os.path.join(game_dir, ".plunge", "state.json")
+
+        def state():
+            try:
+                with open(state_path) as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                return None
+        self.assertTrue(wait_for(lambda: (state() or {}).get("status") == "ok"), state())
+        self.assertTrue(wait_for(lambda: "plunge-box" in self.tern_ids()))
+        again = self.plunge_json("play", game_dir, "--detach", "--no-open")
+        self.assertEqual(again["watcher"], {"pid": pid, "started": False})
+        first = state()["builtAt"]
+        bundle = os.path.join(game_dir, ".plunge", "build")
+        before = _luau_files(bundle)
+        time.sleep(0.2)
+        main = os.path.join(game_dir, "main.luau")
+        with open(main) as f:
+            src = f.read()
+        with open(main, "w") as f:
+            f.write(src.replace("local SPEED = 120", "local SPEED = 240"))
+        self.assertTrue(wait_for(lambda: (state() or {}).get("builtAt", 0) > first and state()["status"] == "ok"))
+        after = _luau_files(bundle)
+        self.assertNotEqual(before, after)
+        self.assertTrue(any(b"240" in v for v in after.values()))
+        shutil.rmtree(game_dir)
+        self.assertTrue(wait_for(lambda: not _alive(pid), timeout=5), "watcher outlived its folder")
+
+    def test_detached_watcher_exits_when_unlinked(self):
+        game_dir = self.fixture()
+        pid = self.plunge_json("play", game_dir, "--detach")["watcher"]["pid"]
+        self.assertTrue(wait_for(lambda: "plunge-box" in self.tern_ids()))
+        time.sleep(0.5)
+        subprocess.run([sandbox.find_tool("tern"), "plugin", "unlink", "plunge-box"], env=self.env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertTrue(wait_for(lambda: not _alive(pid), timeout=12), "watcher outlived the unlink")
+
+    def test_stop_stops_the_watcher_and_unlinks(self):
+        game_dir = self.fixture()
+        pid = self.plunge_json("play", game_dir, "--detach")["watcher"]["pid"]
+        self.assertTrue(wait_for(lambda: "plunge-box" in self.tern_ids()))
+        body = self.plunge_json("stop", game_dir)
+        self.assertEqual(body, {"ok": True, "stopped": ["plunge-box"]})
+        self.assertFalse(_alive(pid))
+        self.assertNotIn("plunge-box", self.tern_ids())
+        self.assertEqual(self.plunge_json("stop", game_dir), {"ok": True, "stopped": []})
+
+    def test_foreground_play_rebuilds_and_ctrl_c_keeps_the_link(self):
+        game_dir = self.fixture()
+        p = subprocess.Popen([sys.executable, BIN, "play", game_dir], cwd=self.work, env=self.env,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            self.assertTrue(wait_for(lambda: "plunge-box" in self.tern_ids()))
+            self.assertTrue(wait_for(lambda: os.path.isfile(os.path.join(game_dir, ".plunge", "watch.pid"))))
+            # a detached play reuses the foreground watcher
+            self.assertEqual(self.plunge_json("play", game_dir, "--detach")["watcher"], {"pid": p.pid, "started": False})
+            first = _state(game_dir)["builtAt"]
+            time.sleep(0.2)
+            with open(os.path.join(game_dir, "extra.luau"), "w") as f:
+                f.write("return 1\n")
+            self.assertTrue(wait_for(lambda: _state(game_dir)["builtAt"] > first))
+            p.send_signal(signal.SIGINT)
+            out = p.communicate(timeout=10)[0].decode("utf-8")
+        finally:
+            if p.poll() is None:
+                p.kill()
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("Stopped watching", out)
+        self.assertIn("plunge-box", self.tern_ids())
+        self.assertFalse(os.path.exists(os.path.join(game_dir, ".plunge", "watch.pid")))
+
+    def test_demo_play_and_stop(self):
+        body = self.plunge_json("play", "--demo", "gallery")
+        self.assertEqual(set(body), {"ok", "demo", "watcher"})
+        self.assertEqual(set(body["demo"]), DEMO_KEYS)
+        self.assertEqual((body["demo"]["id"], body["demo"]["linked"]), ("plunge-gallery", True))
+        self.assertTrue(os.path.isfile(os.path.join(self.env["PLUNGE_HOME"], "builds", "plunge-gallery", "plugin.toml")))
+        self.assertEqual(self.plunge_json("play", "--demo", "hello", code=1)["error"]["code"], "no-demo")
+        self.assertEqual(self.plunge_json("stop", "--demo", "gallery")["stopped"], ["plunge-gallery"])
+        self.assertNotIn("plunge-gallery", self.tern_ids())
+
+    def test_stop_a_game_whose_folder_is_gone(self):
+        game_dir = self.fixture(name="moon-miner", slug="moon-miner")
+        self.plunge_json("play", game_dir, "--once")
+        shutil.rmtree(game_dir)
+        self.assertEqual(self.plunge_json("stop", "moon-miner")["stopped"], ["plunge-moon-miner"])
+        self.assertNotIn("plunge-moon-miner", self.tern_ids())
+        self.assertFalse(os.path.exists(os.path.join(self.env["TERN_CONFIG_DIR"], "plugins", "plunge-moon-miner.path")))
+
+    def test_stop_all(self):
+        a = self.fixture(name="a", slug="aa")
+        b = self.fixture(name="b", slug="bb")
+        self.plunge_json("play", a, "--once")
+        self.plunge_json("play", b, "--once")
+        self.assertTrue({"plunge-aa", "plunge-bb"} <= self.tern_ids())
+        self.assertEqual(sorted(self.plunge_json("stop", "--all")["stopped"]), ["plunge-aa", "plunge-bb"])
+        self.assertFalse({"plunge-aa", "plunge-bb"} & self.tern_ids())
+
+
+def _state(game_dir):
+    with open(os.path.join(game_dir, ".plunge", "state.json")) as f:
+        return json.load(f)
+
+
+def _luau_files(folder):
+    found = {}
+    for name in os.listdir(folder):
+        if name.endswith(".luau"):
+            with open(os.path.join(folder, name), "rb") as f:
+                found[name] = f.read()
+    return found
+
+
+def _alive(pid):
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE).stdout.decode().strip()
+    return bool(out) and not out.startswith("Z")
+
+
+class List(Sandboxed):
+    def test_order_dedupe_and_demos(self):
+        games_dir = self.env["PLUNGE_GAMES_DIR"]
+        old = self.fixture(name="old", parent=games_dir, title="Old One", slug="old")
+        recent = self.fixture(name="recent", parent=self.work, title="Recent", slug="recent")
+        self.fixture(name="zeta", parent=games_dir, title="zeta", slug="zeta")
+        self.fixture(name="alpha", parent=games_dir, title="Alpha", slug="alpha")
+        gone = os.path.join(self.root, "gone")
+        registry = {"games": [{"dir": old, "lastPlayed": 100}, {"dir": recent, "lastPlayed": 200},
+                              {"dir": gone, "lastPlayed": 300},
+                              {"dir": os.path.join(games_dir, "alpha"), "lastPlayed": None}]}
+        os.makedirs(self.env["PLUNGE_HOME"], exist_ok=True)
+        with open(os.path.join(self.env["PLUNGE_HOME"], "games.json"), "w") as f:
+            json.dump(registry, f)
+        body = self.plunge_json("list")
+        self.assertEqual(set(body), {"ok", "gamesDir", "games"})
+        self.assertEqual(body["gamesDir"], games_dir)
+        self.assertEqual([g["name"] for g in body["games"]], ["Recent", "Old One", "Alpha", "zeta"])
+        self.assertEqual([g["lastPlayed"] for g in body["games"]], [200, 100, None, None])
+        with open(os.path.join(self.env["PLUNGE_HOME"], "games.json")) as f:
+            self.assertNotIn(gone, [g["dir"] for g in json.load(f)["games"]])
+        demos = self.plunge_json("list", "--all")["demos"]
+        self.assertEqual([d["demo"] for d in demos], ["dungeon", "platformer", "gallery"])
+        for d in demos:
+            self.assertEqual(set(d), DEMO_KEYS)
+            self.assertEqual(d["id"], "plunge-" + d["demo"])
+            self.assertFalse(d["linked"])
+
+
+@unittest.skipUnless(HAVE_TERN and HAVE_LUAU, "needs tern, luau and luau-analyze")
+class Test(Sandboxed):
+    def test_all_steps_and_shots(self):
+        game_dir = self.fixture()
+        body = self.plunge_json("test", game_dir)
+        self.assertEqual([s["name"] for s in body["steps"]], ["analyze", "unit tests/box.test.luau", "build", "tern"])
+        self.assertTrue(all(s["ok"] for s in body["steps"]))
+        self.assertTrue(body["shots"])
+        for shot in body["shots"]:
+            self.assertTrue(shot.startswith(os.path.join(game_dir, ".plunge", "shots")), shot)
+            self.assertTrue(os.path.isfile(shot))
+        self.assertTrue(os.path.isfile(os.path.join(game_dir, ".plunge", "test-build", "plugin.toml")))
+        self.assertNotIn("plunge-box", self.tern_ids())
+
+    def test_failures_and_no_tern(self):
+        game_dir = self.fixture()
+        with open(os.path.join(game_dir, "tests", "box.test.luau")) as f:
+            src = f.read()
+        with open(os.path.join(game_dir, "tests", "box.test.luau"), "w") as f:
+            f.write(src.replace("t.eq(run:scene().box.x, 160)", "t.eq(run:scene().box.x, 161)"))
+        body = self.plunge_json("test", game_dir, "--no-tern", code=1)
+        self.assertEqual(body["error"]["code"], "tests-failed")
+        steps = {s["name"]: s for s in body["steps"]}
+        self.assertFalse(steps["unit tests/box.test.luau"]["ok"])
+        self.assertTrue(steps["build"]["ok"])
+        self.assertEqual(steps["tern"]["detail"], "skipped (--no-tern)")
+        self.assertEqual(body["shots"], [])
+
+
+@unittest.skipUnless(HAVE_TERN, "needs tern")
+class Setup(Sandboxed):
+    cargo = False
+
+    def test_setup_records_tools_and_links_the_demos(self):
+        rc, out, err = self.plunge("setup", "--json", code=None)
+        body = json.loads(out)
+        payload = body
+        self.assertEqual(rc, 0 if body["ok"] else 1, err)
+        demo_ids = {"plunge-dungeon", "plunge-platformer", "plunge-gallery"}
+        self.assertTrue(demo_ids <= set(payload["linked"]), payload)
+        self.assertTrue(demo_ids <= self.tern_ids())
+        self.assertEqual(payload["pathLine"], 'export PATH="%s:$PATH"' % os.path.join(REPO, "bin"))
+        with open(os.path.join(self.env["PLUNGE_HOME"], "config.json")) as f:
+            config = json.load(f)
+        self.assertEqual(set(config["tools"]), {"tern", "luau", "luau-analyze", "cargo"})
+        self.assertIsNone(config["tools"]["cargo"])
+        self.assertTrue(config["tools"]["tern"])
+        # nothing changed: setup again links nothing new and leaves the links alone
+        env, log = self.logging_tern()
+        self.plunge("setup", "--json", env=env, code=None)
+        with open(log) as f:
+            self.assertEqual([l for l in f.read().splitlines() if l.startswith("plugin link")], [])
+        # never touches shell startup files
+        for name in (".zshrc", ".zprofile", ".bashrc", ".bash_profile", ".profile", ".config/fish"):
+            self.assertFalse(os.path.exists(os.path.join(self.env["HOME"], name)), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

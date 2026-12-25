@@ -1,0 +1,12 @@
+{
+	"id": "plunge-{{slug}}",
+	"name": "{{name}}",
+	"version": "0.1.0",
+	"description": "Run, jump, collect coins, stomp the walker and reach the flag.",
+	"starter": "platformer",
+	"entry": "main.luau",
+	"blocks": [{ "id": "game", "title": "{{name}}" }],
+	"images": ["assets/characters.png", "assets/tiles.png", "assets/backgrounds.png"],
+	"files": ["assets/License.txt"],
+	"helper": true
+}

@@ -156,6 +156,10 @@ function restore.apply(game: any, snap: { [string]: any })
 		game.rng:seed(game.seed)
 	end
 	game.paused = snap.paused == true
+	game.autoPaused = game.paused and snap.autoPaused == true
+	if not game.focused then -- the pane has no focus now: a running snapshot waits for it
+		game:setFocus(false)
+	end
 	game.steps, game.alpha = 0, 0
 	local c = game.clock
 	local sc: any = if type(snap.clock) == "table" then snap.clock else {}

@@ -1,0 +1,569 @@
+"""The `plunge` commands (docs/design/tinkerers.md, "The CLI"; reference: docs/cli.md)."""
+
+import argparse
+import glob
+import json
+import os
+import shutil
+import sys
+import time
+
+from . import builder
+from .checks import doctor_checks, run_setup
+from .core import (DEMOS, GAMES_SRC, PROMPT_MD, REPO, BIN, STARTERS, STARTERS_DIR, CliError, Ctx, Out,
+                   display_path, run, same_path, shell_quote)
+from .games import (Game, Tern, check_name, demo_object, ensure_gitignore, ensure_luaurc, game_object,
+                    known_games, resolve_game, slugify, stop_watcher, watcher_pid)
+from .watch import start_detached, watch
+
+COMMANDS = (
+    ("new", "make a game in ./NAME from a starter"),
+    ("play", "build, link into Tern, rebuild on save (hot reload)"),
+    ("stop", "stop watching and unlink it"),
+    ("test", "Luau tests + headless Tern scenarios"),
+    ("list", "your games and their state"),
+    ("setup", "link the launcher and demos; check Tern, luau, cargo"),
+    ("doctor", "say what's missing and how to fix it"),
+    ("prompt", "print a prompt for your AI agent"),
+    ("config", "read or set settings (games-dir)"),
+)
+
+TEXT_LIMIT = 2 * 1024 * 1024
+COPY_IGNORE = shutil.ignore_patterns(".plunge", "gen", ".luaurc", "__pycache__", ".DS_Store")
+
+
+def palette_hint(game_title):
+    return "⌘K → New %s block" % game_title
+
+
+def open_hint(out, title):
+    """Tern's CLI cannot open a plugin block (only shells, files and harness scripts), so `play` says
+    where the palette row is, inside a pane ("beside this pane") or outside one."""
+    if os.environ.get("TERN_PANE_SOCKET"):
+        out.say("Open it beside this pane: %s" % palette_hint(title))
+    else:
+        out.say("Open it in Tern: %s" % palette_hint(title))
+
+
+def cmd_ref(game):
+    """How to name the game in a follow-up command: its folder under the current one, else its slug when
+    that finds it (a registered game), else its path."""
+    shown = display_path(game.dir)
+    if shown.startswith("./"):
+        return shell_quote(shown[2:])
+    if shown == ".":
+        return "."
+    try:
+        found = resolve_game(game.ctx, game.slug)
+        if same_path(found.dir, game.dir):
+            return game.slug
+    except CliError:
+        pass
+    return shell_quote(shown)
+
+
+# --- new -------------------------------------------------------------------------------------------
+
+def _escape(value, ext):
+    if ext in (".json", ".luau", ".lua"):
+        return json.dumps(value, ensure_ascii=False)[1:-1]
+    return value
+
+
+def fill_placeholders(folder, name, slug):
+    for root, _dirs, files in os.walk(folder):
+        for f in files:
+            path = os.path.join(root, f)
+            try:
+                if os.path.getsize(path) > TEXT_LIMIT:
+                    continue
+                with open(path, "rb") as fh:
+                    raw = fh.read()
+                text = raw.decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "{{" not in text:
+                continue
+            ext = os.path.splitext(f)[1].lower()
+            new = text.replace("{{name}}", _escape(name, ext)).replace("{{slug}}", slug)
+            if new != text:
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(new)
+
+
+def cmd_new(ctx, args, out):
+    name = args.name.strip()
+    if any(ord(c) < 32 for c in name):
+        raise CliError("bad-name", "Names can't hold control characters.")
+    slug = check_name(name)
+    starter = args.starter or "blank"
+    src = os.path.join(STARTERS_DIR, starter)
+    if starter not in STARTERS or not os.path.isfile(os.path.join(src, "game.json")):
+        have = [s for s in STARTERS if os.path.isfile(os.path.join(STARTERS_DIR, s, "game.json"))]
+        raise CliError("no-starter", "There's no %r starter. Pick one of: %s." % (
+            starter, ", ".join(have) if have else "(none found in %s)" % STARTERS_DIR))
+    parent = os.path.abspath(os.path.expanduser(args.dir or "."))
+    dest = os.path.join(parent, slug)
+    if os.path.lexists(dest):
+        raise CliError("exists", "%s already exists. Pick another name, or play it: plunge play %s" % (
+            display_path(dest), shell_quote(display_path(dest))))
+    os.makedirs(parent, exist_ok=True)
+    shutil.copytree(src, dest, ignore=COPY_IGNORE)
+    fill_placeholders(dest, name, slug)
+    manifest_path = os.path.join(dest, "game.json")
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+    if manifest.get("starter") != starter or manifest.get("name") != name:
+        manifest["starter"] = starter
+        manifest["name"] = name
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent="\t", ensure_ascii=False)
+            f.write("\n")
+    ensure_luaurc(dest)
+    ensure_gitignore(dest)
+    ctx.touch_registry(dest)
+    game = Game(ctx, dest)
+    obj = game_object(ctx, game, Tern(ctx))
+    out.result({"game": obj})
+    out.say("Made %s in %s (%s starter)." % (name, display_path(dest), starter))
+    out.say("Next: plunge play %s   then edit %s" % (cmd_ref(game), display_path(game.path(game.entry))))
+
+
+# --- play ------------------------------------------------------------------------------------------
+
+def _play_demo(ctx, args, out):
+    demo = args.demo
+    if demo not in DEMOS:
+        raise CliError("no-demo", "There's no %r demo. Pick one of: %s." % (demo, ", ".join(DEMOS)))
+    tern = Tern(ctx)
+    tern.require()
+    plugin_id = ctx.demo_id(demo)
+    dest = ctx.builds_dir(plugin_id)
+    out.progress("Building the %s demo…" % demo)
+    ok, _changed, error, _warnings = builder.build_package(demo, dest, plugin_id, os.path.join(GAMES_SRC, demo))
+    if not ok:
+        raise CliError("build-failed", "The %s demo didn't build: %s" % (demo, builder.format_error(error)),
+                       extra={"buildError": error})
+    tern.ensure_linked(plugin_id, dest)
+    obj = demo_object(ctx, demo, tern)
+    out.result({"demo": obj, "watcher": None})
+    out.say("%s is linked as %s." % (obj["name"], plugin_id))
+    open_hint(out, obj["name"])
+
+
+def cmd_play(ctx, args, out):
+    if args.demo:
+        if args.dir:
+            raise CliError("usage", "Give a game folder or --demo, not both.", exit_code=2)
+        return _play_demo(ctx, args, out)
+    tern = Tern(ctx)
+    tern.require()
+    game = resolve_game(ctx, args.dir)
+    ensure_luaurc(game.dir)
+    ctx.touch_registry(game.dir, played=time.time())
+    if args.detach:
+        if watcher_pid(game) is None:
+            game.write_state("building")
+        pid, started = start_detached(ctx, game)
+        out.result({"game": game_object(ctx, game, tern), "watcher": {"pid": pid, "started": started}})
+        out.say("%s %s in the background (pid %d; log %s)." % (
+            "Watching" if started else "Already watching", game.name, pid,
+            display_path(game.path(".plunge", "play.log"))))
+        if not args.no_open:
+            open_hint(out, game.title)
+        out.say("plunge stop %s stops it and unlinks the game." % cmd_ref(game))
+        return
+    # a foreground `play` takes over from a detached watcher (two would race on the same build)
+    if not args.once and stop_watcher(game) is not None:
+        out.progress("Took over from the background watcher.")
+    out.progress("Building %s…" % game.name)
+    r = builder.build_game(ctx, game, log=out.progress)
+    if r["ok"]:
+        linked = tern.ensure_linked(game.plugin_id, game.build_dir)
+        out.say("Built %s in %.1fs%s." % (game.name, r["seconds"],
+                                         ", linked as " + game.plugin_id if linked else " (%s)" % game.plugin_id))
+        if not args.no_open:
+            open_hint(out, game.title)
+    elif args.once:
+        raise CliError("build-failed", "%s didn't build: %s\nFix it and run plunge play again." % (
+            game.name, builder.format_error(r["error"])), extra={"game": game_object(ctx, game, tern)})
+    else:
+        out.say("%s didn't build: %s" % (game.name, builder.format_error(r["error"])))
+    if args.once:
+        out.result({"game": game_object(ctx, game, tern), "watcher": None})
+        out.say("Next: edit %s, then plunge play %s again (or leave plunge play running to rebuild on save)." % (
+            display_path(game.path(game.entry)), cmd_ref(game)))
+        return
+    out.result({"game": game_object(ctx, game, tern), "watcher": {"pid": os.getpid(), "started": True}})
+    out.say("Watching %s for saves. Ctrl-C stops watching; the game stays linked." % display_path(game.dir))
+    watch(ctx, game, detached=False, first_build=False, say=out.progress)
+    out.say("\nStopped watching. %s stays linked; plunge stop %s unlinks it." % (game.name, cmd_ref(game)))
+
+
+def cmd_watch(ctx, args, out):
+    """Hidden: the detached watcher `play --detach` starts."""
+    game = Game(ctx, args.dir)
+    ensure_luaurc(game.dir)
+    reason = watch(ctx, game, detached=True, first_build=True, say=lambda s: print(s, flush=True))
+    print("watcher stopped: %s" % reason, flush=True)
+
+
+# --- stop ------------------------------------------------------------------------------------------
+
+def cmd_stop(ctx, args, out):
+    tern = Tern(ctx)
+    stopped = []
+    if args.all:
+        targets, demos = known_games(ctx), list(DEMOS)
+    elif args.demo:
+        if args.demo not in DEMOS:
+            raise CliError("no-demo", "There's no %r demo. Pick one of: %s." % (args.demo, ", ".join(DEMOS)))
+        targets, demos = [], [args.demo]
+    else:
+        try:
+            targets, demos = [resolve_game(ctx, args.dir)], []
+        except CliError:
+            orphan = _orphan_id(ctx, tern, args.dir)
+            if not orphan:
+                raise
+            tern.unlink(orphan, force=True)
+            out.result({"stopped": [orphan]})
+            out.say("Unlinked %s (its folder is gone)." % orphan)
+            return
+    for game in targets:
+        pid = stop_watcher(game)
+        unlinked = False
+        if tern.linked(game.plugin_id, game.build_dir):
+            unlinked = tern.unlink(game.plugin_id)
+        if pid or unlinked:
+            stopped.append(game.plugin_id)
+            out.say("Stopped %s (%s)." % (game.name, game.plugin_id))
+    for demo in demos:
+        plugin_id = ctx.demo_id(demo)
+        if tern.linked(plugin_id, ctx.builds_dir(plugin_id)) and tern.unlink(plugin_id):
+            stopped.append(plugin_id)
+            out.say("Unlinked the %s demo (%s)." % (demo, plugin_id))
+    out.result({"stopped": stopped})
+    if not stopped:
+        out.say("Nothing was playing. Nothing to stop.")
+    elif len(targets) == 1 and not demos:
+        out.say("plunge play %s brings it back." % cmd_ref(targets[0]))
+
+
+def _orphan_id(ctx, tern, arg):
+    """A linked `<base>-<slug>` whose folder is gone, named by slug or id. (Tern's list may leave it out:
+    the link file is what counts.)"""
+    if not arg:
+        return None
+    prefix = ctx.id_base + "-"
+    for cand in (arg, prefix + slugify(arg)):
+        if cand.startswith(prefix):
+            target = tern.link_target(cand)
+            if target and not os.path.exists(target):
+                return cand
+    return None
+
+
+# --- test ------------------------------------------------------------------------------------------
+
+def _tail(text, lines=30):
+    parts = text.strip().splitlines()
+    return "\n".join(parts[-lines:])
+
+
+def cmd_test(ctx, args, out):
+    game = resolve_game(ctx, args.dir)
+    ensure_luaurc(game.dir)
+    steps = []
+
+    def step(name, ok, detail):
+        steps.append({"name": name, "ok": ok, "detail": detail})
+        mark = "✓" if ok else "✗"
+        first, _, rest = detail.partition("\n")
+        out.progress("%s %s  %s" % (mark, name, first))
+        if rest and not ok:
+            out.progress("    " + rest.replace("\n", "\n    "))
+
+    # analyze (gen/ first, so generated modules are current)
+    builder.generate(game)
+    ran, error, raw = builder.analyze(ctx, game, tests=True)
+    if not ran:
+        step("analyze", False, "luau-analyze not found (plunge doctor says how to get it)")
+    elif error:
+        step("analyze", False, builder.format_error(error) + "\n" + _tail(raw))
+    else:
+        step("analyze", True, "%d file(s)" % len(game.luau_files(tests=True)))
+
+    # unit tests
+    luau = ctx.tool("luau")
+    unit_files = sorted(os.path.relpath(f, game.dir) for f in glob.glob(game.path("tests", "*.test.luau")))
+    if not unit_files:
+        step("unit", True, "no tests/*.test.luau")
+    elif not luau:
+        step("unit", False, "luau not found (plunge doctor says how to get it)")
+    for rel in unit_files if luau else []:
+        code, o, e = run([luau, rel], cwd=game.dir, timeout=300)
+        text = (o + e).strip()
+        if code == 0:
+            step("unit " + rel, True, text.splitlines()[-1] if text else "passed")
+        else:
+            step("unit " + rel, False, "exit %d\n%s" % (code, _tail(text)))
+
+    # build into .plunge/test-build
+    test_build = game.path(".plunge", "test-build")
+    ok, _changed, berror, warnings = builder.build_package(game.dir, test_build, game.plugin_id, game.dir)
+    step("build", ok, ("%d warning(s)" % len(warnings) if warnings else "built") if ok
+         else builder.format_error(berror))
+
+    # headless Tern scenarios
+    shots_dir = game.path(".plunge", "shots")
+    scenarios = sorted(glob.glob(game.path("tests", "*.txt")))
+    shots = []
+    if args.no_tern:
+        step("tern", True, "skipped (--no-tern)")
+    elif not scenarios:
+        step("tern", True, "no tests/*.txt scenarios")
+    elif not ok:
+        step("tern", False, "skipped: the build failed")
+    elif not ctx.tool("tern"):
+        step("tern", False, "tern not found (plunge doctor says how to get it)")
+    else:
+        shutil.rmtree(shots_dir, ignore_errors=True)
+        os.makedirs(shots_dir, exist_ok=True)
+        out.progress("  running %d scenario(s) headless…" % len(scenarios))
+        code, o, e = run([ctx.tool("tern"), "plugin", "test", test_build] + scenarios + ["--out", shots_dir],
+                         cwd=game.dir, timeout=900)
+        shots = sorted(glob.glob(os.path.join(shots_dir, "**", "*.png"), recursive=True))
+        if code == 0:
+            step("tern", True, "%d scenario(s), %d shot(s)" % (len(scenarios), len(shots)))
+        else:
+            step("tern", False, "exit %d\n%s" % (code, _tail(o + e)))
+
+    failed = [s for s in steps if not s["ok"]]
+    if failed:
+        raise CliError("tests-failed", "%d of %d step(s) failed: %s" % (
+            len(failed), len(steps), ", ".join(s["name"] for s in failed)), extra={"steps": steps, "shots": shots})
+    out.result({"steps": steps, "shots": shots})
+    if shots:
+        out.say("Shots: %s" % display_path(shots_dir))
+    out.say("All green. Next: plunge play %s" % cmd_ref(game))
+
+
+# --- list ------------------------------------------------------------------------------------------
+
+def sorted_games(objs):
+    played = sorted((g for g in objs if g["lastPlayed"]), key=lambda g: -g["lastPlayed"])
+    never = sorted((g for g in objs if not g["lastPlayed"]), key=lambda g: (g["name"].lower(), g["dir"]))
+    return played + never
+
+
+def cmd_list(ctx, args, out):
+    tern = Tern(ctx)
+    registry = ctx.registry()
+    games = sorted_games([game_object(ctx, g, tern, registry) for g in known_games(ctx)])
+    # known_games may have pruned the registry; lastPlayed comes from the copy read before
+    payload = {"gamesDir": ctx.games_dir, "games": games}
+    demos = [demo_object(ctx, d, tern) for d in DEMOS] if args.all else None
+    if demos is not None:
+        payload["demos"] = demos
+    out.result(payload)
+    if not games:
+        out.say("No games yet. Make one: plunge new \"Moon Miner\"")
+    else:
+        out.say("Your games:")
+        width = max(len(g["name"]) for g in games)
+        for g in games:
+            flags = [g["status"]] + (["linked"] if g["linked"] else []) + (["watching"] if g["watching"] else [])
+            out.say("  %-*s  %-22s %s" % (width, g["name"], " ".join(flags), display_path(g["dir"])))
+            if g["error"]:
+                out.say("  %-*s  ↳ %s" % (width, "", builder.format_error(g["error"])))
+    if demos is not None:
+        out.say("Demos:")
+        for d in demos:
+            out.say("  %-20s %s plunge play --demo %s" % (d["name"], "linked  " if d["linked"] else "        ",
+                                                           d["demo"]))
+    if games:
+        out.say("Next: plunge play %s" % cmd_ref(Game(ctx, games[0]["dir"])))
+
+
+# --- setup / doctor --------------------------------------------------------------------------------
+
+def _print_checks(out, checks):
+    for c in checks:
+        mark = "✓" if c["ok"] else ("✗" if c["required"] else "·")
+        out.say("%s %-14s %s" % (mark, c["name"], c["detail"]))
+        if not c["ok"] and c["fix"]:
+            out.say("  %-14s → %s" % ("", c["fix"]))
+
+
+def cmd_doctor(ctx, args, out):
+    checks = doctor_checks(ctx, Tern(ctx))
+    bad = [c for c in checks if c["required"] and not c["ok"]]
+    _print_checks(out, checks)
+    if bad:
+        raise CliError("checks-failed", "%d required check(s) failed: %s" % (
+            len(bad), ", ".join(c["name"] for c in bad)), extra={"checks": checks})
+    out.result({"checks": checks})
+    optional = [c for c in checks if not c["ok"]]
+    out.say("All set%s. Next: plunge new \"Moon Miner\"" % (
+        " (the · lines are optional)" if optional else ""))
+
+
+def cmd_setup(ctx, args, out):
+    result = run_setup(ctx, out)
+    _print_checks(out, result["checks"])
+    bad = [c for c in result["checks"] if c["required"] and not c["ok"]]
+    if result["failures"] or bad:
+        problems = result["failures"] + ["%s: %s" % (c["name"], c["detail"]) for c in bad]
+        raise CliError("setup-failed", "Setup didn't finish: " + "; ".join(problems), extra={
+            "linked": result["linked"], "pathLine": result["pathLine"], "checks": result["checks"]})
+    out.result({"linked": result["linked"], "pathLine": result["pathLine"], "checks": result["checks"]})
+    out.say("")
+    if result["onPath"]:
+        out.say("plunge is on your PATH.")
+    else:
+        out.say("Put plunge on your PATH: add this line to ~/.zshrc (or your shell's startup file):")
+        out.say("  " + result["pathLine"])
+    if ctx.id_base in result["linked"]:
+        out.say("In Tern: ⌘K → New Plunge block opens the launcher. Or: plunge new \"Moon Miner\"")
+    else:
+        out.say("Next: plunge new \"Moon Miner\"")
+
+
+# --- prompt / config -------------------------------------------------------------------------------
+
+def prompt_text():
+    try:
+        with open(PROMPT_MD, "r", encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        raise CliError("no-prompt", "The agent prompt (%s) is missing." % PROMPT_MD)
+    return text.replace("{{repo}}", REPO).replace("{{plunge}}", BIN).replace(
+        "{{docs}}", os.path.join(REPO, "docs"))
+
+
+def cmd_prompt(ctx, args, out):
+    text = prompt_text()
+    out.result({"prompt": text})
+    out.say(text.rstrip("\n"))
+
+
+CONFIG_KEYS = ("games-dir",)
+
+
+def config_values(ctx):
+    return {"games-dir": ctx.games_dir}
+
+
+def cmd_config(ctx, args, out):
+    if args.key is None:
+        values = config_values(ctx)
+        out.result({"config": values})
+        for k, v in values.items():
+            out.say("%s  %s" % (k, v))
+        return
+    if args.key not in CONFIG_KEYS:
+        raise CliError("unknown-key", "There's no %r setting. Settings: %s." % (args.key, ", ".join(CONFIG_KEYS)))
+    if args.value is not None:
+        value = os.path.abspath(os.path.expanduser(args.value))
+        if os.path.exists(value) and not os.path.isdir(value):
+            raise CliError("bad-value", "%s is a file, not a folder." % value)
+        ctx.config["gamesDir"] = value
+        ctx.save_config()
+        values = config_values(ctx)
+        out.result({"config": values})
+        out.say("Games folder: %s" % value)
+        if values["games-dir"] != value:
+            out.say("(PLUNGE_GAMES_DIR is set, so %s wins while it is.)" % values["games-dir"])
+        return
+    values = config_values(ctx)
+    out.result({"config": values})
+    out.say(values[args.key])
+
+
+# --- argument parsing ------------------------------------------------------------------------------
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        if message.startswith("argument COMMAND: invalid choice"):
+            message = "unknown command. Commands: %s (plunge --help)" % ", ".join(c for c, _ in COMMANDS)
+        raise CliError("usage", message, exit_code=2, extra={"_usage": self.format_usage()})
+
+
+def make_parser():
+    p = Parser(prog="plunge", usage="plunge COMMAND [ARGS] [--json]",
+               description="Plunge: make small games that run in a Tern pane.",
+               epilog="Every command takes --json (one JSON object on stdout) and --help. "
+                      "Start here: plunge new \"Moon Miner\". Reference: docs/cli.md")
+    sub = p.add_subparsers(dest="command", metavar="COMMAND", title="commands", parser_class=Parser)
+    common = Parser(add_help=False)
+    common.add_argument("--json", action="store_true", help="print one JSON object on stdout")
+    helps = dict(COMMANDS)
+
+    def add(name):
+        return sub.add_parser(name, help=helps[name], description=helps[name], parents=[common])
+
+    s = add("new")
+    s.add_argument("name", metavar="NAME", help="the game's name, like \"Moon Miner\" (folder: moon-miner)")
+    s.add_argument("--starter", metavar="|".join(STARTERS), help="what to start from (default: blank)")
+    s.add_argument("--dir", metavar="PARENT", help="make it inside PARENT (default: the current folder)")
+
+    s = add("play")
+    s.add_argument("dir", nargs="?", metavar="DIR", help="the game folder (default: .) or a game's name")
+    s.add_argument("--demo", metavar="|".join(DEMOS), help="build and link a demo instead")
+    s.add_argument("--once", action="store_true", help="build and link, then exit (no watching)")
+    s.add_argument("--detach", action="store_true", help="watch in the background and return at once")
+    s.add_argument("--no-open", action="store_true", help="don't say how to open it")
+
+    s = add("stop")
+    s.add_argument("dir", nargs="?", metavar="DIR", help="the game folder (default: .) or a game's name")
+    s.add_argument("--demo", metavar="|".join(DEMOS), help="unlink a demo instead")
+    s.add_argument("--all", action="store_true", help="every game and demo")
+
+    s = add("test")
+    s.add_argument("dir", nargs="?", metavar="DIR", help="the game folder (default: .) or a game's name")
+    s.add_argument("--no-tern", action="store_true", help="skip the headless Tern scenarios")
+
+    s = add("list")
+    s.add_argument("--all", action="store_true", help="add the demos")
+
+    add("setup")
+    add("doctor")
+    add("prompt")
+
+    s = add("config")
+    s.add_argument("key", nargs="?", metavar="KEY", help="games-dir")
+    s.add_argument("value", nargs="?", metavar="VALUE", help="the new value")
+
+    w = sub.add_parser("_watch", parents=[common])
+    w.add_argument("dir")
+    # keep the hidden watcher out of the help's command list
+    sub._choices_actions = [a for a in sub._choices_actions if a.dest != "_watch"]
+    return p
+
+
+HANDLERS = {"new": cmd_new, "play": cmd_play, "stop": cmd_stop, "test": cmd_test, "list": cmd_list,
+            "setup": cmd_setup, "doctor": cmd_doctor, "prompt": cmd_prompt, "config": cmd_config,
+            "_watch": cmd_watch}
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    out = Out("--json" in argv)
+    parser = make_parser()
+    try:
+        args = parser.parse_args(argv)
+        if not args.command:
+            parser.print_help()
+            return 0
+        out = Out(getattr(args, "json", False))
+        HANDLERS[args.command](Ctx(), args, out)
+        return 0
+    except CliError as err:
+        usage = err.extra.pop("_usage", None)
+        if usage and not out.json:
+            sys.stderr.write(usage)
+        out.error(err)
+        return err.exit_code
+    except KeyboardInterrupt:
+        return 130

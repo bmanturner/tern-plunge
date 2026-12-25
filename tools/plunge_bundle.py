@@ -1,10 +1,11 @@
 """Bundle relative-require Luau modules into a few Tern UI modules.
 
 Tern's UI bundle `require` goes by file stem and allows at most 32 modules, so the build collects
-every module reachable from the entries through relative `require("./...")` calls, wraps each source
-module in a function keyed by its canonical path, packs the functions into generated modules
-(`plunge_b1.luau`, ...) and writes a small `ui.luau` loader that runs each module body once, on its
-first require, exactly as the `luau` CLI does.
+every module reachable from the entries through relative `require("./...")` calls (and the engine
+aliases `@plunge`, `@plunge-test`), wraps each source module in a function keyed by its canonical path
+(project-relative, or `game/...` for a game folder outside the project; see Layout), packs the functions
+into generated modules (`plunge_b1.luau`, ...) and writes a small `ui.luau` loader that runs each module
+body once, on its first require, exactly as the `luau` CLI does.
 
 With `staged`, the loader does almost nothing when Tern loads it (the UI init budget is 50 ms): it
 returns a pane program whose `mount` shows a loading element and then, from a 16 ms `ui.every` timer,
@@ -13,8 +14,9 @@ in the one after (docs/engine/building.md, "Staged loading").
 """
 
 import os
+import re
 
-from plunge_luau import BuildError, lex, lua_string, render, scan_requires
+from plunge_luau import BuildError, LuauSyntaxError, lex, lua_string, render, scan_requires
 
 CHUNK_PREFIX = "plunge_b"
 DEFAULT_CHUNK_BYTES = 64 * 1024
@@ -27,7 +29,7 @@ class Module:
     __slots__ = ("key", "path", "source", "toks", "requires", "deps", "body")
 
     def __init__(self, key, path, source):
-        self.key = key          # canonical path: repo-relative, no extension, no /init
+        self.key = key          # canonical path: repo-relative (game/... outside it), no extension, no /init
         self.path = path        # absolute file path
         self.source = source
         self.toks = None
@@ -49,6 +51,10 @@ class Bundle:
         self.largest = max(chunks, key=lambda c: c[2]) if chunks else None  # (stem, keys, bytes)
 
 
+def _inside(path, folder):
+    return os.path.commonpath([folder, path]) == folder
+
+
 def _rel(path, root):
     try:
         return os.path.relpath(path, root).replace(os.sep, "/")
@@ -56,8 +62,57 @@ def _rel(path, root):
         return path
 
 
+# `require("@name")`: the engine aliases, as the `.luaurc` that plunge writes into a user's game folder.
+ALIASES = {"plunge": "engine/src/plunge.luau", "plunge-test": "engine/tests/testkit.luau"}
+GAME_PREFIX = "game"
+
+
+class Layout:
+    """Where modules live: the project root and, for a game outside it, the game folder. Modules under the
+    project root are keyed by their project-relative path (`engine/src/plunge`); modules of a game outside
+    it by `game/` and their path in the game folder (`game/main`)."""
+
+    def __init__(self, root, game_dir=None):
+        self.root = os.path.abspath(root)
+        game = os.path.abspath(game_dir) if game_dir else None
+        self.game = game if game and not _inside(game, self.root) else None
+
+    def in_game(self, path):
+        return self.game is not None and _inside(os.path.abspath(path), self.game)
+
+    def show(self, path):
+        """`path` for messages: relative to the game folder (outside the project) or to the project."""
+        path = os.path.abspath(path)
+        if self.in_game(path):
+            return _rel(path, self.game)
+        if _inside(path, self.root):
+            return _rel(path, self.root)
+        return path
+
+
+def _layout(root):
+    return root if isinstance(root, Layout) else Layout(root)
+
+
+def located(message, path=None, line=None, shown=None):
+    """A BuildError about `path` (absolute; `shown` is how messages name it) at `line`. Its `.file`,
+    `.line` and `.message` (without the location) let callers point at the place."""
+    where = shown if shown is not None else path
+    if where is not None and line:
+        text = "%s:%d: %s" % (where, line, message)
+    elif where is not None:
+        text = "%s: %s" % (where, message)
+    else:
+        text = message
+    e = BuildError(text)
+    e.file, e.line, e.message = path, line or None, message
+    return e
+
+
 def module_key(path, root):
-    rel = _rel(path, root)
+    layout = _layout(root)
+    path = os.path.abspath(path)
+    rel = GAME_PREFIX + "/" + _rel(path, layout.game) if layout.in_game(path) else _rel(path, layout.root)
     if rel.endswith(".luau"):
         rel = rel[:-5]
     if rel.endswith("/init"):
@@ -70,31 +125,45 @@ def resolve(spec, from_path, root, line=0):
 
     `./x` and `../x` are relative to the requiring module's own path: for `a/b.luau` that is `a/`,
     and for `a/b/init.luau` (module `a/b`) it is also `a/`. `@self/x` inside `a/b/init.luau` is `a/b/x`.
-    A path names `x.luau` or `x/init.luau`; both existing is an error.
+    `@plunge` and `@plunge-test` are the engine aliases (ALIASES). A path names `x.luau` or `x/init.luau`;
+    both existing is an error. A module of a game outside the project may reach only its own folder and
+    the aliases; other modules may reach the project (and the game folder, for the UI adapter).
     """
-    where = "%s:%d" % (_rel(from_path, root), line)
+    layout = _layout(root)
+    shown = layout.show(from_path)
+
+    def fail(message):
+        return located('require("%s")%s' % (spec, message), os.path.abspath(from_path), line, shown)
+
+    if spec.startswith("@") and spec[1:] in ALIASES:
+        target = os.path.join(layout.root, ALIASES[spec[1:]])
+        if not os.path.isfile(target):
+            raise fail(": the engine module %s is missing" % _rel(target, layout.root))
+        return os.path.abspath(target)
     is_init = os.path.basename(from_path) == "init.luau"
     module_dir = os.path.dirname(from_path)
     if spec.startswith("@self/"):
         if not is_init:
-            raise BuildError('%s: require("%s"): @self works only in init.luau; use "./"' % (where, spec))
+            raise fail(': @self works only in init.luau; use "./"')
         base, rest = module_dir, spec[len("@self/"):]
     elif spec.startswith("./") or spec.startswith("../"):
         base, rest = (os.path.dirname(module_dir) if is_init else module_dir), spec
+    elif spec.startswith("@"):
+        raise fail(" names an unknown alias; the engine is %s" % " or ".join('"@%s"' % a for a in ALIASES))
     else:
-        raise BuildError('%s: require("%s") is not a relative path; write "./%s" or "../..." '
-                         "(Tern's stem lookup is never used from source)" % (where, spec, spec))
-    target = os.path.normpath(os.path.join(base, rest))
-    root_abs = os.path.abspath(root)
-    if os.path.commonpath([root_abs, os.path.abspath(target)]) != root_abs:
-        raise BuildError('%s: require("%s") leaves the project folder' % (where, spec))
+        raise fail(' is not a relative path; write "./%s" or "../..." '
+                   "(Tern's stem lookup is never used from source)" % spec)
+    target = os.path.abspath(os.path.normpath(os.path.join(base, rest)))
+    if layout.in_game(from_path):
+        if not _inside(target, layout.game):
+            raise fail(' leaves the game folder (the engine is "@plunge")')
+    elif not _inside(target, layout.root) and not layout.in_game(target):
+        raise fail(" leaves the project folder")
     found = [p for p in (target + ".luau", os.path.join(target, "init.luau")) if os.path.isfile(p)]
     if not found:
-        raise BuildError('%s: require("%s"): no module at %s.luau or %s/init.luau'
-                         % (where, spec, _rel(target, root), _rel(target, root)))
+        raise fail(": no module at %s.luau or %s/init.luau" % (layout.show(target), layout.show(target)))
     if len(found) > 1:
-        raise BuildError('%s: require("%s") is ambiguous: both %s and %s exist'
-                         % (where, spec, _rel(found[0], root), _rel(found[1], root)))
+        raise fail(" is ambiguous: both %s and %s exist" % (layout.show(found[0]), layout.show(found[1])))
     return os.path.abspath(found[0])
 
 
@@ -105,7 +174,9 @@ def _read(path):
 
 def collect(entries, root, overrides=None, strip=True):
     """Load every module reachable from `entries` (file paths). Returns {key: Module} in DFS
-    post-order (dependencies first). `overrides` maps absolute file paths to replacement source."""
+    post-order (dependencies first). `overrides` maps absolute file paths to replacement source.
+    `root` is the project folder or a Layout."""
+    layout = _layout(root)
     overrides = {os.path.abspath(k): v for k, v in (overrides or {}).items()}
     modules = {}
     order = []
@@ -115,16 +186,19 @@ def collect(entries, root, overrides=None, strip=True):
         path = os.path.abspath(path)
         if path in by_path:
             return by_path[path]
-        key = module_key(path, root)
+        key = module_key(path, layout)
         source = overrides[path] if path in overrides else _read(path)
         m = Module(key, path, source)
         by_path[path] = m
         modules[key] = m
-        rel = _rel(path, root)
-        m.toks = lex(source, rel)
-        m.requires = scan_requires(m.toks, rel)
+        shown = layout.show(path)
+        try:
+            m.toks = lex(source, shown)
+            m.requires = scan_requires(m.toks, shown)
+        except LuauSyntaxError as e:
+            raise _syntax_error(e, path, shown)
         for r in m.requires:
-            target = load(resolve(r.spec, path, root, r.line))
+            target = load(resolve(r.spec, path, layout, r.line))
             m.deps.append((r, target.key))
         replace = {r.index: lua_string(target_key) for r, target_key in m.deps}
         m.body = render(source, m.toks, replace, strip=strip)
@@ -133,10 +207,19 @@ def collect(entries, root, overrides=None, strip=True):
 
     for e in entries:
         if not os.path.isfile(e):
-            raise BuildError("missing entry module %s" % _rel(e, root))
+            raise BuildError("missing entry module %s" % layout.show(e))
         load(e)
     _check_cycles(modules)
     return {m.key: m for m in order}
+
+
+def _syntax_error(e, path, shown):
+    """The lexer's "<shown>:<line>: message" as a located BuildError."""
+    text = str(e)
+    m = re.match(r"^%s:(\d+): (.*)$" % re.escape(shown), text, re.S)
+    if not m:
+        return located(text, path, None, shown)
+    return located(m.group(2), path, int(m.group(1)), shown)
 
 
 def _check_cycles(modules):
@@ -309,9 +392,11 @@ def _size(text):
 def bundle(entry, root, overrides=None, strip=True, chunk_bytes=DEFAULT_CHUNK_BYTES, max_chunks=MAX_CHUNKS,
            staged=False):
     """Bundle everything `entry` (a file path) requires into ui.luau plus plunge_b<N>.luau modules.
-    With `staged`, the entry must return a pane program (see the module docstring)."""
-    modules = collect([entry], root, overrides, strip)
-    entry_key = module_key(os.path.abspath(entry), root)
+    `root` is the project folder or a Layout (for a game outside it). With `staged`, the entry must return
+    a pane program (see the module docstring)."""
+    layout = _layout(root)
+    modules = collect([entry], layout, overrides, strip)
+    entry_key = module_key(os.path.abspath(entry), layout)
     startup = startup_set(modules, [entry_key])
     ordered = [m for m in modules.values() if m.key in startup] + \
               [m for m in modules.values() if m.key not in startup]

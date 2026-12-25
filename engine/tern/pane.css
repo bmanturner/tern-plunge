@@ -239,3 +239,17 @@
 	text-shadow: none;
 	white-space: pre;
 }
+
+/* Auto-pause: a "paused" pill in the middle of the game box while the pane has no focus (the stage's
+   data-paused is "auto"; a pause the game made itself shows its own UI). Hint-pill ink for legibility. */
+.pl-paused {
+	display: none;
+	position: absolute;
+	inset: 0;
+	z-index: 100001;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+}
+.pl-root[data-paused="auto"] .pl-paused { display: flex; }
+.pl-paused > .pl-pill { background: rgb(10 8 16 / 78%); }
