@@ -18,12 +18,17 @@ Prints (values illustrative):
 ## Running
 
 - `python3 tools/play.py <game> "<command>; <command>; …" [more strings…] [--no-gen]`: `<game>` is a
-  folder name under `games/`, a game folder or a module path. It regenerates the game's data modules
-  first (`tools/build.py --gen <game>`), splits the strings on `;` (not inside JSON), reads files for
+  folder name under `games/`, a game folder or a module path. The game folder may be anywhere: a user's
+  game outside the repository (for example `python3 tools/play.py ~/Plunge/moon-miner "press right;
+  steps 30; snapshot @alien.x"`) runs as long as its `.luaurc` gives it the `@plunge` alias (`plunge`
+  writes one); its start line's `game` is then the absolute module path. It regenerates the game's data
+  modules first (`tools/build.py --gen <game>`), splits the strings on `;` (not inside JSON), reads files for
   `replay <file>` and writes files for `recording <file>`. Exit status is non-zero when a command fails.
 - `luau tools/play.luau -a <game> "<command>" "<command>" …` from the repo root: the same without
   Python, one command per argument (the `luau` CLI has no files or stdin, so `replay` takes inline JSON
-  and `recording` prints the data). The game path is relative to the repo root.
+  and `recording` prints the data). The game path is relative to the repo root. Luau's relative requires
+  cannot climb to the filesystem root, so for a game outside the repository `play.py` writes a one-line
+  loader under `out/play/` (removed afterwards) whose `.luaurc` aliases the game's folder.
 
 Every line has `cmd`, `tick` (steps run) and `scene` (the top scene) after the command. The first line
 (`cmd = "start"`) lists the scenes, actions, size and seed. A failing command prints
