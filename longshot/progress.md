@@ -5,13 +5,13 @@ A fresh session resumes from this file, `brief.md`, `checklist.md` and the contr
 
 ## Status
 
-Cycles 1–4 done (2026-12-24 ~20:15). Everything but criterion 4 is met and verified. Cycle 5 (live) is
+Cycles 1–4 done (2026-12-24 ~19:45). Everything but criterion 4 is met and verified. Cycle 5 (live) is
 waiting: `tools/live/when_idle.sh launcher Plunge launcher 86400` runs as service `live-wait` (log
-`out/fire/live-1.log`, pid in `out/fire/live-1.pid`); the gate was closed (screen locked) at 20:10. It waits
+`out/fire/live-1.log`, pid in `out/fire/live-1.pid`); started 2026-12-24 19:42 with the gate closed (screen locked). It waits
 up to 24 h for unlocked + idle ≥ 5 min, then runs one session. **A resumed session:** check
 `out/live/sessions.log` and `out/live/<run>/report.json`; if no waiter runs and no session succeeded, start
-the waiter again (same command, `nohup … &`) until 24 h after 2026-12-24 20:10, then report criterion 4 as
-a planned wait. Agent-prompt round 2 (snake game) is the only other thing in flight.
+the waiter again (same command, `nohup … &`) until 2026-12-25 19:42, then report criterion 4 as
+a planned wait. Agent-prompt round 2 (snake game) passed; fresh clone from HEAD passed again (a8bd46f).
 
 Criteria ledger:
 1. CLI: done (27 unit tests; `--help` lists all).
