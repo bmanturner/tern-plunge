@@ -76,6 +76,24 @@ class Names(unittest.TestCase):
         self.assertIsNone(builder.parse_analyze("./a.luau(1,1): LocalUnused: x\n", "/g/moon"))
 
 
+class Links(unittest.TestCase):
+    def test_a_link_counts_for_a_folder_only_when_its_target_is_that_folder(self):
+        from plunge_cli.games import Tern
+        pdir = tempfile.mkdtemp(prefix="plunge-links-")
+        self.addCleanup(shutil.rmtree, pdir, True)
+        tern = Tern.__new__(Tern)
+        tern._ids, tern._dir = {"plunge-a", "plunge-b", "plunge-c"}, pdir
+        with open(os.path.join(pdir, "plunge-a.path"), "w") as f:
+            f.write("/games/a/.plunge/build\n")
+        with open(os.path.join(pdir, "plunge-b.path"), "w") as f:
+            f.write("/elsewhere\n")
+        self.assertTrue(tern.linked("plunge-a", "/games/a/.plunge/build"))
+        self.assertFalse(tern.linked("plunge-b", "/games/b/.plunge/build"))
+        self.assertFalse(tern.linked("plunge-c", "/games/c/.plunge/build"))  # no readable target: not a match
+        self.assertTrue(tern.linked("plunge-c"))  # but it is linked
+        self.assertFalse(tern.linked("plunge-d", "/games/d/.plunge/build"))
+
+
 class Sandboxed(unittest.TestCase):
     """Each test gets its own sandbox root; bin/plunge runs with the sandbox environment."""
 
@@ -367,6 +385,26 @@ class Play(Sandboxed):
             f.write("\n".join(lines) + "\n")
         _rc, out, _err = self.plunge("play", "box", "--detach")
         self.assertRegex(out, r"Box didn't build: main\.luau:5: .+\(fix it and save\)\nWatching Box")
+
+    def test_stop_barrier_refuses_new_and_play_and_ends_watchers_before_any_link(self):
+        game_dir = self.fixture()
+        pid = self.plunge_json("play", game_dir, "--detach")["watcher"]["pid"]
+        self.assertTrue(wait_for(lambda: "plunge-box" in self.tern_ids()))
+        barrier = os.path.join(self.env["PLUNGE_HOME"], "stop-all")
+        open(barrier, "w").close()
+        self.assertTrue(wait_for(lambda: not _alive(pid), timeout=5), "watcher outlived the barrier")
+        subprocess.run([sandbox.find_tool("tern"), "plugin", "unlink", "plunge-box"], env=self.env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for args in (("play", game_dir, "--detach"), ("play", game_dir, "--once"), ("new", "Rock Hop")):
+            body = self.plunge_json(*args, code=1)
+            self.assertEqual(body["error"]["code"], "stopped", args)
+        self.assertNotIn("plunge-box", self.tern_ids())
+        self.assertFalse(os.path.exists(os.path.join(game_dir, ".plunge", "watch.pid")))
+        self.assertFalse(os.path.exists(os.path.join(self.env["PLUNGE_GAMES_DIR"], "rock-hop")))
+        self.assertEqual(self.plunge_json("stop", "--all")["ok"], True)  # stop still works
+        os.remove(barrier)
+        self.plunge_json("play", game_dir, "--once")
+        self.assertIn("plunge-box", self.tern_ids())
 
     def test_detached_watcher_exits_when_unlinked(self):
         game_dir = self.fixture()

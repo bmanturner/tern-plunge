@@ -97,6 +97,7 @@ class World:
         self.extra_local_pane = False  # a third local pane shows up in our window with the block
         self.shell_vanishes = False  # our shell's tab is gone once the block opens
         self.prompt_before_close = False  # a prompt line lands after the last check, before the closes
+        self.user_sessions = [USER_SESSION]  # what the default window lists besides what we left detached
         self._armed = False
         self.logf = None
         self.proc = None
@@ -270,7 +271,7 @@ class World:
                 return 0, json.dumps({"sessions": self.ours, "detached": []}), ""
             if self.ls_after_fails and self.proc is not None and not self.alive:
                 return 1, "", "daemon gone"
-            return 0, json.dumps({"sessions": [USER_SESSION], "detached": self.detached}), ""
+            return 0, json.dumps({"sessions": self.user_sessions, "detached": self.detached}), ""
         if cmd[1] == "inspect":
             clients = [{"kind": "window", "window": "", "conn": 1}, {"kind": "cli", "window": "", "conn": 50}]
             if self.alive:
@@ -744,12 +745,29 @@ class LiveTest(unittest.TestCase):
     def test_quota_is_enforced_and_reserved_per_session(self):
         os.makedirs(self.live_dir)
         with open(os.path.join(self.live_dir, "quota.json"), "w") as f:
-            json.dump({"max": 20, "used": 19, "sessions": []}, f)
+            json.dump({"max": 8, "used": 7, "sessions": [], "firstJob": {"max": 20, "used": 5}}, f)
         self.assertEqual(self.run_live("--dry-run"), live.EXIT_OK)
-        self.assertEqual(self.quota_used(), 20)
+        self.assertEqual(self.quota_used(), 8)
         calls = len(self.w.calls)
         self.assertEqual(self.run_live("--dry-run"), live.EXIT_QUOTA)
         self.assertEqual(len(self.w.calls), calls)  # nothing ran
+        with open(os.path.join(self.live_dir, "quota.json")) as f:
+            self.assertEqual(json.load(f)["firstJob"], {"max": 20, "used": 5})  # the first job's record is kept
+
+    def test_quota_never_exceeds_8_whatever_the_file_says(self):
+        os.makedirs(self.live_dir)
+        with open(os.path.join(self.live_dir, "quota.json"), "w") as f:
+            json.dump({"max": 20, "used": 8, "sessions": []}, f)
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_QUOTA)
+        self.assertEqual(self.w.calls, [])
+        with open(os.path.join(self.live_dir, "quota.json"), "w") as f:
+            json.dump({"max": 3, "used": 3, "sessions": []}, f)  # a lower max in the file wins
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_QUOTA)
+        with open(os.path.join(self.live_dir, "quota.json"), "w") as f:
+            json.dump({"max": 20, "used": 7, "sessions": []}, f)
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_OK)
+        with open(os.path.join(self.live_dir, "quota.json")) as f:
+            self.assertEqual(json.load(f)["max"], 8)
 
     def test_quota_without_its_file_counts_the_session_log(self):
         os.makedirs(self.live_dir)
@@ -821,6 +839,921 @@ class LiveTest(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             self.run_live("--game", "gallery", "--block", "Plunge Gallery")
         self.assertEqual(self.w.calls, [])
+
+
+REPO_FILES = {
+    "bin/plunge": "#!/usr/bin/env python3\n",
+    "tools/launcher_build.py": "# launcher build\n",
+    "tools/build.py": "# game build\n",
+    "starters/blank/game.json": '{"id": "plunge-{{slug}}", "blocks": [{"id": "game", "title": "{{name}}"}]}\n',
+    "games/dungeon/game.json": '{"id": "plunge-dungeon", "blocks": [{"id": "dungeon", "title": "Plunge Dungeon"}]}\n',
+}
+BLANK_MAIN = ('local play = game:scene("play")\nfunction play.enter(self: plunge.Scene)\n'
+              '\tself.alien = self:spawn("alien", { x = 160, y = 84, scale = 2, sprite = "characters/stand" })\nend\n'
+              'function play.hud(self: plunge.Scene, hud: plunge.Hud)\n'
+              '\thud:text("hello", "Hi from %s! Arrows or WASD move me.", { at = "top" })\nend\n')
+SHELL, LAUNCHER_PANE, DEMO_PANE, GAME_PANE, FILE_PANE, FOREIGN, EXTRA = 102, 104, 105, 106, 107, 199, 150
+MEASURE_REL = "tools/live/measures/launcher.py"
+
+
+class LauncherWorld(World):
+    """The World plus the launcher: a frozen repo copy, the builds, the frozen CLI (`list`, `stop --all`), ids
+    linked by name, the launcher's screens, `over` blocks (the launcher parked under them, back when they
+    close), the New flow (the game, its file block, a watcher) and the watcher's rebuild after an edit."""
+
+    def __init__(self, tmp, data_dir):
+        World.__init__(self, tmp)
+        self.game = "launcher"
+        self.data_dir = data_dir
+        self.links = set()
+        self.link_fail = set()  # ids whose `link` reports a failure (the link still takes effect)
+        self.screen = "home"
+        self.name = ""
+        self.demo_at = self.new_at = None
+        self.over_of = {}  # over block id -> the launcher's block dict parked under it
+        self.games_dir = None
+        self.main = None
+        self.slug = None
+        self.x = 160.0
+        self.down_at = None
+        self.rebuilt = False
+        self.watchers = {}  # pid -> command line
+        self.plunge_calls = []  # (args, env)
+        self.builds = []  # script paths of the builds
+        self.drop_setting = None  # a settings key the fake launcher build leaves out
+        self.foreign_with_game = False  # a pane that is not ours shows up beside the new game
+        self.reset_on_reload = False  # the reload restarts the game (the alien back at the spawn)
+        self.idle_after_demo = None  # the user comes back once the demo is open
+        self.watcher_mode = "obeys"  # 'obeys' (plunge stop), 'sigterm' (only a signal), 'immortal'
+        self.listed = None  # a git listing override
+        self.frozen = None
+        self.late_parent = None  # 'obeys-barrier' or 'ignores-barrier': a `play --detach` still running at cleanup
+        self.relinked = False
+        self.file_title_only = False  # the file block lists only its title (state names the path)
+        self.raisers = []  # (predicate(cmd), exception): commands that raise instead of answering
+        self.back_at_close = None  # the user comes back during the listing after this many `tern close`
+        self.closes_seen = 0
+        self.foreign_link = None  # (id, target): a link someone else makes during the session
+        self.after_launch = None  # a hook run when our window starts
+        self.relink_once = False  # the game gets linked again after our first unlinks
+        self.parent_relinked = False
+        self.args_seq = {}  # pid -> successive `ps` answers (the last one sticks)
+        self.ps_fails = set()  # pids `ps` cannot inspect (an error, not "no such process")
+        self.placement = "beside"  # what the launcher reports about the file block once the game closes
+        self.retarget = {}  # id -> link target written instead of the real one (someone else's link)
+        self.stage_unfocused_after_demo = False  # back from under the demo, the stage never takes keyboard focus
+        self.unlinked_once = False
+
+    # -- builds and the frozen CLI
+    def _git(self, cmd):
+        root = cmd[2]
+        files = self.listed if self.listed is not None else sorted(REPO_FILES) + [MEASURE_REL]
+        return 0, "".join(f + "\0" for f in files if os.path.exists(os.path.join(root, f))), ""
+
+    def _launcher_build(self, cmd):
+        self.builds.append(cmd[1])
+        self.frozen = os.path.dirname(os.path.dirname(cmd[1]))
+        out = cmd[cmd.index("--out") + 1]
+        with open(cmd[cmd.index("--settings") + 1][1:]) as f:
+            settings = json.load(f)
+        self.games_dir = settings["gamesDir"]
+        os.makedirs(out)
+        with open(os.path.join(out, "plugin.toml"), "w") as f:
+            f.write('# Generated by tools/launcher_build.py\nschema = 1\nid = "%s"\n\n[[blocks]]\nid = "launcher"\n'
+                    'title = "Plunge"\n' % cmd[cmd.index("--id") + 1])
+        rows = "".join("\t%s = %s,\n" % (k, "true" if v is True else live.luau_str(v))
+                       for k, v in sorted(settings.items()) if k != self.drop_setting)
+        with open(os.path.join(out, "settings.luau"), "w") as f:
+            f.write("--!strict\nreturn {\n%s}\n" % rows)
+        return 0, '{"ok": true}\n', ""
+
+    def _demo_build(self, cmd):
+        self.builds.append(cmd[1])
+        out = cmd[cmd.index("--out") + 1]
+        os.makedirs(out)
+        with open(os.path.join(out, "plugin.toml"), "w") as f:
+            f.write('id = "%s"\n\n[[blocks]]\nid = "dungeon"\ntitle = "Plunge Dungeon"\n' % cmd[cmd.index("--id") + 1])
+        if self.helper_gain:
+            os.makedirs(os.path.join(out, "bin"))
+            open(os.path.join(out, "bin", "plunge-helper"), "w").close()
+            with open(os.path.join(out, "host.luau"), "w") as f:
+                f.write('local A = { "--max-gain", "%s" } -- plunge:helper\n' % self.helper_gain)
+        return 0, "", ""
+
+    def _plunge(self, args, env):
+        self.plunge_calls.append((tuple(args), env))
+        if args[0] == "list":
+            demos = [{"demo": "dungeon", "kind": "plunge-dev-dungeon.dungeon", "linked": "plunge-dev-dungeon" in self.links}]
+            return 0, json.dumps({"ok": True, "gamesDir": env["PLUNGE_GAMES_DIR"], "games": [], "demos": demos}) + "\n", ""
+        if args[:2] == ["stop", "--all"]:
+            # like the real one: ends the watchers, unlinks every game linked to its build and every demo id
+            # linked to <home>/builds/<id>, attempted by this session or not
+            self.watchers = {p: c for p, c in self.watchers.items() if " _watch " not in c}
+            builds = os.path.join(env["PLUNGE_HOME"], "builds")
+            targets = {"plunge-dev-%s" % d: os.path.join(builds, "plunge-dev-%s" % d)
+                       for d in ("dungeon", "platformer", "gallery")}
+            if self.slug:
+                targets["plunge-dev-" + self.slug] = os.path.join(self.games_dir, self.slug, ".plunge", "build")
+            for pid, target in targets.items():
+                path = os.path.join(self.plugins, pid + ".path")
+                if pid in self.links and os.path.exists(path) and open(path).read().strip() == target:
+                    self._unlink(pid)
+            return 0, '{"ok": true}\n', ""
+        raise AssertionError("unexpected plunge %r" % (args,))
+
+    def kill(self, pid, sig):
+        self.calls.append(("kill-pid", pid, int(sig)))
+        if pid not in self.watchers:
+            raise ProcessLookupError(pid)
+        if self.watcher_mode != "immortal":
+            del self.watchers[pid]
+
+    # -- links by id
+    def _link(self, path):
+        with open(os.path.join(path, "plugin.toml")) as f:
+            pid = re.search(r'(?m)^id = "([^"]*)"', f.read()).group(1)
+        self.links.add(pid)
+        with open(os.path.join(self.plugins, pid + ".path"), "w") as f:
+            f.write(self.retarget.get(pid, path) + "\n")
+        os.makedirs(os.path.join(self.data_dir, pid), exist_ok=True)  # Tern makes its data folder
+        if pid in self.link_fail:
+            return 124, "", "timed out"
+        return 0, "linked %s 0.1.0 \u2192 %s\n" % (pid, path), ""
+
+    def _unlink(self, pid):
+        if pid not in self.links:
+            return 1, "", "tern plugin: no plugin %s" % pid
+        self.links.discard(pid)
+        os.remove(os.path.join(self.plugins, pid + ".path"))
+        return 0, "unlinked %s\n" % pid, ""
+
+    # -- panes
+    def _tab_of(self, pane):
+        for s in self.ours:
+            for t in s["tabs"]:
+                if any(b["id"] == pane for b in t["blocks"]):
+                    return s, t
+        return None, None
+
+    def _open_block(self):
+        self.ours[0]["tabs"].append({"id": 103, "shown": True, "blocks": [
+            {"id": LAUNCHER_PANE, "program": "plunge-dev.launcher", "title": "Plunge", "focused": True}]})
+        if self.extra_local_pane:
+            self.ours[0]["tabs"][0]["blocks"].append({"id": EXTRA, "cwd": "/somewhere", "program": "/bin/zsh"})
+        self.focused = LAUNCHER_PANE
+        if self.idle_after_open is not None:
+            self.idle = self.idle_after_open
+
+    def _over(self, block):
+        s, t = self._tab_of(LAUNCHER_PANE)
+        i = [b["id"] for b in t["blocks"]].index(LAUNCHER_PANE)
+        launcher = t["blocks"][i]
+        t["blocks"][i] = block
+        s["parked"].append(launcher)
+        self.over_of[block["id"]] = launcher
+        self.focused = block["id"]
+
+    def _close(self, pane):
+        launcher = self.over_of.pop(pane, None)
+        if launcher is None:
+            World._close(self, pane)
+            return
+        s, t = self._tab_of(pane)
+        t["blocks"] = [launcher if b["id"] == pane else b for b in t["blocks"]]
+        s["parked"].remove(launcher)
+        if self.focused == pane:
+            self.focused = LAUNCHER_PANE
+
+    def _state(self):
+        d = World._state(self)
+        _, t = self._tab_of(self.focused)
+        d["panes"] = [{"id": b["id"], "cols": 80, "rows": 24} for b in (t["blocks"] if t else [])]
+        d["file_blocks"] = [{"path": self.main}] if self._tab_of(FILE_PANE)[1] else []
+        return d
+
+    # -- the launcher and the game
+    def v(self):
+        return {"home": "home:dungeon", "starter": "starter:blank"}.get(self.screen, "name:" + self.name)
+
+    def launch(self, cmd, log_path, env):
+        p = World.launch(self, cmd, log_path, env)
+        if self.after_launch:
+            self.after_launch()
+        return p
+
+    def _tree(self, selector):
+        if selector == ".pl-pill":
+            if self.focused != GAME_PANE:
+                return 0, '{"ok":true,"count":0,"nodes":[]}', ""
+            text = ("LIVE-%s x=%d y=84" % (self.slug, int(self.x)) if self.rebuilt
+                    else "Hi from %s! Arrows or WASD move me." % self.slug)
+            return 0, json.dumps({"ok": True, "nodes": [{"class": "pl-pill", "text": text}]}), ""
+        ok = False
+        m = re.match(r"^\.lc-root\[data-([\w-]+)(\^?)='([^']*)'\]$", selector)
+        if m and self.focused == LAUNCHER_PANE:
+            attr, prefix, val = m.groups()
+            cur = {"loaded": "1", "listed-fresh": "1", "v": self.v(),
+                   "placement": self.placement if self.slug else ""}.get(attr)
+            ok = cur is not None and (cur.startswith(val) if prefix else cur == val)
+        elif selector == ".lc-root:focus":
+            ok = self.focused == LAUNCHER_PANE and not (self.stage_unfocused_after_demo and DEMO_PANE not in self.over_of
+                                                         and any(c[:2] == ("tern", "close") for c in self.calls))
+        elif selector == ".pl-root[data-loaded='1']":
+            ok = self.focused in (DEMO_PANE, GAME_PANE)
+        return 0, json.dumps({"ok": True, "count": int(ok), "nodes": [{"tag": "div"}] if ok else []}), ""
+
+    def _input(self, verb, arg):
+        if self.focused == LAUNCHER_PANE:
+            if verb == "key" and arg == "n" and self.screen == "home":
+                self.screen = "starter"
+            elif verb == "key" and arg == "Enter":
+                if self.screen == "home":
+                    self.demo_at = self.t + 1
+                elif self.screen == "starter":
+                    self.screen = "name"
+                elif self.screen == "name":
+                    self.new_at = self.t + 3
+            elif verb == "type" and self.screen == "name":
+                self.name = arg.strip('"')
+        elif self.focused == GAME_PANE and arg == "ArrowRight":
+            if verb == "keydown":
+                self.down_at = self.t
+            elif verb == "keyup" and self.down_at is not None:
+                self.x = min(296.0, self.x + 90 * (self.t - self.down_at))
+                self.down_at = None
+
+    def _new_game(self):
+        self.slug = self.name
+        gdir = os.path.join(self.games_dir, self.slug)
+        os.makedirs(os.path.join(gdir, ".plunge", "build"))
+        self.main = os.path.join(gdir, "main.luau")
+        with open(self.main, "w") as f:
+            f.write(BLANK_MAIN % self.slug)
+        with open(os.path.join(gdir, ".plunge", "state.json"), "w") as f:
+            json.dump({"status": "ok", "builtAt": 1.0, "id": "plunge-dev-" + self.slug, "error": None}, f)
+        plunge = os.path.join(self.frozen, "bin", "plunge")
+        self.watchers[4242] = "%s %s _watch %s" % (sys.executable, plunge, gdir)
+        if self.late_parent:
+            self.watchers[5151] = "%s %s play %s --detach --no-open --json" % (sys.executable, plunge, gdir)
+        if self.foreign_link:
+            fid, target = self.foreign_link
+            os.makedirs(target, exist_ok=True)
+            with open(os.path.join(target, "plugin.toml"), "w") as f:
+                f.write('id = "%s"\n' % fid)
+            self._link(target)
+        with open(os.path.join(gdir, ".plunge", "watch.pid"), "w") as f:
+            f.write("4242\n")
+        with open(os.path.join(gdir, ".plunge", "build", "plugin.toml"), "w") as f:
+            f.write('id = "plunge-dev-%s"\n' % self.slug)
+        self._link(os.path.join(gdir, ".plunge", "build"))
+        self._over({"id": GAME_PANE, "program": "plunge-dev-%s.game" % self.slug, "title": self.slug})
+        _, t = self._tab_of(GAME_PANE)
+        t["blocks"].append({"id": FILE_PANE, "title": "main.luau"} if self.file_title_only
+                           else {"id": FILE_PANE, "path": self.main, "title": "main.luau"})
+        if self.foreign_with_game:
+            t["blocks"].append({"id": FOREIGN, "cwd": "/elsewhere", "program": "/bin/zsh"})
+        self.focused = FILE_PANE
+
+    def _tick(self):
+        if self.demo_at is not None and self.t >= self.demo_at:
+            self.demo_at = None
+            self._over({"id": DEMO_PANE, "program": "plunge-dev-dungeon.dungeon", "title": "Plunge Dungeon"})
+            if self.idle_after_demo is not None:
+                self.idle = self.idle_after_demo
+        if self.new_at is not None and self.t >= self.new_at:
+            self.new_at = None
+            self._new_game()
+        if self.main and not self.rebuilt and os.path.exists(self.main):
+            with open(self.main) as f:
+                edited = "LIVE-" in f.read()
+            if edited:
+                self.rebuilt = True
+                with open(os.path.join(os.path.dirname(self.main), ".plunge", "state.json"), "w") as f:
+                    json.dump({"status": "ok", "builtAt": 2.0, "id": "plunge-dev-" + self.slug, "error": None}, f)
+                if self.reset_on_reload:
+                    self.x = 160.0
+        if 5151 in self.watchers and not self.alive and self.late_parent == "obeys-barrier":
+            # the late `play --detach`: with the barrier up it refuses and exits; without it, it links again
+            run = os.path.dirname(os.path.dirname(os.path.dirname(self.main)))
+            del self.watchers[5151]
+            if not os.path.exists(os.path.join(run, "plunge-home", "stop-all")):
+                self.parent_relinked = True
+                self._link(os.path.join(os.path.dirname(self.main), ".plunge", "build"))
+                self.watchers[4243] = "%s %s _watch %s" % (sys.executable, os.path.join(self.frozen, "bin", "plunge"),
+                                                          os.path.dirname(self.main))
+        if self.games_dir and self.watcher_mode == "obeys" and os.path.exists(
+                os.path.join(os.path.dirname(self.games_dir), "plunge-home", "stop-all")):
+            # watchers of the frozen CLI exit at their next poll once the barrier is up
+            self.watchers = {p: c for p, c in self.watchers.items() if " _watch " not in c}
+
+        if self.relink_once and not self.relinked and self.unlinked_once and self.slug and not self.alive \
+                and "plunge-dev-" + self.slug not in self.links:
+            self.relinked = True  # something relinks the game once our first unlinks went through
+            self._link(os.path.join(os.path.dirname(self.main), ".plunge", "build"))
+
+    def sleep(self, s):
+        World.sleep(self, s)
+        self._tick()
+
+    def sh(self, cmd, timeout=30, env=None):
+        self._tick()
+        for pred, exc in self.raisers:
+            if pred(cmd):
+                self.calls.append(("raised",) + tuple(cmd))
+                raise exc
+        if cmd[:2] == ["tern", "close"]:
+            self.closes_seen += 1
+        if cmd[:3] == ["tern", "plugin", "unlink"]:
+            self.unlinked_once = True
+        if cmd[:2] == ["tern", "ls"] and "--window" in cmd and self.back_at_close is not None \
+                and self.closes_seen >= self.back_at_close:
+            self.idle = 10.0
+        if cmd[0] == "git":
+            self.calls.append(tuple(cmd))
+            return self._git(cmd)
+        if cmd[0] == sys.executable and cmd[1] != "-c":
+            self.calls.append(tuple(cmd))
+            script = os.path.basename(cmd[1])
+            if script == "launcher_build.py":
+                return self._launcher_build(cmd)
+            if script == "build.py":
+                return self._demo_build(cmd)
+            return self._plunge(list(cmd[2:]), env)
+        if cmd[:2] == ["pgrep", "-f"] and cmd[2].endswith(os.path.join("bin", "plunge")):
+            self.calls.append(tuple(cmd))
+            pids = [p for p, c in self.watchers.items() if cmd[2] in c]
+            return (0 if pids else 1), "".join("%d\n" % p for p in pids), ""
+        if cmd[0] == "ps":
+            self.calls.append(tuple(cmd))
+            pid = int(cmd[2])
+            if pid in self.ps_fails:
+                return 2, "", "ps: kvm_getprocs: Operation not permitted\n"
+            if self.args_seq.get(pid):
+                seq = self.args_seq[pid]
+                return 0, (seq.pop(0) if len(seq) > 1 else seq[0]) + "\n", ""
+            return (0, self.watchers[pid] + "\n", "") if pid in self.watchers else (1, "", "")
+        if cmd[:2] == ["tern", "plugin"] and cmd[2] in ("list", "link", "unlink"):
+            self.calls.append(tuple(cmd))
+            if cmd[2] == "list":
+                return 0, json.dumps({"plugins": [{"id": i} for i in sorted(self.links)], "problems": []}), ""
+            return self._link(cmd[3]) if cmd[2] == "link" else self._unlink(cmd[3])
+        if cmd[:2] == ["tern", "focus"]:
+            self.calls.append(tuple(cmd))
+            self.focused = int(cmd[4])
+            return 0, "", ""
+        if cmd[:2] == ["tern", "ctl"] and self.alive and cmd[4] not in self.fail_ctl:
+            if cmd[4] == "tree":
+                self.calls.append(tuple(cmd))
+                return self._tree(" ".join(cmd[5:]))
+            if cmd[4] in ("key", "type", "keydown", "keyup") and not self.palette:
+                self._input(cmd[4], cmd[5])
+        return World.sh(self, cmd, timeout, env)
+
+
+class LauncherSessionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="plunge-live-launcher-")
+        self.root = os.path.join(self.tmp, "root")
+        os.makedirs(os.path.join(self.root, "tools", "live", "measures"))
+        shutil.copy(os.path.join(HERE, "measures", "launcher.py"), os.path.join(self.root, "tools", "live", "measures"))
+        for rel, text in REPO_FILES.items():
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write(text)
+        with open(os.path.join(self.root, "untracked-but-ignored.txt"), "w") as f:
+            f.write("not for the frozen copy\n")
+        self.live_dir = os.path.join(self.root, "out", "live")
+        self.data = os.path.join(self.tmp, "plugin-data")
+        for name in ("plunge-dev", "tern-rss"):  # there before the session
+            os.makedirs(os.path.join(self.data, name))
+        self.w = LauncherWorld(self.tmp, self.data)
+        names = ("sh", "launch", "socket_ready", "sleep", "clock", "SOCK_DIR", "TERN_PLUGIN_DATA", "kill")
+        self.saved = {k: getattr(live, k) for k in names}
+        live.sh, live.launch, live.socket_ready = self.w.sh, self.w.launch, self.w.socket_ready
+        live.sleep, live.clock, live.kill = self.w.sleep, self.w.now, self.w.kill
+        live.TERN_PLUGIN_DATA = self.data
+        live.SOCK_DIR = os.path.join(self.tmp, "socks")
+        os.makedirs(live.SOCK_DIR)
+        self.addCleanup(self.restore)
+
+    def restore(self):
+        for k, v in self.saved.items():
+            setattr(live, k, v)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_live(self, *extra):
+        argv = ["--game", "launcher", "--block", "Plunge", "--size", ""] + list(extra)
+        devnull = open(os.devnull, "w")
+        self.addCleanup(devnull.close)
+        old = sys.stdout
+        sys.stdout = devnull
+        try:
+            return live.main(argv, live_dir=self.live_dir, root=self.root)
+        finally:
+            sys.stdout = old
+
+    def report(self):
+        runs = [d for d in os.listdir(self.live_dir) if os.path.isdir(os.path.join(self.live_dir, d))]
+        self.assertEqual(len(runs), 1)
+        with open(os.path.join(self.live_dir, runs[0], "report.json")) as f:
+            return json.load(f)
+
+    def unlinks(self):
+        return [c[3] for c in self.w.calls if c[:3] == ("tern", "plugin", "unlink")]
+
+    def assert_finished_unlinked(self):
+        """Every id the session linked is gone (each by its own exact-target unlink, never `plunge stop`), the
+        watchers are gone, the launcher unlinked last."""
+        self.assertEqual(self.w.links, set())
+        self.assertEqual(os.listdir(self.w.plugins), [])
+        self.assertFalse(any(c[0] == sys.executable and "stop" in c[2:3] for c in self.w.calls))
+        self.assertEqual(self.unlinks()[-1], "plunge-dev")
+        self.assertEqual(self.w.watchers, {})
+
+    def own_closes(self):
+        return [int(c[4]) for c in self.w.closes()]
+
+    # -- the whole session
+
+    def test_both_flows_run_and_only_our_panes_close_by_id(self):
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_OK)
+        r = self.report()
+        self.assertEqual(r["result"], "ok")
+        # the demo and the game closed mid-session; at the end the file, the launcher, then our shell
+        self.assertEqual(self.own_closes(), [DEMO_PANE, GAME_PANE, FILE_PANE, LAUNCHER_PANE, SHELL])
+        self.assertTrue(r["measure_result"]["placement"]["beside"])
+        self.assertEqual({p["pane"]: p["role"] for p in r["own_panes"]},
+                         {SHELL: "shell", LAUNCHER_PANE: "launcher", DEMO_PANE: "demo", GAME_PANE: "game",
+                          FILE_PANE: "file"})
+        files = {p["pane"]: p["ident"] for p in r["own_panes"]}
+        self.assertEqual(files[FILE_PANE], self.w.main)
+        self.assertEqual(files[GAME_PANE], "plunge-dev-%s.game" % self.w.slug)
+        m = r["measure_result"]
+        self.assertEqual(m["demo"]["launcher"], "hidden")
+        self.assertTrue(m["demo"]["back"])
+        self.assertAlmostEqual(m["edit"]["x"], 268, delta=1)  # 160 + 3 holds x 0.4 s x 90 px/s
+        self.assertGreater(m["edit"]["x_after_hold"], m["edit"]["x"])
+        self.assertTrue(m["edit"]["hud_before"][0].startswith("Hi from"))
+        self.assertTrue(re.match(r"^live[0-9a-f]{4}$", self.w.slug))
+        self.assert_finished_unlinked()
+        self.assertEqual(set(self.unlinks()), {"plunge-dev", "plunge-dev-dungeon", "plunge-dev-" + self.w.slug})
+        self.assertEqual(r["facts"]["leftover"], [])
+        self.assertEqual(r["needs_user"], [])
+        # the focus went to the game by id before any arrow key
+        focus = self.w.index(("tern", "focus", "--window", "3", str(GAME_PANE)))
+        first_arrow = min(i for i, c in enumerate(self.w.calls) if c[:2] == ("tern", "ctl") and c[4] == "keydown")
+        self.assertLess(focus, first_arrow)
+
+    def test_frozen_copy_settings_and_builds(self):
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_OK)
+        r = self.report()
+        run = os.path.join(self.live_dir, r["run"])
+        frozen = os.path.join(run, "repo")
+        self.assertTrue(os.path.isfile(os.path.join(frozen, "bin", "plunge")))
+        self.assertFalse(os.path.exists(os.path.join(frozen, "untracked-but-ignored.txt")))
+        self.assertEqual(self.w.builds, [os.path.join(frozen, "tools", "launcher_build.py"),
+                                         os.path.join(frozen, "tools", "build.py")])
+        with open(os.path.join(run, "launcher-settings.json")) as f:
+            settings = json.load(f)
+        self.assertEqual(settings["idBase"], "plunge-dev")
+        self.assertIs(settings["recordCopy"], True)
+        self.assertEqual(settings["plunge"], os.path.join(frozen, "bin", "plunge"))
+        for key in ("plungeHome", "gamesDir"):
+            self.assertTrue(settings[key].startswith(run + os.sep), settings[key])
+            self.assertNotIn(os.path.expanduser("~/Plunge"), settings[key])
+        demo = [c for c in self.w.calls if c[0] == sys.executable and c[1].endswith("build.py")
+                and not c[1].endswith("launcher_build.py")][0]
+        self.assertEqual(demo[demo.index("--max-gain") + 1], "0")
+        self.assertEqual(demo[demo.index("--id") + 1], "plunge-dev-dungeon")
+        self.assertEqual(demo[demo.index("--out") + 1], os.path.join(settings["plungeHome"], "builds", "plunge-dev-dungeon"))
+        for args, env in self.w.plunge_calls:  # the frozen CLI always runs with the session's environment
+            self.assertEqual((env["PLUNGE_HOME"], env["PLUNGE_ID"], env["PLUNGE_GAMES_DIR"]),
+                             (settings["plungeHome"], "plunge-dev", settings["gamesDir"]))
+        links = [c[3] for c in self.w.calls if c[:3] == ("tern", "plugin", "link")]
+        self.assertEqual(links, [os.path.join(settings["plungeHome"], "builds", "plunge-dev-dungeon"),
+                                 os.path.join(run, "pkg")])
+
+    def test_launcher_built_without_a_session_setting_never_links(self):
+        self.w.drop_setting = "recordCopy"
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertIn("recordCopy", self.report()["result"])
+        self.assertFalse(any(c[:3] == ("tern", "plugin", "link") or c[0] == "launch" for c in self.w.calls))
+
+    def test_audible_demo_build_is_refused(self):
+        self.w.helper_gain = "0.2"
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertIn("not capped at gain 0", self.report()["result"])
+        self.assertFalse(any(c[:3] == ("tern", "plugin", "link") for c in self.w.calls))
+
+    # -- the pane gate
+
+    def test_an_unexpected_pane_aborts_and_is_never_closed(self):
+        self.w.foreign_with_game = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("unexpected pane %d" % FOREIGN, r["result"])
+        self.assertNotIn(FOREIGN, self.own_closes())
+        quit_at = self.w.index(("tern", "ctl", "--control", self.w.sock, "quit"))
+        # nothing of the session's own closed while the window ran, except the demo the measure closed itself
+        self.assertEqual([int(c[4]) for c in self.w.calls[:quit_at] if c[:2] == ("tern", "close")], [DEMO_PANE])
+        self.assertEqual(self.own_closes()[1:], [FILE_PANE, GAME_PANE, LAUNCHER_PANE, SHELL])
+        self.assertEqual(self.w.ctl_verbs()[self.w.ctl_verbs().index("quit"):], ["quit"])
+        self.assert_finished_unlinked()
+
+    def test_pane_gate_rejects_unknown_local_panes(self):
+        s = live.Session.__new__(live.Session)
+        s.own = [{"pane": 1, "role": "shell", "session": 9, "tab": 8, "kind": "shell", "ident": "/run", "closed": False},
+                 {"pane": 2, "role": "launcher", "session": 9, "tab": 7, "kind": "block", "ident": "plunge-dev.launcher",
+                  "closed": False}]
+        s.base_hidden, s.window, s.block_ident = set(), "3", "plunge-dev.launcher"
+        s.log = lambda *a, **k: None
+        tabs = [{"id": 8, "blocks": [{"id": 1, "cwd": "/run"}]},
+                {"id": 7, "blocks": [{"id": 2, "program": "plunge-dev.launcher"}]}]
+        listing = {"sessions": [{"id": 9, "tabs": tabs, "parked": []}]}
+        s.listing = lambda: json.loads(json.dumps(listing))
+        s.pane_gate([1, 2])  # exactly ours
+        tabs[1]["blocks"].append({"id": 5, "program": "/bin/zsh"})
+        with self.assertRaisesRegex(live.Stop, "not exactly our verified panes"):
+            s.pane_gate([1, 2])
+        tabs[1]["blocks"].pop()
+        listing["sessions"][0]["parked"].append({"id": 6, "program": "/bin/zsh"})
+        with self.assertRaisesRegex(live.Stop, "unknown local panes \\[6\\] hidden"):
+            s.pane_gate([1, 2])
+        listing["sessions"][0]["parked"] = [{"id": 2 ** 44 + 6, "program": "/bin/zsh"}]  # remote: not ours to judge
+        tabs[1]["blocks"][0]["program"] = "plunge-dev-other.launcher"
+        with self.assertRaisesRegex(live.Stop, "no longer verifiably ours"):
+            s.pane_gate([1, 2])
+
+    # -- abort paths unlink every id and stop the watchers
+
+    def test_abort_after_the_game_opened_unlinks_every_id(self):
+        self.w.reset_on_reload = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("did not survive", r["result"])
+        self.assert_finished_unlinked()
+        self.assertEqual(r["facts"]["processes_after"], {"signalled": [], "left": [], "ambiguous": [], "unresolved": []})
+        self.assertTrue(os.path.isfile(os.path.join(self.live_dir, r["run"], "plunge-home", "stop-all")))
+        self.assertEqual(self.own_closes()[1:], [FILE_PANE, GAME_PANE, LAUNCHER_PANE, SHELL])  # after the exit
+        self.assertEqual(r["facts"]["leftover"], [])
+
+    def test_user_back_while_the_demo_is_open_aborts_and_unlinks(self):
+        self.w.idle_after_demo = 20.0
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("user back", r["result"])
+        self.assertEqual(self.own_closes(), [DEMO_PANE, LAUNCHER_PANE, SHELL])  # all after the exit
+        quit_at = self.w.index(("tern", "ctl", "--control", self.w.sock, "quit"))
+        self.assertLess(quit_at, self.w.index(self.w.closes()[0]))
+        self.assert_finished_unlinked()
+        self.assertEqual(set(self.unlinks()), {"plunge-dev", "plunge-dev-dungeon"})
+
+    def test_failed_launcher_link_still_unlinks_the_demo(self):
+        self.w.link_fail = {"plunge-dev"}
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertFalse(any(c[0] == "launch" for c in self.w.calls))
+        self.assert_finished_unlinked()
+        self.assertEqual(set(self.unlinks()), {"plunge-dev", "plunge-dev-dungeon"})
+
+    def test_existing_dev_link_aborts_before_linking_or_counting(self):
+        for existing in ("plunge-dev-dungeon", "plunge-dev-old-game", "plunge-dev"):
+            with self.subTest(existing=existing):
+                self.setUp()
+                open(os.path.join(self.w.plugins, existing + ".path"), "w").close()
+                self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+                self.assertIn("already linked", self.report()["result"])
+                self.assertFalse(any(c[:3] in (("tern", "plugin", "link"), ("tern", "plugin", "unlink"))
+                                     for c in self.w.calls))
+                self.assertFalse(os.path.exists(os.path.join(self.live_dir, "quota.json")))
+
+    def test_a_games_folder_pinned_in_the_launchers_data_aborts(self):
+        with open(os.path.join(self.data, "plunge-dev", "kv.json"), "w") as f:
+            json.dump({"gamesDir": "/Users/someone/Plunge"}, f)
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertIn("pins a games folder", self.report()["result"])
+        self.assertFalse(any(c[:3] == ("tern", "plugin", "link") for c in self.w.calls))
+
+    def test_watchers_that_outlive_plunge_stop_are_signalled_by_pid(self):
+        self.w.watcher_mode = "sigterm"
+        self.w.reset_on_reload = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        self.assertIn(("kill-pid", 4242, 15), self.w.calls)
+        self.assertEqual(self.w.watchers, {})
+        self.assertEqual(self.report()["facts"]["processes"]["left"], [])
+
+    def test_a_watcher_that_will_not_stop_needs_the_user(self):
+        self.w.watcher_mode = "immortal"
+        self.w.reset_on_reload = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn(("kill-pid", 4242, 9), self.w.calls)
+        self.assertIn("watchers still running: 4242", r["needs_user"])
+        self.assertIn("Needs the user", r["progress_line"])
+
+    # -- plugin data
+
+    def test_only_plugin_data_folders_the_session_created_are_removed(self):
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_OK)
+        r = self.report()
+        self.assertEqual(sorted(r["facts"]["plugin_data_removed"]["removed"]), sorted(["plunge-dev-dungeon",
+                                                                             "plunge-dev-" + self.w.slug]))
+        self.assertEqual(sorted(os.listdir(self.data)), ["plunge-dev", "tern-rss"])
+
+    # -- audit 1: barrier, owned ids only, file identity, early recording, last-moment gates, frozen measure,
+    #    independent cleanup stages, before/after ids
+
+    def test_barrier_comes_first_and_a_late_play_cannot_relink(self):
+        self.w.late_parent = "obeys-barrier"
+        self.w.reset_on_reload = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        barrier_step = [s["step"] for s in r["steps"]].index("barrier")
+        quit_step = [s["step"] for s in r["steps"]].index("quit")
+        self.assertLess(barrier_step, quit_step)
+        self.assertFalse(self.w.parent_relinked)  # the late `play` met the barrier and linked nothing
+        self.assertEqual(self.w.links, set())
+        self.assertNotIn(4243, self.w.watchers)
+        self.assert_finished_unlinked()
+
+    def test_a_play_process_that_ignores_the_barrier_is_stopped_by_its_frozen_path(self):
+        self.w.late_parent = "ignores-barrier"
+        self.w.reset_on_reload = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        self.assertIn(("kill-pid", 5151, 15), self.w.calls)
+        self.assertEqual(self.w.watchers, {})
+        self.assertEqual(self.report()["facts"]["processes_after"]["left"], [])
+
+    def test_a_relink_after_the_unlinks_is_caught_by_the_recheck(self):
+        self.w.relink_once = True
+        self.w.reset_on_reload = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        game = "plunge-dev-" + self.w.slug
+        self.assertEqual(r["facts"]["unlinked_again"][game], "unlinked")
+        self.assertIn("relinked after the cleanup (unlinked again): %s" % game, r["needs_user"])
+        self.assertEqual(self.w.links, set())
+
+    def test_only_owned_ids_with_this_runs_targets_are_unlinked(self):
+        other = os.path.join(self.tmp, "someone-else")
+        self.w.foreign_link = ("plunge-dev-other", other)
+        self.w.reset_on_reload = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertNotIn("plunge-dev-other", self.unlinks())
+        self.assertIn("plunge-dev-other", self.w.links)
+        self.assertEqual(r["facts"]["dev_ids_not_ours"], ["plunge-dev-other"])
+        self.assertTrue(any("does not own, left alone: plunge-dev-other" in n for n in r["needs_user"]))
+        self.assertIn("plunge-dev-other", os.listdir(self.data))  # its data folder is not ours either
+        self.assertEqual(r["facts"]["plugin_data_removed"]["not_ours"], ["plunge-dev-other"])
+        self.assertEqual(r["facts"]["link_after"], "absent")  # every id the session owns is gone
+
+    def test_a_demo_link_elsewhere_stops_before_the_launcher_and_is_left(self):
+        self.w.retarget = {"plunge-dev-dungeon": "/somewhere/else"}
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("plunge-dev-dungeon is not linked to this run's", r["result"])
+        self.assertFalse(any(c[:3] == ("tern", "plugin", "link") and c[3].endswith("pkg") for c in self.w.calls))
+        self.assertFalse(any(c[0] == "launch" for c in self.w.calls))
+        self.assertNotIn("plunge-dev-dungeon", self.unlinks())
+        self.assertIn("not this run's", r["facts"]["unlinked"]["plunge-dev-dungeon"])
+        self.assertIn("present: plunge-dev-dungeon", r["facts"]["link_after"])
+
+    def test_a_launcher_link_elsewhere_stops_before_the_window(self):
+        self.w.retarget = {"plunge-dev": "/somewhere/else"}
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("plunge-dev is not linked to this run's", r["result"])
+        self.assertFalse(any(c[0] == "launch" for c in self.w.calls))
+        self.assertNotIn("plunge-dev", self.unlinks())  # not ours to unlink
+        self.assertNotIn("plunge-dev-dungeon", self.w.links)
+
+    def test_a_game_link_elsewhere_stops_the_measure(self):
+        orig = live.secrets.token_hex
+        live.secrets.token_hex = lambda n: "abcd"
+        self.addCleanup(setattr, live.secrets, "token_hex", orig)
+        self.w.retarget = {"plunge-dev-liveabcd": "/somewhere/else"}
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("plunge-dev-liveabcd is not linked to its own build", r["result"])
+        self.assertNotIn("keydown", self.w.ctl_verbs())
+        self.assertNotIn("plunge-dev-liveabcd", self.unlinks())
+
+    def test_no_key_goes_to_the_launcher_before_its_stage_has_focus(self):
+        self.w.stage_unfocused_after_demo = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        self.assertIn("keyboard focus inside the launcher's stage not seen within 5 s", self.report()["result"])
+        self.assertNotIn(("key", "n"), [c[4:6] for c in self.w.calls if c[:2] == ("tern", "ctl")])
+        self.assert_finished_unlinked()
+
+    def test_a_file_block_not_moved_beside_the_game_fails(self):
+        self.w.placement = "failed: no file block for x"
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        self.assertIn("placed beside the game not seen", self.report()["result"])
+
+    def test_a_process_ps_cannot_inspect_is_reported_and_never_signalled(self):
+        def unreadable_watcher():
+            plunge = os.path.join(self.w.frozen, "bin", "plunge")
+            self.w.watchers[8181] = "%s %s _watch %s/x" % (sys.executable, plunge, self.w.games_dir)
+            self.w.ps_fails.add(8181)
+        self.w.watcher_mode = "sigterm"
+        self.w.after_launch = unreadable_watcher
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertFalse(any(c[:2] == ("kill-pid", 8181) for c in self.w.calls))
+        self.assertEqual(r["facts"]["processes"]["unresolved"], [8181])
+        self.assertIn("candidate processes `ps` could not inspect, left alone: 8181", r["needs_user"])
+
+    def test_a_file_pane_known_only_by_its_title_is_never_adopted(self):
+        self.w.file_title_only = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("unexpected pane %d" % FILE_PANE, r["result"])
+        self.assertNotIn(FILE_PANE, self.own_closes())
+        self.assertNotIn(FILE_PANE, [p["pane"] for p in r["own_panes"]])
+        self.assert_finished_unlinked()
+
+    def test_an_extra_pane_at_the_block_gate_still_closes_the_verified_launcher(self):
+        self.w.extra_local_pane = True
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("not exactly our shell and block", r["result"])
+        self.assertEqual(self.own_closes(), [LAUNCHER_PANE, SHELL])  # after the exit; never the extra pane
+        quit_at = self.w.index(("tern", "ctl", "--control", self.w.sock, "quit"))
+        self.assertLess(quit_at, self.w.index(self.w.closes()[0]))
+        self.assertEqual([p["role"] for p in r["own_panes"]], ["shell", "launcher"])
+
+    def test_user_back_during_a_close_listing_stops_the_next_close(self):
+        self.w.back_at_close = 3  # the demo and the game (mid-session), the file at teardown; then the user is back
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("user back", r["result"])
+        quit_at = self.w.index(("tern", "ctl", "--control", self.w.sock, "quit"))
+        before_quit = [int(c[4]) for c in self.w.calls[:quit_at] if c[:2] == ("tern", "close")]
+        self.assertEqual(before_quit, [DEMO_PANE, GAME_PANE, FILE_PANE])  # the launcher's close was refused
+
+    def test_own_command_rechecks_idle_after_its_probes(self):
+        s = live.Session.__new__(live.Session)
+        gates = []
+
+        def gate():
+            gates.append(1)
+            if len(gates) == 2:
+                raise live.Stop("user back (idle 3 s)")
+        s.input_gate, s.prompt_gate, s.check_own = gate, lambda: None, lambda rec: None
+        s.state = lambda: {"focused": {"id": 7}}
+        s.own = [{"pane": 7, "role": "game", "closed": False}]
+        s.closed_ours, s.window = False, "3"
+        sent = []
+        orig = live.sh
+        live.sh = lambda cmd, timeout=30, env=None: sent.append(cmd) or (0, "", "")
+        self.addCleanup(setattr, live, "sh", orig)
+        with self.assertRaisesRegex(live.Stop, "user back"):
+            s.focus_pane(7)
+        self.assertEqual(sent, [])
+
+    def test_the_measure_runs_from_the_frozen_copy(self):
+        def edit_working_tree():  # an edit made while the run waited for the gate
+            with open(os.path.join(self.root, MEASURE_REL), "w") as f:
+                f.write("def measure(s):\n    raise RuntimeError('working tree measure')\n")
+        self.w.after_launch = edit_working_tree
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_OK)
+        self.assertEqual(self.report()["result"], "ok")
+
+    def test_any_symlink_stops_before_the_gate(self):
+        for target in ("/etc/hosts", "bin/plunge"):  # out of the repo or inside it: the copy takes none
+            with self.subTest(target=target):
+                self.setUp()
+                os.symlink(target, os.path.join(self.root, "a-link"))
+                self.w.listed = sorted(REPO_FILES) + [MEASURE_REL, "a-link"]
+                self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+                self.assertIn("a-link is a symlink", self.report()["result"])
+                self.assertFalse(any(c[:3] == ("tern", "plugin", "link") or c[0] in ("launch", "ioreg")
+                                     for c in self.w.calls))
+
+    def test_one_raising_unlink_does_not_skip_the_others(self):
+        self.w.raisers = [(lambda c: c[:4] == ["tern", "plugin", "unlink", "plunge-dev-dungeon"], OSError("boom"))]
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("plunge-dev", self.unlinks())  # attempted after the raise
+        self.assertNotIn("plunge-dev", self.w.links)
+        self.assertIn("cleanup errors", r["result"])
+        self.assertIn("plunge-dev-dungeon", r["facts"]["link_after"])
+
+    def test_a_raising_process_probe_does_not_skip_the_unlinks(self):
+        self.w.reset_on_reload = True
+        self.w.watcher_mode = "sigterm"
+        self.w.raisers = [(lambda c: c[:2] == ["pgrep", "-f"], OSError("pgrep exploded"))]
+        self.assertEqual(self.run_live("--measure", "launcher"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIsNone(r["facts"]["processes"])
+        self.assertIn("check for the frozen CLI's processes failed", r["needs_user"])
+        self.assertEqual(self.w.links, set())  # every owned id unlinked by its exact target all the same
+
+    def test_cleanup_never_runs_plunge_stop_which_would_unlink_by_its_own_rules(self):
+        # a demo this session never linked, linked to where the real `plunge stop --all` would unlink it
+        def platformer_linked():
+            run = [d for d in os.listdir(self.live_dir) if os.path.isdir(os.path.join(self.live_dir, d))][0]
+            target = os.path.join(self.live_dir, run, "plunge-home", "builds", "plunge-dev-platformer")
+            os.makedirs(target)
+            with open(os.path.join(target, "plugin.toml"), "w") as f:
+                f.write('id = "plunge-dev-platformer"\n')
+            self.w._link(target)
+        self.w.after_launch = platformer_linked
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIn("plunge-dev-platformer", self.w.links)  # never attempted, so never unlinked
+        self.assertNotIn("plunge-dev-platformer", self.unlinks())
+        self.assertEqual(r["facts"]["dev_ids_not_ours"], ["plunge-dev-platformer"])
+        self.assertFalse(any(c[0] == sys.executable and "stop" in c[2:3] for c in self.w.calls))
+
+    def test_unexpected_command_lines_naming_the_frozen_cli_are_reported_not_signalled(self):
+        def odd_processes():
+            plunge = os.path.join(self.w.frozen, "bin", "plunge")
+            self.w.watchers[7171] = "/usr/bin/env python3 %s _watch %s/x" % (plunge, self.w.games_dir)
+            self.w.watchers[7272] = "%s %s stop --all" % (sys.executable, plunge)
+            self.w.watchers[7373] = "%s %s _watch /Users/someone/game" % (sys.executable, plunge)
+        self.w.watcher_mode = "sigterm"  # they would not leave by themselves at the barrier
+        self.w.after_launch = odd_processes
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertFalse(any(c[0] == "kill-pid" for c in self.w.calls))
+        self.assertEqual(r["facts"]["processes"]["ambiguous"], [7171, 7272, 7373])
+        self.assertIn("processes naming the frozen CLI with unexpected command lines, left alone: 7171, 7272, 7373",
+                      r["needs_user"])
+
+    def test_a_process_is_checked_again_right_before_its_signal(self):
+        def watcher_whose_pid_is_reused():
+            plunge = os.path.join(self.w.frozen, "bin", "plunge")
+            ours = "%s %s _watch %s/x" % (sys.executable, plunge, self.w.games_dir)
+            self.w.watchers[6161] = ours
+            self.w.args_seq[6161] = [ours, "/bin/zsh -l"]  # gone and reused between discovery and signal
+        self.w.after_launch = watcher_whose_pid_is_reused
+        self.run_live("--dry-run")
+        self.assertFalse(any(c[:2] == ("kill-pid", 6161) for c in self.w.calls))
+
+    def test_plugin_data_of_an_id_never_seen_linked_is_left(self):
+        orig = live.secrets.token_hex
+        live.secrets.token_hex = lambda n: "abcd"
+        self.addCleanup(setattr, live.secrets, "token_hex", orig)
+        self.w.after_launch = lambda: os.makedirs(os.path.join(self.data, "plunge-dev-liveabcd"))
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)  # the folder is reported
+        r = self.report()
+        self.assertEqual(r["facts"]["plugin_data_removed"], {"removed": ["plunge-dev-dungeon"],
+                                                             "not_ours": ["plunge-dev-liveabcd"]})
+        self.assertIn("plunge-dev-liveabcd", os.listdir(self.data))
+
+    def test_a_raising_catalog_read_in_cleanup_still_unlinks_by_link_file(self):
+        self.w.raisers = [(lambda c: c[:3] == ["tern", "plugin", "list"] and self.w.proc is not None
+                           and not self.w.alive, OSError("catalog gone"))]
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        self.assertEqual(set(self.unlinks()), {"plunge-dev", "plunge-dev-dungeon"})
+        self.assertEqual(self.w.links, set())
+
+    def test_ids_that_change_outside_the_session_are_reported(self):
+        def user_pane_closes():
+            user = json.loads(json.dumps(USER_SESSION))
+            user["tabs"][0]["blocks"] = []
+            user["tabs"].append({"id": 12, "shown": True, "blocks": [{"id": 3 * 2 ** 44 + 9, "program": "/bin/zsh"}]})
+            self.w.user_sessions = [user]
+        self.w.after_launch = user_pane_closes
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertEqual(r["facts"]["ids_changed"], {"missing": [3 * 2 ** 44 + 5], "added": [12, 3 * 2 ** 44 + 9]})
+        self.assertTrue(any(n.startswith("ids changed outside the session") for n in r["needs_user"]))
+
+    def test_plugin_data_is_kept_while_any_id_is_still_linked(self):
+        orig = self.w._unlink
+
+        def stuck(pid):
+            return (1, "", "busy") if pid == "plunge-dev-dungeon" else orig(pid)
+        self.w._unlink = stuck
+        self.assertEqual(self.run_live("--dry-run"), live.EXIT_FAILED)
+        r = self.report()
+        self.assertIsNone(r["facts"]["plugin_data_removed"])
+        self.assertIn("plunge-dev-dungeon", os.listdir(self.data))
+        self.assertTrue(any("plunge-dev-dungeon" in n for n in r["needs_user"]))
+
+
+class LauncherHelpersTest(unittest.TestCase):
+    def test_file_blocks_are_known_by_their_path(self):
+        path = "/tmp/run/games/live1a2b/main.luau"
+        for b in ({"path": path}, {"args": ["file://%s#L42" % path]}, {"title": "main.luau", "url": "file://" + path},
+                  {"command": path + ":12"}):
+            self.assertTrue(live.file_matches(b, path), b)
+        for b in ({"title": "main.luau"}, {"path": "/tmp/other/main.luau"}, {"cwd": os.path.dirname(path)}):
+            self.assertFalse(live.file_matches(b, path), b)
+
+    def test_hidden_blocks_are_found_wherever_they_nest(self):
+        listing = {"sessions": [{"id": 1, "tabs": [{"id": 2, "title": "t", "blocks": [
+            {"id": 3, "program": "x", "under": {"id": 4, "title": "Plunge"}}]}], "parked": [{"id": 5, "cwd": "/"}]}]}
+        self.assertEqual(live.block_like_ids(listing), {3, 4, 5})
+        self.assertIn(("any", 4), live.listing_ids(listing))  # the leftover check sees a block nested in another
+
+    def test_dev_ids(self):
+        for ok in ("plunge-dev", "plunge-dev-dungeon", "plunge-dev-live1a2b"):
+            self.assertTrue(live.DEV_ID_RE.match(ok))
+        for bad in ("plunge", "plunge-dungeon", "plunge-devx", "plunge-dev-"):
+            self.assertFalse(live.DEV_ID_RE.match(bad))
 
 
 FULL = "tick=1 every=40 upd=40 sim=1000 host=1000 stale-ms=1/2/3 stale-n=4 dt=1/2/3"

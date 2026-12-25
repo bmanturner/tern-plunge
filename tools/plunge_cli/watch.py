@@ -73,6 +73,7 @@ def start_detached(ctx, game):
         pid = watcher_pid(game)
         if pid is not None:
             return pid, False
+        ctx.refuse_if_stopped()
         cmd = [sys.executable, BIN, "_watch", game.dir]
         pid = spawn_detached(cmd, game.dir, game.path(".plunge", "play.log"), env=dict(ctx.environ))
         write_pid(game, pid)
@@ -109,6 +110,9 @@ def watch(ctx, game, detached, first_build, say):
     was_linked = launcher_was_linked = False
     try:
         snap = snapshot(game.dir)
+        if ctx.stopped():
+            say("%s  plunge is stopped; bye" % _stamp())
+            return "stopped-all"
         if first_build:
             say("%s  building %s" % (_stamp(), game.plugin_id))
             rebuild(ctx, game, tern, say)
@@ -128,6 +132,9 @@ def watch(ctx, game, detached, first_build, say):
                     say("%s  the launcher (%s) is no longer linked; bye" % (_stamp(), ctx.id_base))
                     return "launcher-unlinked"
             time.sleep(POLL)
+            if ctx.stopped():
+                say("%s  plunge is stopped; bye" % _stamp())
+                return "stopped-all"
             if not os.path.isfile(game_json):
                 say("%s  %s is gone; bye" % (_stamp(), game.dir))
                 return "gone"

@@ -92,6 +92,7 @@ def fill_placeholders(folder, name, slug):
 
 
 def cmd_new(ctx, args, out):
+    ctx.refuse_if_stopped()
     name = args.name.strip()
     if any(ord(c) < 32 for c in name):
         raise CliError("bad-name", "Names can't hold control characters.")
@@ -152,6 +153,7 @@ def _play_demo(ctx, args, out):
 
 
 def cmd_play(ctx, args, out):
+    ctx.refuse_if_stopped()
     if args.demo:
         if args.dir:
             raise CliError("usage", "Give a game folder or --demo, not both.", exit_code=2)

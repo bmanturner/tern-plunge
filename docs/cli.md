@@ -217,6 +217,7 @@ plunge config games-dir ~/Games     # set it
 | Settings, registry, launcher and demo builds | `$PLUNGE_HOME`, default `~/.config/plunge` (`config.json`, `games.json`, `builds/`) |
 | Games folder | `$PLUNGE_GAMES_DIR`, else `config.json` `gamesDir`, else `~/Plunge` |
 | Plugin ids | `$PLUNGE_ID` (default `plunge`): the launcher is `plunge`, a game `plunge-<slug>`, a demo `plunge-<demo>` |
+| Stop barrier | `$PLUNGE_HOME/stop-all`: while this file exists, `new` and `play` refuse (code `stopped`), nothing is linked, and background watchers exit; `stop` and `list` still work. Delete it to start again. |
 | In each game | `.luaurc` (makes `require("@plunge")` and `require("@plunge-test")` work in `luau` and editors), `.plunge/` (`build/`, `test-build/`, `shots/`, `state.json`, `watch.pid`, `play.log`), `gen/` |
 
 Tools are looked up on `PATH`, then where `plunge setup` recorded them, then in

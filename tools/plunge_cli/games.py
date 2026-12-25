@@ -245,18 +245,20 @@ class Tern:
         return os.path.realpath(link) if os.path.islink(link) else None
 
     def linked(self, plugin_id, folder=None):
-        """Is the id linked (and, given `folder`, linked to that folder)?"""
+        """Is the id linked (and, given `folder`, linked to that folder: a link whose target can't be read is not
+        a match, so `stop` never unlinks it and `play` links its own folder)?"""
         if plugin_id not in self.ids():
             return False
         if folder is None:
             return True
         target = self.link_target(plugin_id)
-        return target is None or same_path(target, folder)
+        return target is not None and same_path(target, folder)
 
     def ensure_linked(self, plugin_id, folder):
         """Links `folder` unless the id already points at it. Returns True when it linked."""
         if self.linked(plugin_id, folder):
             return False
+        self.ctx.refuse_if_stopped()
         code, out, err = run([self.require(), "plugin", "link", folder], timeout=60)
         if code != 0:
             raise CliError("link-failed", "Tern couldn't link %s: %s" % (plugin_id, (err or out).strip()))

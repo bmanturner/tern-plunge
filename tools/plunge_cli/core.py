@@ -24,6 +24,7 @@ STARTERS = ("blank", "topdown", "platformer", "tiny")
 DEMOS = ("dungeon", "platformer", "gallery")
 TOOL_NAMES = ("tern", "luau", "luau-analyze", "cargo")
 USUAL_DIRS = ("/Applications/Tern.app/Contents/MacOS", "/opt/homebrew/bin", "/usr/local/bin", "~/.cargo/bin")
+STOP_ALL = "stop-all"  # in $PLUNGE_HOME: while it exists nothing starts, builds into a link or links
 
 
 class CliError(Exception):
@@ -105,6 +106,16 @@ class Ctx:
 
     def builds_dir(self, plugin_id):
         return os.path.join(self.home, "builds", plugin_id)
+
+    def stopped(self):
+        """Is the stop-all barrier ($PLUNGE_HOME/stop-all) up? Then `new` and `play` refuse, no link is made
+        and detached watchers exit."""
+        return os.path.exists(os.path.join(self.home, STOP_ALL))
+
+    def refuse_if_stopped(self):
+        if self.stopped():
+            raise CliError("stopped", "Plunge is stopped (%s exists); nothing starts or links until it is "
+                                      "removed." % os.path.join(self.home, STOP_ALL))
 
     def demo_id(self, demo):
         return "%s-%s" % (self.id_base, demo)
