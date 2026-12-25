@@ -1287,7 +1287,10 @@ class Session:
             if ready(d, found) and not pending:
                 return found, d
             if clock() >= deadline:
-                raise Stop("%s not seen within %g s (recorded so far: %s)" % (what, seconds, found))
+                # What the window last showed, so a failed real-window session says why without another try.
+                raise Stop("%s not seen within %g s (recorded so far: %s; last shown %s, focused %s, pending %s)"
+                           % (what, seconds, found, state_panes(d), (d.get("focused") or {}).get("id"),
+                              sorted(p for p in first_seen if p not in {r["pane"] for r in self.own})))
             sleep(0.5)
 
     def wait_focus(self, pane, seconds, shown=(), hidden=()):

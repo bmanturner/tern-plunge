@@ -5,11 +5,14 @@ A fresh session resumes from this file, `brief.md`, `checklist.md` and the contr
 
 ## Status
 
-Cycles 1–4 done (2026-12-24 ~19:45). Everything but criterion 4 is met and verified. Cycle 5 (live) is
-waiting: `tools/live/when_idle.sh launcher Plunge launcher 80358` runs as omp service `live-wait2` (log
-`out/fire/live-2.log`), started 2026-12-24 21:22; the first waiter (19:42, `live-1.log`) was stopped
-unused to restart it with notifications. Gate closed (screen locked). It waits until 2026-12-25 19:42 for
-unlocked + idle ≥ 5 min, then runs one session. **A resumed session:** check
+Cycles 1–4 done (2026-12-24 ~19:45). Everything but criterion 4 is met and verified. Cycle 5 (live):
+session 1 of 8 ran 2026-12-25 (run `20261224-212244-80382-e8e93d`) and failed at step (c): the launcher
+opened, the dungeon demo opened over it and closed back (2.3 s), N → name → Enter made the game and its
+`main.luau` pane within 2 s, but the "game in the launcher's slot, launcher not shown, file shown" check
+did not hold for 120 s. Cleanup was complete (all unlinked, no processes left, user plugins unchanged).
+The cause is not in the report, so `await_panes` now puts the last shown panes, focus and pending panes in
+its timeout message. Waiter rearmed as omp service `live-wait3` (log `out/fire/live-3.log`, same command
+with MAX 40860) until 2026-12-25 19:42 for unlocked + idle ≥ 5 min. **A resumed session:** check
 `out/live/sessions.log` and `out/live/<run>/report.json`; if no waiter runs and no session succeeded, start
 the waiter again (same command, `nohup … &`) until 2026-12-25 19:42, then report criterion 4 as
 a planned wait. Agent-prompt round 2 (snake game) passed; fresh clone from HEAD passed again (a8bd46f).
