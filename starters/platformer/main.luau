@@ -15,7 +15,11 @@ local RUN = 100 -- pixels per second
 local JUMP = 330 -- take-off speed: about 3 tiles high with the gravity below
 local HOP = 0.45 -- letting go of jump while rising keeps this much of the speed (a short hop)
 local WALKER_SPEED = 30
-local HAZE = "#c2e3e8"
+local HAZE = "#c2e3e8" -- below the hills; the sky above is `clear` in plunge.game
+-- The band of clouds and hills between them is a picture, not a color: frames 9-12 of
+-- assets/backgrounds.png, spawned in play.enter ("hills"). Delete that loop to remove it, or use
+-- frames 13-14 (desert) or 15-16 (green) and match HAZE and `clear` to them. Recoloring the PNG
+-- itself: `tools/atlas.py tint` (docs/engine/sprites.md, "Tint").
 
 local game = plunge.game({
 	size = { 320, 180 },

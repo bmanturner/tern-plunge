@@ -351,6 +351,23 @@ class Play(Sandboxed):
         shutil.rmtree(game_dir)
         self.assertTrue(wait_for(lambda: not _alive(pid), timeout=5), "watcher outlived its folder")
 
+    def test_human_detach_reports_the_first_build(self):
+        game_dir = self.fixture()
+        _rc, out, _err = self.plunge("play", "box", "--detach")
+        self.assertRegex(out, r"Built Box in \d+\.\ds, linked as plunge-box\.\nWatching Box in the background")
+        self.assertIn("plunge-box", self.tern_ids())
+        _rc, out, _err = self.plunge("play", "box", "--detach")
+        self.assertIn("Box is built and linked as plunge-box.\nAlready watching Box", out)
+        self.plunge_json("stop", game_dir)
+        main = os.path.join(game_dir, "main.luau")
+        with open(main) as f:
+            lines = f.read().splitlines()
+        lines[4] = "local SPEED = = 120"
+        with open(main, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        _rc, out, _err = self.plunge("play", "box", "--detach")
+        self.assertRegex(out, r"Box didn't build: main\.luau:5: .+\(fix it and save\)\nWatching Box")
+
     def test_detached_watcher_exits_when_unlinked(self):
         game_dir = self.fixture()
         pid = self.plunge_json("play", game_dir, "--detach")["watcher"]["pid"]

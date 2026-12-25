@@ -164,8 +164,11 @@ def cmd_play(ctx, args, out):
     if args.detach:
         if watcher_pid(game) is None:
             game.write_state("building")
+        t0 = time.time()
         pid, started = start_detached(ctx, game)
         out.result({"game": game_object(ctx, game, tern), "watcher": {"pid": pid, "started": started}})
+        if not out.json:  # --json returns at once (the launcher polls `plunge list`)
+            _report_background_build(ctx, game, tern, out, t0, started)
         out.say("%s %s in the background (pid %d; log %s)." % (
             "Watching" if started else "Already watching", game.name, pid,
             display_path(game.path(".plunge", "play.log"))))
@@ -198,6 +201,35 @@ def cmd_play(ctx, args, out):
     out.say("Watching %s for saves. Ctrl-C stops watching; the game stays linked." % display_path(game.dir))
     watch(ctx, game, detached=False, first_build=False, say=out.progress)
     out.say("\nStopped watching. %s stays linked; plunge stop %s unlinks it." % (game.name, cmd_ref(game)))
+
+
+def _report_background_build(ctx, game, tern, out, t0, started, timeout=15.0):
+    """Waits (human mode only) for the watcher's first build to land in state.json and says how it went,
+    as a foreground `play` would."""
+    if started:
+        out.progress("Building %s…" % game.name)
+    end = t0 + timeout
+    state = game.state() or {}
+    while state.get("status") == "building" and time.time() < end:
+        time.sleep(0.1)
+        state = game.state() or {}
+    status = state.get("status")
+    if status == "error":
+        out.say("%s didn't build: %s  (fix it and save)" % (game.name, builder.format_error(state.get("error") or {})))
+        return
+    if status != "ok":
+        out.say("Still building after %ds; the log below says how it ends." % timeout)
+        return
+    # the watcher links right after it writes the state
+    while not tern.linked(game.plugin_id, game.build_dir) and time.time() < end:
+        time.sleep(0.1)
+        tern.ids(fresh=True)
+    linked = tern.linked(game.plugin_id, game.build_dir)
+    if started:
+        out.say("Built %s in %.1fs%s." % (game.name, time.time() - t0,
+                                         ", linked as " + game.plugin_id if linked else " (not linked yet)"))
+    else:
+        out.say("%s is built%s." % (game.name, " and linked as " + game.plugin_id if linked else ""))
 
 
 def cmd_watch(ctx, args, out):

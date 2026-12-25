@@ -92,8 +92,9 @@ it out.)
 - `--once`: build and link, then exit. A failed build exits 1 with code `build-failed`.
 - `--detach`: run the watcher in the background and return at once. It is its own session, its output
   goes to `.plunge/play.log` and its pid to `.plunge/watch.pid`. When a watcher already runs for the game,
-  `play --detach` reuses it. The first build happens in the background: read the result with
-  `plunge list` (`status` goes from `building` to `ok` or `error`).
+  `play --detach` reuses it. The first build happens in the background; `play --detach` waits up to 15
+  seconds for it and says how it went, as a foreground `play` does. With `--json` it returns at once
+  instead: read the result with `plunge list` (`status` goes from `building` to `ok` or `error`).
 - A detached watcher exits by itself when the game folder disappears, when the game is unlinked, or when
   the launcher is unlinked (checked every 5 seconds).
 - A foreground `plunge play` takes over from a background watcher of the same game.

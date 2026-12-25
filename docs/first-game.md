@@ -13,7 +13,8 @@ Two ways in; both end with the game running and its `main.luau` open.
 `main.luau` beside it. It lives in your games folder, `~/Plunge/moon-miner` unless you moved it
 (`plunge setup` prints the folder; `plunge config games-dir` moves it).
 
-**From a shell.** Make it wherever you keep code:
+**From a shell.** `plunge new` makes the game in the current folder, so `cd` to wherever you keep code
+first. (The games folder is only where the launcher puts games; `plunge list` finds yours in both places.)
 
 ```
 $ plunge new "Moon Miner" --starter platformer
@@ -56,6 +57,8 @@ local RUN = 100 -- pixels per second
 
 Make it `160` and save. The game rebuilds (in the shell you'll see `rebuilt (0.3s)`) and reloads where you
 were: same spot, same coins, faster feet. That's the whole loop: change, save, play on.
+A save that doesn't change the game (a test file, a comment) logs `rebuilt, package unchanged` and
+doesn't reload it.
 
 If a save breaks the build, the game keeps running its last good version and `plunge play` says where:
 

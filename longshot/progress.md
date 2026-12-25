@@ -14,10 +14,19 @@ rendered unstyled in flow shot 14; code pane opened below instead of beside) in 
 Criteria ledger:
 1. CLI: done (27 unit tests; `--help` lists all).
 2. Fresh clone: `tools/fresh_clone.py` passes with and without cargo (worktree mode; rerun from HEAD at the end).
-3. Launcher headless: 18 scenarios, every mock state + new states + flows (`out/launcher/shots/`); open: shot 14.
-4. Real window: not yet.
-5. Newcomer: round 1 running. Agent prompt: round 1 running.
-6. Finish review: not yet.
+3. Launcher headless: 21 scenarios (19 main, broken/11-problem, failcopy/07-copy-failed): every mock state,
+   new states (building, name errors, problem, folder, many games, hover, copy failed) and flows
+   (`out/launcher/shots/`). Shot 14 fixed (headless drops styles of a plugin arriving in a reload rescan:
+   a second `plugins load` restores them; real-window check pending).
+4. Real window: live runner extension in progress (LiveLauncher), then independent review, then session.
+5. Newcomer: 4 rounds (cap). R1: 5 stumbles (shot path, scenario promise, list hint, README image from
+   longshot/); R2: 6 small (other starters, --detach, palette names, PATH /private); R3: 2 small (games
+   folder wording, plunge list); R4: 3 small (where `plunge new` puts games, `--detach` shows no build
+   result, "package unchanged"), plus the platformer's background band. All fixed after each round; no
+   round 5 (cap). Every round reached the goal in 1–2 minutes of commands.
+   Agent prompt: R1 passed (frog game, 6 own tests green); its stumbles (testkit assertions, collision
+   page, scenario commands, shot paths) fixed in the prompt.
+6. Finish review: `fix` (7 material) → one fix round → verdict `ship`. DESIGN.md + design.json extended.
 7. One command: ALL PASSED (with starters and launcher steps).
 
 - Run started 2026-12-24 17:30. Credential checks: `git ls-remote origin` OK; `cargo 1.100.1` OK; `luau` at
