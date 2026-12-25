@@ -178,7 +178,9 @@ runs the scenarios in the sandbox).
   `recordCopy`, only reported back. Then it polls again, carrying `{ id, ok, err?, recorded? }`; on reload it
   starts polling again. A request stays the window's until reported: a new poll from the same window without
   its report means the window never got it, and it goes out again. A `code` request with a line opens
-  `file://<path>#L<line>`.
+  `file://<path>#L<line>`. After an open, the `code` request carries `beside` (the game's pane): `beside`
+  alone put the file under the whole row (measured headless), so the window moves the new file pane to the
+  game's right (`cx.layout:move(file, game, "right")`).
 - **Headless proof**: the bundle mirrors every request it causes into `data-request` ("open
   plunge-x.game over", "code /abs/main.luau:42", "copy 812 chars"), the window's report into
   `data-request-ok` (`ok`, `recorded`, `failed: …`) and status into `data-v`, `data-status`,
