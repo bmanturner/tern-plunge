@@ -600,6 +600,7 @@ local function mirror(ui)
 	ui.attr("root", "data-listed-fresh", if (m.listGen or 0) > 0 then "1" else "0")
 	ui.attr("root", "data-list-gen", tostring(m.listGen or 0))
 	ui.attr("root", "data-declined", tostring(m.declines or 0))
+	ui.attr("root", "data-placement", m.placement or "")
 	ui.attr("root", "data-restored", if m.restored then "1" else "0")
 	ui.attr("root", "data-err", if e and e.errAt then e.errAt else "")
 	ui.attr("root", "data-own-window", if ownTo >= ownFrom

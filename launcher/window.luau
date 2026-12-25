@@ -2,7 +2,7 @@
 -- The Plunge launcher's window half: it opens panes and copies, which only a window can do. It long-polls the
 -- host half for requests and carries each one out, reporting the result with its next poll:
 --   { op = "open", kind, pane }  -> the game in the launcher's slot until it closes (`over`)
---   { op = "code", path, line? } -> the file beside the focused pane
+--   { op = "code", path, line?, beside? } -> the file beside its target pane (focused first)
 --   { op = "copy", text }        -> the clipboard (with the test switch `recordCopy`, only reported back;
 --                                   `failCopy` reports a failure instead)
 -- The entry runs again on every reload, so polling starts again by itself. A poll lasts 5 s at most: one
@@ -38,61 +38,11 @@ local function finish(cx: any, result: any)
 	poll(cx)
 end
 
--- `beside` may put the file under the whole row of panes (measured headless, with the game in a wide pane):
--- the code goes to the game's right instead, moved there as soon as its pane exists.
-local besideGame: any = nil
-
-local function paneSet(cx: any): { [number]: boolean }
-	local set = {}
-	for _, p in cx.session:panes() do
-		set[p.pane] = true
-	end
-	return set
-end
-
-local function placeBeside(cx: any)
-	local want = besideGame
-	if want == nil then
-		return
-	end
-	for _, p in cx.session:panes() do
-		if not want.before[p.pane] then
-			besideGame = nil
-			pcall(function()
-				cx.layout:move(p.pane, want.game, "right")
-			end)
-			dlog("code pane", p.pane, "moved beside", want.game)
-			return
-		end
-	end
-end
-
-tern.on("pane_created", function(_ev: any, cx: any)
-	placeBeside(cx)
-end)
-
--- A freshly linked game may not be Ready in this window yet: `new_block` returns nil until it is.
-local function openOver(cx: any, ans: any, started: number)
-	local ok, pane = pcall(function()
-		return cx:new_block(ans.kind, nil, "over", { target = ans.pane })
-	end)
-	if not ok then
-		finish(cx, { id = ans.id, ok = false, err = tostring(pane) })
-	elseif pane ~= nil then
-		finish(cx, { id = ans.id, ok = true, pane = pane })
-	elseif tern.now() - started >= OPEN_RETRY_MS then
-		finish(cx, { id = ans.id, ok = false, err = "no Ready plugin defines " .. tostring(ans.kind) })
-	else
-		tern.timer(OPEN_EVERY_MS, function(cx2: any)
-			openOver(cx2, ans, started)
-		end)
-	end
-end
-
 -- Only the window that shows the launcher acts on its requests, and only on the local host. The host half is
 -- addressed as "local" (never the window's current host, which may be a remote machine). A request is this
 -- window's when the window's current host is the local one and its target pane (the launcher's, or the game's
--- for code beside it) is among this window's panes on that host.
+-- for code beside it) is among this window's panes on that host. The check runs again right before every
+-- action, including each retry of an open, since the window can change between them.
 local function localHost(cx: any): any
 	for _, h in cx.hosts:list() do
 		if h.kind == "local" then
@@ -131,6 +81,121 @@ local function mine(cx: any, target: any): (boolean, string?)
 	return why == nil, why
 end
 
+-- Not this window's (or no longer): say so without acting, and wait before polling again so the host half can
+-- hand the request to the window that shows the launcher.
+local function decline(ans: any, why: string?)
+	dlog("not mine", ans.id, why)
+	done = { id = ans.id, ok = false, notMine = true, err = why }
+	tern.timer(DECLINE_BACKOFF_MS, poll)
+end
+
+-- macOS paths reach Tern canonical (/tmp is /private/tmp): compare without that prefix.
+local function samePath(a: string?, b: string?): boolean
+	if a == nil or b == nil then
+		return false
+	end
+	local function strip(p: string): string
+		return (string.gsub(p, "^/private/", "/"))
+	end
+	return strip(a) == strip(b)
+end
+
+-- The file block `cx:open` made for `path`: a file pane of this window, new since `before`, with that path.
+local function fileBlock(cx: any, path: string, before: { [number]: boolean }): number?
+	for _, p in cx.session:panes() do
+		if not before[p.pane] and p.kind == "file" and samePath(p.path, path) then
+			return p.pane
+		end
+	end
+	return nil
+end
+
+-- `beside` places by the focused pane: make the target the focused pane, and check it is.
+local function focusTarget(cx: any, target: number): boolean
+	if cx.session:focused() ~= target then
+		pcall(function()
+			cx.layout:focus(target)
+		end)
+	end
+	return cx.session:focused() == target
+end
+
+-- A freshly linked game may not be Ready in this window yet: `new_block` returns nil until it is.
+local function openOver(cx: any, ans: any, started: number)
+	local yes, why = mine(cx, ans.target)
+	if not yes then
+		decline(ans, why)
+		return
+	end
+	local ok, pane = pcall(function()
+		return cx:new_block(ans.kind, nil, "over", { target = ans.pane })
+	end)
+	if not ok then
+		finish(cx, { id = ans.id, ok = false, err = tostring(pane) })
+	elseif pane ~= nil then
+		finish(cx, { id = ans.id, ok = true, pane = pane })
+	elseif tern.now() - started >= OPEN_RETRY_MS then
+		finish(cx, { id = ans.id, ok = false, err = "no Ready plugin defines " .. tostring(ans.kind) })
+	else
+		tern.timer(OPEN_EVERY_MS, function(cx2: any)
+			openOver(cx2, ans, started)
+		end)
+	end
+end
+
+-- Code opens beside its target (the game, or the launcher for the tutorial and a failed game's fix). `beside`
+-- alone may put the file under the whole row (measured headless), so after an open next to a game the file
+-- block, once positively identified by its path, moves to the game's right; an unidentified pane never moves.
+local function openCode(cx: any, ans: any)
+	local yes, why = mine(cx, ans.target)
+	if not yes then
+		decline(ans, why)
+		return
+	end
+	if not focusTarget(cx, ans.target) then
+		finish(cx, { id = ans.id, ok = false, err = "couldn't focus pane " .. tostring(ans.target) })
+		return
+	end
+	local before = {}
+	for _, p in cx.session:panes() do
+		before[p.pane] = true
+	end
+	local target = ans.path
+	if ans.line then
+		target = "file://" .. ans.path .. "#L" .. ans.line
+	end
+	local ok, err = pcall(function()
+		cx:open(target, "beside")
+	end)
+	if not ok then
+		finish(cx, { id = ans.id, ok = false, err = tostring(err) })
+		return
+	end
+	if not ans.beside then
+		finish(cx, { id = ans.id, ok = true })
+		return
+	end
+	local function place(cx2: any, last: boolean)
+		local file = fileBlock(cx2, ans.path, before)
+		if file == nil and not last then
+			tern.timer(OPEN_EVERY_MS, function(cx3: any)
+				place(cx3, true)
+			end)
+			return
+		end
+		local placed = "failed: no file block for " .. tostring(ans.path)
+		if file then
+			local moved, merr = pcall(function()
+				return cx2.layout:move(file, ans.beside, "right")
+			end)
+			placed = if moved and merr ~= false then "beside" else "failed: " .. tostring(merr)
+		end
+		dlog("placement", ans.id, placed)
+		finish(cx2, { id = ans.id, ok = true, placed = placed })
+	end
+	place(cx, false)
+end
+
 local function carry(cx: any, ans: any)
 	if ans.op == "open" or ans.op == "code" or ans.op == "copy" then
 		local yes, why = mine(cx, ans.target)
@@ -140,30 +205,14 @@ local function carry(cx: any, ans: any)
 			yes, why = false, "test switch declineFirst"
 		end
 		if not yes then
-			-- Not this window's: say so without acting, and wait before polling again so the host half can hand
-			-- the request to the window that shows the launcher.
-			dlog("not mine", ans.id, why)
-			done = { id = ans.id, ok = false, notMine = true, err = why }
-			tern.timer(DECLINE_BACKOFF_MS, poll)
+			decline(ans, why)
 			return
 		end
 	end
 	if ans.op == "open" then
 		openOver(cx, ans, tern.now())
 	elseif ans.op == "code" then
-		local target = ans.path
-		if ans.line then
-			target = "file://" .. ans.path .. "#L" .. ans.line
-		end
-		local ok, err = pcall(function()
-			local before = if ans.beside then paneSet(cx) else nil
-			cx:open(target, "beside")
-			if ans.beside and before then
-				besideGame = { game = ans.beside, before = before }
-				placeBeside(cx)
-			end
-		end)
-		finish(cx, { id = ans.id, ok = ok, err = if ok then nil else tostring(err) })
+		openCode(cx, ans)
 	elseif ans.op == "copy" then
 		if settings.failCopy then
 			finish(cx, { id = ans.id, ok = false, err = "the clipboard refused (test switch failCopy)" })

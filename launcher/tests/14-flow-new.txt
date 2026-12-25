@@ -25,6 +25,18 @@ click 400 400
 run "touch plug-new/.reload pkg/plugin.toml; sleep 3" done
 wait 7000
 expect-node "[data-tick]"
+# Closing the game (⌘W) brings the launcher back in its slot; it reports where the code went ("beside": the
+# file block, identified by its path, moved to the game's right).
+click 1637 450
+key Meta+w
+expect-node "[data-placement='beside']"
+wait 500
+shot game-closed
+# A click on the focused row (as Enter) plays it again, over the launcher; the code stays beside it.
+click ".lc-r.lc-on"
+expect-node "[data-request='open plunge-rock-hop.game over'][data-request-n='3']"
+wait 7000
+expect-node "[data-tick]"
 # Headless only: a package that arrives with a reload's rescan gets no style sheets (the same build loaded
 # with `plugins load` renders right), so load the folder once more before the picture; the game stays open.
 plugins load plug-new

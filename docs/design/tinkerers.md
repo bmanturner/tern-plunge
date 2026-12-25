@@ -179,13 +179,19 @@ runs the scenarios in the sandbox).
   `recordCopy`, only reported back. Then it polls again, carrying `{ id, ok, err?, recorded? }`; on reload it
   starts polling again. A request stays the window's until reported: a new poll from the same window without
   its report means the window never got it, and it goes out again. A `code` request with a line opens
-  `file://<path>#L<line>`. After an open, the `code` request carries `beside` (the game's pane): `beside`
-  alone put the file under the whole row (measured headless), so the window moves the new file pane to the
-  game's right (`cx.layout:move(file, game, "right")`).
+  `file://<path>#L<line>`. After an open, the `code` request carries `beside` (the game's pane). Because
+  `cx:open(…, "beside")` places by the focused pane, the window first focuses the target pane
+  (`cx.layout:focus`) and checks `cx.session:focused()` is it, else reports failure without opening. `beside`
+  alone put the file under the whole row (measured headless), so the window then looks for the file block it
+  made: a pane of this window, new since just before the open, `kind = "file"`, whose `path` equals the
+  requested one (macOS `/private` prefix aside). Only that pane moves to the game's right
+  (`cx.layout:move(file, game, "right")`); when none is found the window moves nothing and reports
+  `placed = "failed: …"` (mirrored as `data-placement`; `beside` when moved).
 - **Only the window that shows the launcher acts.** Every Tern window runs the window half and polls. Each
   request carries `target`: the launcher's pane for open and copy, the game's pane for code beside it. A window
   acts only when its current host is the local one (`cx.hosts:current().kind == "local"`) and `target` is both
   in the local host's `panes` (`cx.hosts:list()`) and among this window's panes (`cx.session:panes()`);
+  The check runs again right before every action, each `new_block` retry of an open included;
   otherwise it acts on nothing, answers `{ id, ok = false, notMine = true, err }` with its next poll, and waits
   2 s before that poll. The host half then keeps the request and hands it only to other windows' polls for
   10 s (by poll `ev.window`); after that it may offer it again, in case the layout changed. Test switch

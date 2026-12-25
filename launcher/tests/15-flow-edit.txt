@@ -18,3 +18,10 @@ expect-node "[data-request='open plunge-moon-miner.game over']"
 expect-node "[data-tick]"
 wait 1500
 shot edit-open
+# Closing the game (⌘W) brings the launcher back in its slot; it reports where the code went ("beside": the file
+# block, identified by its path, moved to the game's right).
+click 1637 450
+key Meta+w
+wait 1000
+shot game-closed
+expect-node "[data-placement='beside']"

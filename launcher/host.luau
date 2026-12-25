@@ -305,6 +305,9 @@ local function finished(done: any)
 				req.done = true
 				state.requestOk = if done.ok then (if done.recorded then "recorded" else "ok")
 					else "failed: " .. tostring(done.err)
+				if req.op == "code" then
+					state.placement = done.placed -- beside a game: "beside", or why the file was not moved
+				end
 				local p = state.pending
 				if req.op == "copy" then
 					state.copied = done.ok == true
@@ -668,6 +671,7 @@ local function model(state: State): any
 		listed = state.list ~= nil,
 		listGen = state.listGen or 0,
 		declines = state.declines or 0,
+		placement = state.placement,
 		gamesDir = short(gamesDirEnv() or (state.list and state.list.gamesDir)),
 		prompt = settings.promptLines,
 		ui = state.ui,
@@ -689,7 +693,7 @@ end
 -- --- the block --------------------------------------------------------------------------------------
 
 local SAVED = { "ui", "pending", "reqs", "copied", "copyFailed", "request", "requestN", "requestOk", "goN", "go", "nameError",
-	"folderError", "errors" }
+	"folderError", "errors", "placement" }
 
 tern.block.define("launcher", {
 	init = function(cx: any, _args: { string }, saved: any): State
