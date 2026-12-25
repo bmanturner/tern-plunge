@@ -32,9 +32,9 @@ key Meta+w
 expect-node "[data-placement='beside']"
 wait 500
 shot game-closed
-# A click on the focused row (as Enter) plays it again, over the launcher; the code stays beside it.
-click ".lc-r.lc-on"
-expect-node "[data-request='open plunge-rock-hop.game over'][data-request-n='3']"
+# Keys work again at once, without a click: Enter plays it again, over the launcher; the code stays beside it.
+expect-node ".lc-root:focus"
+key Enter
 wait 7000
 expect-node "[data-tick]"
 # Headless only: a package that arrives with a reload's rescan gets no style sheets (the same build loaded

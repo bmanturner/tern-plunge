@@ -345,6 +345,15 @@ end
 
 tern.on("message", function(ev: any, _cx: any): any
 	local d = ev.data
+	if type(d) == "table" and d.op == "focused" then
+		for _, state in blocks do
+			if state.cx.pane == d.pane then
+				state.focusN = (state.focusN or 0) + 1
+				render(state)
+			end
+		end
+		return { op = "ok" }
+	end
 	if type(d) ~= "table" or d.op ~= "next" then
 		return { op = "idle" }
 	end
@@ -672,6 +681,7 @@ local function model(state: State): any
 		listGen = state.listGen or 0,
 		declines = state.declines or 0,
 		placement = state.placement,
+		focusN = state.focusN or 0,
 		gamesDir = short(gamesDirEnv() or (state.list and state.list.gamesDir)),
 		prompt = settings.promptLines,
 		ui = state.ui,

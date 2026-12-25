@@ -175,20 +175,32 @@ local function openCode(cx: any, ans: any)
 		finish(cx, { id = ans.id, ok = true })
 		return
 	end
+	-- Every attempt, the deferred one included (a fresh context), checks again: the game is still this window's,
+	-- and the file block and the game are both shown, in the same tab. Only then does the file move, keeping
+	-- the shown focus; otherwise nothing moves and the report says why.
 	local function place(cx2: any, last: boolean)
-		local file = fileBlock(cx2, ans.path, before)
-		if file == nil and not last then
+		local placed: string
+		local yes, why = mine(cx2, ans.beside)
+		local file = if yes then fileBlock(cx2, ans.path, before) else nil
+		if not yes then
+			placed = "failed: " .. tostring(why)
+		elseif file == nil and not last then
 			tern.timer(OPEN_EVERY_MS, function(cx3: any)
 				place(cx3, true)
 			end)
 			return
-		end
-		local placed = "failed: no file block for " .. tostring(ans.path)
-		if file then
-			local moved, merr = pcall(function()
-				return cx2.layout:move(file, ans.beside, "right")
-			end)
-			placed = if moved and merr ~= false then "beside" else "failed: " .. tostring(merr)
+		elseif file == nil then
+			placed = "failed: no file block for " .. tostring(ans.path)
+		else
+			local f, g = cx2.session:pane(file), cx2.session:pane(ans.beside)
+			if f == nil or g == nil or f.parked or g.parked or f.floating or f.tab ~= g.tab then
+				placed = "failed: the file block and the game are not shown in one tab"
+			else
+				local moved, merr = pcall(function()
+					return cx2.layout:move(file, ans.beside, "right", { focus = false })
+				end)
+				placed = if moved and merr ~= false then "beside" else "failed: " .. tostring(merr)
+			end
 		end
 		dlog("placement", ans.id, placed)
 		finish(cx2, { id = ans.id, ok = true, placed = placed })
@@ -271,3 +283,17 @@ if settings.debugLog then
 	tern.timer(1000, beat)
 end
 tern.timer(0, poll)
+-- A launcher pane that takes focus (the game over it closed, or the user came back to it) gets its keys back:
+-- Tern focuses the pane, but the bundle's own focused element is gone after the pane was parked, so keys would
+-- go nowhere until a click. The host half passes it on to the bundle, which focuses its stage again.
+local LAUNCHER_KIND = settings.id .. ".launcher"
+tern.on("focus", function(ev: any, cx: any)
+	local ok, p = pcall(function()
+		return cx.session:pane(ev.pane)
+	end)
+	if not ok or p == nil or p.block ~= LAUNCHER_KIND or not mine(cx, ev.pane) then
+		return
+	end
+	dlog("launcher focused", ev.pane)
+	cx.hosts:send("local", { op = "focused", pane = ev.pane }, { timeout_ms = 2000 })
+end)

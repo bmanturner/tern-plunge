@@ -184,9 +184,17 @@ runs the scenarios in the sandbox).
   (`cx.layout:focus`) and checks `cx.session:focused()` is it, else reports failure without opening. `beside`
   alone put the file under the whole row (measured headless), so the window then looks for the file block it
   made: a pane of this window, new since just before the open, `kind = "file"`, whose `path` equals the
-  requested one (macOS `/private` prefix aside). Only that pane moves to the game's right
-  (`cx.layout:move(file, game, "right")`); when none is found the window moves nothing and reports
-  `placed = "failed: …"` (mirrored as `data-placement`; `beside` when moved).
+  requested one (macOS `/private` prefix aside). Every placement attempt (the deferred retry, on a fresh
+  context, included) re-runs the ownership check for the game pane and requires the file block and the game
+  to be shown (not `parked`, the file not `floating`) in the same `tab`; only then does that pane move to the
+  game's right, keeping the shown focus (`cx.layout:move(file, game, "right", { focus = false })`). Otherwise
+  the window moves nothing and reports `placed = "failed: …"` (mirrored as `data-placement`; `beside` when
+  moved).
+- **Keys after a game closes.** When the game over the launcher closes, Tern gives the launcher's pane focus
+  back, but the bundle's own focused element is gone (measured headless: keys went nowhere until a click).
+  The window half hears `focus` for a pane whose `block` is `<id>.launcher` (and passes the ownership check),
+  sends `{ op = "focused", pane }` to the local host half, which bumps `focusN` in that block's model; the
+  bundle calls `ui.focus` on its stage when `focusN` changes (mirrored as `data-refocused`).
 - **Only the window that shows the launcher acts.** Every Tern window runs the window half and polls. Each
   request carries `target`: the launcher's pane for open and copy, the game's pane for code beside it. A window
   acts only when its current host is the local one (`cx.hosts:current().kind == "local"`) and `target` is both

@@ -86,6 +86,7 @@ local starterIdx = 1
 local name = ""
 local folder = ""
 local goSeen = 0
+local focusSeen = 0
 
 -- Data from the model.
 local m: Model = {}
@@ -844,6 +845,7 @@ return {
 		restore(m)
 		local go: any = m.go
 		goSeen = if type(go) == "table" then go.n or 0 else 0
+		focusSeen = m.focusN or 0
 		buildList()
 		el(ui, "root", "", "div", "lc-root")
 		ui.attr("root", "tabindex", "0")
@@ -868,6 +870,11 @@ return {
 	end,
 	update = function(ui, model: Model)
 		local before = list[focus].id
+		if (model.focusN or 0) ~= focusSeen then -- the pane took focus again: take the keys back
+			focusSeen = model.focusN or 0
+			ui.focus("root")
+			ui.attr("root", "data-refocused", tostring(focusSeen))
+		end
 		m = model or {}
 		steer(m)
 		buildList()

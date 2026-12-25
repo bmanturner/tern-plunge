@@ -25,3 +25,8 @@ key Meta+w
 wait 1000
 shot game-closed
 expect-node "[data-placement='beside']"
+# Keys work again at once, without a click: Enter plays it again, over the launcher.
+expect-node ".lc-root:focus"
+key Enter
+wait 7000
+expect-node "[data-tick]"
