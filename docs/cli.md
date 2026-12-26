@@ -38,6 +38,9 @@ Every command takes `--json`: exactly one JSON object on stdout, progress on std
 
 Exit status: 0 ok, 1 failed, 2 usage (unknown command or flag, a missing argument; code `usage`).
 
+`plunge --version` prints `plunge 0.1.0` (`--json`: `{"ok": true, "version": "0.1.0"}`), from the
+repository's `VERSION`; `plunge doctor` shows it too.
+
 A **game** object (from `new`, `play`, `list`):
 
 ```json
@@ -235,11 +238,14 @@ plunge update --auto     # what the launcher runs each time it opens
    (Tern installs those only whole), are left alone, as is anything linked. Any push to that repository
    moves its tip, so a push that changes only the game's source (not `play/`) costs one reinstall of the
    same package.
-2. **Plunge itself**, when `bin/plunge` lives in a git checkout on a branch with an upstream and no changes
-   to tracked files: `git fetch`, then `git merge --ff-only` when it is behind, then [`setup`](#setup) (the
-   updated checkout's own) rebuilds the helper when its source changed and cargo is there, and the
-   launcher and the demos, keeping them linked. A checkout with commits of its own is never merged or
-   rebased.
+2. **Plunge itself** follows releases, not `main`: when `bin/plunge` lives in a git checkout on a branch
+   with an upstream and no changes to tracked files, `git fetch --tags` finds the latest release (the
+   highest `vX.Y.Z` tag). When the checkout is behind it, `git merge --ff-only` moves the branch to that
+   release (commits on `main` past it are not pulled), then [`setup`](#setup) (the updated checkout's own)
+   rebuilds the helper when its source changed and cargo is there, and the launcher and the demos, keeping
+   them linked. A checkout already past the release (you're working on Plunge) is left alone, and one with
+   commits of its own beside it is never merged or rebased. [CHANGELOG.md](../CHANGELOG.md) says what each
+   release changed.
 
 Git never asks for anything (no prompts, ssh in batch mode) and each call gives up after 30 s; an
 unreachable remote is reported and tried again next time. One line per thing that changed, else
@@ -253,16 +259,19 @@ failed). Only one update runs at a time: another one skips with `"busy"`, `--aut
 
 ```json
 {"ok": true, "skipped": null,
- "plunge": {"state": "updated", "from": "1a2b3c4", "to": "5d6e7f8", "message": null},
+ "plunge": {"state": "updated", "from": "0.1.0", "to": "0.2.0", "fromCommit": "1a2b3c4", "toCommit": "5d6e7f8",
+            "message": null},
  "friends": [{"id": "comet-dash", "name": "Comet Dash", "origin": "github.com/ana/games", "state": "updated",
               "from": "0000000", "to": "9a8b7c6", "message": null}]}
 ```
 
 - `skipped`: null, `off`, `recent` or `busy` (then `plunge` is null and `friends` empty).
-- `plunge.state`: `updated`, `current`, `ahead` (commits of its own), `changed` (tracked changes),
+- `plunge.state`: `updated`, `current` (at the latest release or past it; `message` is `"no release yet"`
+  when there is none), `ahead` (commits of its own beside the release), `changed` (tracked changes),
   `not-git`, `no-upstream` (detached, or the branch tracks nothing), `offline` (the fetch failed) or
-  `failed` (the merge failed). `from` and `to` are short commit ids. With `updated`, `message` says why the
-  rebuild didn't finish, if it didn't (run `plunge setup`).
+  `failed` (the merge failed). `from` is this checkout's version, `to` the latest release's (null before
+  the fetch); `fromCommit` and `toCommit` are their short commit ids. With `updated`, `message` says why
+  the rebuild didn't finish, if it didn't (run `plunge setup`).
 - A friend's `state`: `updated`, `current`, `offline` (`ls-remote` failed), `failed` (the reinstall
   failed) or `no-origin` (left alone, as above). `from` is the commit installed before, `to` the
   repository's tip.
@@ -273,9 +282,10 @@ failed). Only one update runs at a time: another one skips with `"busy"`, `--aut
 plunge doctor
 ```
 
-Checks Python (3.9 or newer), `tern` and its version, `luau` and `luau-analyze`, `cargo` (optional: sound
-and gamepads), the helper, the launcher, `plunge` on `PATH` and whether the games folder is writable. Each
-failed check says what to do. Exit 1 (code `checks-failed`) when a required one fails.
+Shows Plunge's version, then checks Python (3.9 or newer), `tern` and its version, `luau` and
+`luau-analyze`, `cargo` (optional: sound and gamepads), the helper, the launcher, `plunge` on `PATH` and
+whether the games folder is writable. Each failed check says what to do. Exit 1 (code `checks-failed`)
+when a required one fails.
 
 `--json`: `{"ok": true, "checks": [{"name": "cargo", "ok": false, "required": false, "detail": "not found
 ...", "fix": "Optional, for sound and gamepads: ..."}, ...]}` (`fix` is null when the check passed).
@@ -313,6 +323,7 @@ code `unknown-key`; a value it can't use: `bad-value`.
 | What | Where |
 | --- | --- |
 | Settings, registry, launcher and demo builds | `$PLUNGE_HOME`, default `~/.config/plunge` (`config.json`, `games.json`, `builds/`) |
+| Plunge's version | `VERSION` in the repository (`tools/release.py` writes it; the launcher's manifest carries it) |
 | Updates | `$PLUNGE_HOME/update.json` (the last check: `checkedAt`, `complete`, its `plunge` and `friends`), `$PLUNGE_HOME/update.lock` (held while one runs) |
 | Auto-update | `$PLUNGE_AUTO_UPDATE`: `off` or `on`, over `config.json` `autoUpdate` |
 | Games folder | `$PLUNGE_GAMES_DIR`, else `config.json` `gamesDir`, else `~/Plunge` |

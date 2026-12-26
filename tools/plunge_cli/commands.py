@@ -11,7 +11,7 @@ import time
 from . import builder, share, update
 from .checks import doctor_checks, run_setup
 from .core import (DEMOS, GAMES_SRC, PROMPT_MD, REPO, BIN, STARTERS, STARTERS_DIR, CliError, Ctx, Out,
-                   display_path, run, same_path, shell_quote)
+                   display_path, run, same_path, shell_quote, version)
 from .games import (SHARE_DIR, Game, Tern, check_name, demo_object, ensure_gitignore, ensure_luaurc,
                     game_object, known_games, resolve_game, slugify, stop_watcher, watcher_pid)
 from .watch import start_detached, watch
@@ -655,6 +655,8 @@ def make_parser():
                description="Plunge: make small games that run in a Tern pane.",
                epilog="Every command takes --json (one JSON object on stdout) and --help. "
                       "Start here: plunge new \"Moon Miner\". Reference: docs/cli.md")
+    p.add_argument("--version", action="store_true", help="print plunge's version")
+    p.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="command", metavar="COMMAND", title="commands", parser_class=Parser)
     common = Parser(add_help=False)
     common.add_argument("--json", action="store_true", help="print one JSON object on stdout")
@@ -723,6 +725,10 @@ def main(argv=None):
     parser = make_parser()
     try:
         args = parser.parse_args(argv)
+        if not args.command and args.version:
+            out.result({"version": version()})
+            out.say("plunge %s" % (version() or "(no VERSION file)"))
+            return 0
         if not args.command:
             parser.print_help()
             return 0

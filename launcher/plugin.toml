@@ -1,7 +1,7 @@
 schema = 1
 id = "{{id}}"
 name = "{{name}}"
-version = "0.1.0"
+version = "{{version}}"
 description = "Plunge: play the demos, make your own little games, hand a prompt to your agent."
 host = "host.luau"
 window = "window.luau"

@@ -19,6 +19,7 @@ GAMES_SRC = os.path.join(REPO, "games")
 HELPER_DIR = os.path.join(REPO, "helper")
 HELPER_BIN = os.path.join(HELPER_DIR, "target", "release", "plunge-helper")
 PROMPT_MD = os.path.join(REPO, "docs", "agent-prompt.md")
+VERSION_FILE = os.path.join(REPO, "VERSION")  # Plunge's version, the one source (tools/release.py writes it)
 
 STARTERS = ("blank", "topdown", "platformer", "tiny")
 DEMOS = ("dungeon", "platformer", "gallery")
@@ -62,6 +63,15 @@ def write_json(path, value, indent=2):
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
+
+
+def version():
+    """This checkout's Plunge version (`0.1.0`), from VERSION; None when it is missing."""
+    try:
+        with open(VERSION_FILE, "r", encoding="utf-8") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
 
 
 def same_path(a, b):

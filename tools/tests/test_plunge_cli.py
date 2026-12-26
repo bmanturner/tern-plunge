@@ -75,6 +75,11 @@ class Names(unittest.TestCase):
                          {"file": "main.luau", "line": 42, "message": "Key 'speeed' not found in table 'Speeds'"})
         self.assertIsNone(builder.parse_analyze("./a.luau(1,1): LocalUnused: x\n", "/g/moon"))
 
+    def test_latest_release_compares_numbers(self):
+        from plunge_cli.update import latest_release
+        self.assertEqual(latest_release(["v0.9.0", "v0.10.0", "v1.0.0-rc1", "x", "v2", "0.11.0"]), "v0.10.0")
+        self.assertIsNone(latest_release(["nightly"]))
+
     def test_source_dirs_skip_the_shared_package_only(self):
         folder = tempfile.mkdtemp(prefix="plunge-dirs-")
         self.addCleanup(shutil.rmtree, folder, True)
@@ -772,10 +777,9 @@ def git_in(cwd, env, *args):
     return p.stdout.decode("utf-8").strip()
 
 
-@unittest.skipUnless(HAVE_TERN and HAVE_LUAU and sandbox.find_tool("git"), "needs tern, luau and git")
-class Update(Sandboxed):
-    """`plunge update` runs from a clone of this checkout (its working tree's changes committed, so it runs this
-    code) whose upstream is a bare repository in the sandbox: no network, and this checkout is never fetched."""
+class FromClone(Sandboxed):
+    """Runs a clone of this checkout (its working tree's changes committed, so it runs this code) whose upstream
+    (`origin`) is a bare repository in the sandbox: no network, and this checkout is never fetched or changed."""
 
     cargo = False
 
@@ -802,27 +806,25 @@ class Update(Sandboxed):
 
     def setUp(self):
         super().setUp()
-        self.env["PLUNGE_AUTO_UPDATE"] = "on"
         self.up = os.path.join(self.root, "up.git")
         self.checkout = os.path.join(self.root, "checkout")
         self.git(self.root, "clone", "-q", "--bare", self.seed, self.up)
         self.git(self.root, "clone", "-q", self.up, self.checkout)
+        self.others = 0
 
     def git(self, cwd, *args):
         return git_in(cwd, self.env, *args)
 
-    def update(self, *args, env=None):
-        p = subprocess.run([sys.executable, os.path.join(self.checkout, "bin", "plunge"), "update"] + list(args),
-                           cwd=self.work, env=env or self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, timeout=900)
-        out, err = p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
-        self.assertEqual(p.returncode, 0, "plunge update %s\nstdout:\n%s\nstderr:\n%s" % (" ".join(args), out, err))
-        return json.loads(out) if "--json" in args else out
+    def other(self):
+        """A clone of the upstream of its own, as another developer's."""
+        self.others += 1
+        other = os.path.join(self.root, "other-%d" % self.others)
+        self.git(self.root, "clone", "-q", self.up, other)
+        return other
 
     def push_upstream(self, name):
-        """A commit upstream, made from a clone of its own."""
-        other = os.path.join(self.root, "other-" + name)
-        self.git(self.root, "clone", "-q", self.up, other)
+        """A commit upstream (a new file NAME), not released."""
+        other = self.other()
         with open(os.path.join(other, name), "w") as f:
             f.write("news\n")
         self.git(other, "add", name)
@@ -833,27 +835,80 @@ class Update(Sandboxed):
     def head(self):
         return self.git(self.checkout, "rev-parse", "HEAD")
 
-    def test_plunge_updates_itself_and_rebuilds(self):
-        before = self.head()
-        tip = self.push_upstream("NEWS-1.txt")
+    def read(self, *path):
+        with open(os.path.join(self.checkout, *path), encoding="utf-8") as f:
+            return f.read()
+
+
+@unittest.skipUnless(HAVE_TERN and HAVE_LUAU and sandbox.find_tool("git"), "needs tern, luau and git")
+class Update(FromClone):
+    def setUp(self):
+        super().setUp()
+        self.env["PLUNGE_AUTO_UPDATE"] = "on"
+
+    def update(self, *args, env=None):
+        p = subprocess.run([sys.executable, os.path.join(self.checkout, "bin", "plunge"), "update"] + list(args),
+                           cwd=self.work, env=env or self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=900)
+        out, err = p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
+        self.assertEqual(p.returncode, 0, "plunge update %s\nstdout:\n%s\nstderr:\n%s" % (" ".join(args), out, err))
+        return json.loads(out) if "--json" in args else out
+
+    def release_upstream(self, version, at=None):
+        """Upstream's release: VERSION, a commit and the tag vVERSION, pushed (`at`: tag that commit only)."""
+        other = self.other()
+        if at is None:
+            with open(os.path.join(other, "VERSION"), "w") as f:
+                f.write(version + "\n")
+            self.git(other, "commit", "-q", "-am", "Release v" + version)
+            at = self.git(other, "rev-parse", "HEAD")
+            self.git(other, "push", "-q")
+        self.git(other, "tag", "-a", "v" + version, at, "-m", "Plunge " + version)
+        self.git(other, "push", "-q", "origin", "v" + version)
+        return at
+
+    def test_plunge_follows_release_tags_and_rebuilds(self):
+        start = self.head()
+        branch = self.git(self.checkout, "symbolic-ref", "--short", "HEAD")
+        self.assertEqual(self.update("--json")["plunge"], {
+            "state": "current", "from": "0.1.0", "to": None, "fromCommit": start[:7], "toCommit": None,
+            "message": "no release yet"})
+        self.release_upstream("0.1.0", at=start)
+        self.assertEqual(self.update("--json")["plunge"]["state"], "current")
+        tag = self.release_upstream("0.2.0")
+        self.push_upstream("NEWS.txt")  # past the release on main: not pulled
         body = self.update("--json")
-        self.assertEqual(body["skipped"], None)
-        self.assertEqual(body["plunge"], {"state": "updated", "from": before[:7], "to": tip[:7], "message": None})
-        self.assertEqual(self.head(), tip)
-        # rebuilt by the updated checkout's own `plunge setup`: the launcher is built and linked
-        self.assertTrue(os.path.isfile(os.path.join(self.env["PLUNGE_HOME"], "builds", "plunge", "plugin.toml")))
+        self.assertEqual(body["plunge"], {"state": "updated", "from": "0.1.0", "to": "0.2.0", "fromCommit": start[:7],
+                                          "toCommit": tag[:7], "message": None})
+        self.assertEqual((self.head(), self.git(self.checkout, "symbolic-ref", "--short", "HEAD")), (tag, branch))
+        self.assertEqual(self.read("VERSION"), "0.2.0\n")
+        # rebuilt by the updated checkout's own `plunge setup`: the launcher is built (as 0.2.0) and linked
+        with open(os.path.join(self.env["PLUNGE_HOME"], "builds", "plunge", "plugin.toml")) as f:
+            self.assertIn('\nversion = "0.2.0"\n', f.read())
         self.assertIn("plunge", self.tern_ids())
         self.assertTrue(self.update().endswith("\nEverything is up to date.\n"))
+        p = subprocess.run([sys.executable, os.path.join(self.checkout, "bin", "plunge"), "--version"], env=self.env,
+                           stdout=subprocess.PIPE)
+        self.assertEqual(p.stdout.decode("utf-8"), "plunge 0.2.0\n")
 
         # tracked changes: nothing is pulled
-        self.push_upstream("NEWS-2.txt")
+        self.release_upstream("0.3.0")
         with open(os.path.join(self.checkout, "README.md"), "a") as f:
             f.write("\nmine\n")
         body = self.update("--json")
-        self.assertEqual((body["plunge"]["state"], self.head()), ("changed", tip))
+        self.assertEqual((body["plunge"]["state"], self.head()), ("changed", tag))
         self.assertIn("Plunge's checkout has changes", self.update())
-        # a commit of its own: never merged or rebased
-        self.git(self.checkout, "commit", "-q", "-am", "mine")
+        # a development checkout past the latest release is left alone
+        self.git(self.checkout, "checkout", "-q", "--", "README.md")
+        self.git(self.checkout, "fetch", "-q")
+        self.git(self.checkout, "merge", "-q", "--ff-only", "origin/" + branch)
+        self.git(self.checkout, "commit", "-q", "--allow-empty", "-m", "mine")
+        mine = self.head()
+        self.assertEqual(self.update("--json")["plunge"]["state"], "current")
+        self.assertEqual(self.head(), mine)
+        # commits of its own beside the release: never merged or rebased
+        self.git(self.checkout, "reset", "-q", "--hard", tag)
+        self.git(self.checkout, "commit", "-q", "--allow-empty", "-m", "mine")
         mine = self.head()
         self.assertEqual(self.update("--json")["plunge"]["state"], "ahead")
         self.assertEqual(self.head(), mine)
@@ -951,6 +1006,88 @@ class Update(Sandboxed):
             self.assertEqual(self.update("--auto", "--json", env=unset)["skipped"], "busy")
             self.assertEqual(self.update("--json")["skipped"], "busy")
         self.assertIsNone(self.update("--auto", "--json", env=unset)["skipped"])
+
+
+@unittest.skipUnless(sandbox.find_tool("git"), "needs git")
+class Release(FromClone):
+    """tools/release.py in the clone: refusals first, then a local release, then one pushed with `gh` stubbed."""
+
+    def setUp(self):
+        super().setUp()
+        self.gh_log = os.path.join(self.root, "gh-calls.json")
+        wrap = os.path.join(self.root, "wrap")
+        os.makedirs(wrap)
+        with open(os.path.join(wrap, "gh"), "w") as f:
+            f.write("#!%s\nimport json, sys\nwith open(%r, 'a') as f:\n"
+                    "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n" % (sys.executable, self.gh_log))
+        os.chmod(os.path.join(wrap, "gh"), 0o755)
+        self.env["PATH"] = wrap + os.pathsep + self.env["PATH"]
+        for who in ("AUTHOR", "COMMITTER"):
+            self.env["GIT_%s_NAME" % who], self.env["GIT_%s_EMAIL" % who] = "t", "t@t.invalid"
+
+    def release(self, *args, code=0):
+        p = subprocess.run([sys.executable, os.path.join(self.checkout, "tools", "release.py")] + list(args),
+                           cwd=self.work, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=120)
+        out, err = p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
+        self.assertEqual(p.returncode, code, "release %s\nstdout:\n%s\nstderr:\n%s" % (" ".join(args), out, err))
+        return out + err
+
+    def note(self, text):
+        """Writes TEXT into the changelog's Unreleased section and commits it."""
+        path = os.path.join(self.checkout, "CHANGELOG.md")
+        with open(path, encoding="utf-8") as f:
+            log = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(log.replace("## [Unreleased]\n", "## [Unreleased]\n\n" + text + "\n", 1))
+        self.git(self.checkout, "commit", "-q", "-am", "note")
+
+    def upstream_tags(self):
+        return self.git(self.root, "ls-remote", "--tags", self.up)
+
+    def test_release_refuses_then_tags_then_pushes(self):
+        self.assertEqual(self.git(self.checkout, "symbolic-ref", "--short", "HEAD"), "main")
+        self.assertIn("Unreleased section is empty", self.release("0.2.0", code=1))
+        self.assertIn("isn't above the current version, 0.1.0", self.release("0.1.0", code=1))
+        self.assertIn("isn't a version", self.release("1.2", code=1))
+        notes = "### Added\n\n- Rockets."
+        self.note(notes)
+        with open(os.path.join(self.checkout, "README.md"), "a") as f:
+            f.write("\nmine\n")
+        self.assertIn("Tracked files have changes", self.release("0.2.0", code=1))
+        self.git(self.checkout, "checkout", "-q", "--", "README.md")
+        self.git(self.checkout, "checkout", "-q", "-b", "side")
+        self.assertIn("Releases are cut from main; this checkout is on side.", self.release("0.2.0", code=1))
+        self.git(self.checkout, "checkout", "-q", "main")
+        self.push_upstream("NEWS.txt")
+        self.assertIn("behind origin/main: pull first", self.release("0.2.0", code=1))
+        self.git(self.checkout, "pull", "-q", "--no-rebase", "--no-edit")
+        self.assertEqual(self.read("VERSION"), "0.1.0\n")  # nothing written by a refusal
+
+        out = self.release("0.2.0")
+        self.assertIn("Released v0.2.0 (0.1.0 → 0.2.0)", out)
+        self.assertIn("\n  git push --atomic origin main v0.2.0\n", out)
+        self.assertIn("gh release create v0.2.0 --title 'Plunge 0.2.0'", out)
+        today = time.strftime("%Y-%m-%d")
+        self.assertEqual(self.read("VERSION"), "0.2.0\n")
+        self.assertIn("## [Unreleased]\n\n## [0.2.0] - %s\n\n%s\n\n## [0.1.0] - " % (today, notes),
+                      self.read("CHANGELOG.md"))
+        self.assertEqual(self.git(self.checkout, "log", "-1", "--format=%s"), "Release v0.2.0")
+        self.assertEqual(self.git(self.checkout, "cat-file", "-t", "v0.2.0"), "tag")
+        self.assertEqual(self.git(self.checkout, "tag", "-l", "--format=%(contents)", "v0.2.0"),
+                         "Plunge 0.2.0 - %s\n\n%s" % (today, notes))
+        self.assertNotIn("v0.2.0", self.upstream_tags())
+        self.assertFalse(os.path.exists(self.gh_log))
+        self.assertIn("isn't above the current version, 0.2.0", self.release("0.2.0", code=1))
+
+        self.note("### Fixed\n\n- Gravity.")
+        out = self.release("0.3.0", "--push")
+        self.assertIn("Pushed main and v0.3.0 to origin.", out)
+        self.assertIn("refs/tags/v0.3.0", self.upstream_tags())
+        self.assertEqual(self.git(self.root, "--git-dir", self.up, "rev-parse", "main"), self.head())
+        with open(self.gh_log) as f:
+            self.assertEqual([json.loads(l) for l in f], [["release", "create", "v0.3.0", "--title", "Plunge 0.3.0",
+                                                          "--notes", "### Fixed\n\n- Gravity."]])
 
 
 @unittest.skipUnless(HAVE_TERN, "needs tern")

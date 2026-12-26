@@ -599,11 +599,12 @@ local function drawActions(ui)
 	end
 end
 
--- Plunge updated itself (the launcher's update check, which reloads the launcher): a note by the logo.
+-- Plunge updated itself to a new release (the launcher's update check, which reloads the launcher): a note
+-- by the logo naming the version.
 local function drawNews(ui)
 	ui.remove("news")
-	if m.plungeUpdated then
-		el(ui, "news", "game", "div", "lc-news", "updated")
+	if m.plungeVersion then
+		el(ui, "news", "game", "div", "lc-news", "Plunge " .. tostring(m.plungeVersion))
 	end
 end
 
@@ -653,7 +654,7 @@ local function mirror(ui)
 		friends[#friends + 1] = tostring(f.id)
 	end
 	ui.attr("root", "data-friends", table.concat(friends, ","))
-	local updated: { string } = if m.plungeUpdated then { "plunge" } else {}
+	local updated: { string } = if m.plungeVersion then { "plunge@" .. tostring(m.plungeVersion) } else {}
 	for _, f in (m.friends or {}) :: { any } do
 		if f.updated then
 			updated[#updated + 1] = tostring(f.id)

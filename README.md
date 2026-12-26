@@ -26,8 +26,9 @@ In Tern: ⌘K → New Plunge block opens the launcher. Or: plunge new "Moon Mine
 In Tern, open the command palette (⌘K), pick **New Plunge block**, and press Enter on a demo. Games pause
 when their pane loses focus; click back in to carry on.
 
-Plunge keeps itself and your friends' games up to date: the launcher checks once a day, in the background
-(`plunge update` checks now; `plunge config auto-update off` stops it).
+Plunge keeps itself and your friends' games up to date: the launcher checks once a day, in the background,
+and moves Plunge to its latest release (`plunge update` checks now; `plunge config auto-update off` stops
+it; `plunge --version` says which one you have). What each release changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Make your own
 
@@ -117,3 +118,17 @@ python3 tools/build.py dungeon   # build one game into dist/dungeon/
 python3 tools/play.py platformer "press right; steps 60; snapshot @hero.x"   # drive a game without Tern
 python3 tools/sandbox.py -- bin/plunge setup   # try the CLI where it cannot touch your real Tern
 ```
+
+### Releasing
+
+Users' checkouts follow release tags, not `main` (`plunge update`). The version lives in `VERSION`; the
+launcher's manifest takes it from there. To release, write what changed under `## [Unreleased]` in
+[`CHANGELOG.md`](CHANGELOG.md) (user terms), commit, then from a clean `main` that is not behind
+`origin/main`:
+
+```sh
+python3 tools/release.py 0.2.0          # changelog section, VERSION, commit "Release v0.2.0", tag v0.2.0
+python3 tools/release.py 0.2.0 --push   # the same, then push main and the tag, and `gh release create`
+```
+
+Without `--push` it prints the push and `gh` commands instead. Pushing the tag is what updates users.

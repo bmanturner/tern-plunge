@@ -1,6 +1,6 @@
-"""`plunge update`: Plunge's own checkout (fast-forward, then `plunge setup`) and the friends' games installed
-from git (`tern plugin install SRC --force` when their repository moved). The launcher runs `--auto` each
-time it opens: at most once a day, one update at a time.
+"""`plunge update`: Plunge's own checkout (fast-forward to the latest release tag, then `plunge setup`) and the
+friends' games installed from git (`tern plugin install SRC --force` when their repository moved). The launcher
+runs `--auto` each time it opens: at most once a day, one update at a time.
 
 Contract: docs/design/tinkerers.md ("The CLI"); reference: docs/cli.md ("update").
 """
@@ -8,12 +8,13 @@ Contract: docs/design/tinkerers.md ("The CLI"); reference: docs/cli.md ("update"
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 
 from . import share
-from .core import BIN, REPO, read_json, run, same_path, write_json
+from .core import BIN, REPO, read_json, run, same_path, version, write_json
 from .games import Tern, known_games
 
 UPDATE_JSON = "update.json"  # in $PLUNGE_HOME: the last check's time and result
@@ -21,6 +22,7 @@ LOCK = "update.lock"  # in $PLUNGE_HOME: held (flock) while an update runs
 AUTO_EVERY = 20 * 3600  # --auto checks again this long after a check that reached everything
 RETRY_EVERY = 3600  # ...and this long after one that couldn't (offline, or a step failed)
 GIT_TIMEOUT = 30
+RELEASE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")  # tools/release.py tags vX.Y.Z
 SETUP_TIMEOUT = 3600  # a helper rebuild with cargo takes minutes
 
 
@@ -65,18 +67,28 @@ def lock(ctx):
 
 # --- Plunge itself ---------------------------------------------------------------------------------
 
-def _plunge(state, before=None, after=None, message=None):
-    return {"state": state, "from": before[:7] if before else None, "to": after[:7] if after else None,
-            "message": message}
+def _plunge(state, before, after=None, head=None, tip=None, message=None):
+    """`from`/`to`: versions (this checkout's, the latest release's); `fromCommit`/`toCommit`: short commits."""
+    return {"state": state, "from": before, "to": after, "fromCommit": head[:7] if head else None,
+            "toCommit": tip[:7] if tip else None, "message": message}
+
+
+def latest_release(tags):
+    """The highest `vX.Y.Z` tag among `tags` (by number, so v0.10.0 beats v0.9.0), or None."""
+    found = [(tuple(int(n) for n in m.groups()), t) for t in tags for m in [RELEASE_TAG.match(t)] if m]
+    return max(found)[1] if found else None
 
 
 def update_plunge(ctx, out):
-    """Fast-forwards the checkout bin/plunge lives in to its upstream, then rebuilds with `plunge setup`.
-    Leaves alone a checkout that is not on a branch with an upstream, has tracked changes, or has commits of
-    its own (never merges or rebases them)."""
+    """Fast-forwards the checkout bin/plunge lives in to the latest release (the highest `vX.Y.Z` tag of its
+    upstream remote), staying on its branch, then rebuilds with `plunge setup`. Commits on the branch past the
+    release are not pulled. Leaves alone a checkout that is not on a branch with an upstream, has tracked
+    changes, is past the release already (a development checkout) or has commits of its own beside it (never
+    merges or rebases them)."""
+    before = version()
     git = ctx.tool("git")
     if not git:
-        return _plunge("not-git", message="git not found")
+        return _plunge("not-git", before, message="git not found")
     env = git_env(ctx)
 
     def g(*args):
@@ -84,30 +96,30 @@ def update_plunge(ctx, out):
 
     code, top, _ = g("rev-parse", "--show-toplevel")
     if code != 0 or not same_path(top.strip(), REPO):
-        return _plunge("not-git")
+        return _plunge("not-git", before)
     head = g("rev-parse", "HEAD")[1].strip()
     if g("symbolic-ref", "-q", "HEAD")[0] != 0 or g("rev-parse", "--verify", "-q", "@{u}")[0] != 0:
-        return _plunge("no-upstream", head, head)
+        return _plunge("no-upstream", before, head=head)
     if g("status", "--porcelain", "--untracked-files=no")[1].strip():
-        return _plunge("changed", head, head)
+        return _plunge("changed", before, head=head)
     out.progress("Checking Plunge for updates…")
-    code, _o, err = g("fetch", "--quiet")
+    code, _o, err = g("fetch", "--tags", "--quiet")  # the branch's remote, its tags included
     if code != 0:
-        return _plunge("offline", head, None, _last_line(err) or "git fetch failed")
-    code, counts, err = g("rev-list", "--left-right", "--count", "HEAD...@{u}")
-    try:
-        ahead, behind = (int(n) for n in counts.split())
-    except ValueError:
-        return _plunge("failed", head, None, _last_line(err) or "git rev-list failed")
-    if ahead:
-        return _plunge("ahead", head, head)
-    if not behind:
-        return _plunge("current", head, head)
-    out.progress("Updating Plunge…")
-    code, o, err = g("merge", "--ff-only", "--quiet", "@{u}")
+        return _plunge("offline", before, head=head, message=_last_line(err) or "git fetch failed")
+    tag = latest_release(g("tag", "--list", "v*")[1].split())
+    if tag is None:
+        return _plunge("current", before, head=head, message="no release yet")
+    after = tag[1:]
+    tip = g("rev-parse", "--verify", "-q", tag + "^{commit}")[1].strip()
+    if tip == head or g("merge-base", "--is-ancestor", tip, head)[0] == 0:
+        return _plunge("current", before, after, head, tip)
+    if g("merge-base", "--is-ancestor", head, tip)[0] != 0:
+        return _plunge("ahead", before, after, head, tip)
+    out.progress("Updating Plunge to %s…" % after)
+    code, o, err = g("merge", "--ff-only", "--quiet", tip)
     if code != 0:
-        return _plunge("failed", head, head, _last_line(err or o) or "git merge --ff-only failed")
-    return _plunge("updated", head, g("rev-parse", "HEAD")[1].strip(), rebuild(out))
+        return _plunge("failed", before, after, head, tip, _last_line(err or o) or "git merge --ff-only failed")
+    return _plunge("updated", before, after, head, tip, rebuild(out))
 
 
 def rebuild(out):
@@ -199,7 +211,8 @@ def run_update(ctx, out, auto):
         friends = update_friends(ctx, out)  # first: they need nothing of the checkout the Plunge step may move
         plunge = update_plunge(ctx, out)
         trouble = ("offline", "failed")
-        complete = plunge["state"] not in trouble and not plunge["message"] and all(
+        rebuild_failed = plunge["state"] == "updated" and plunge["message"]
+        complete = plunge["state"] not in trouble and not rebuild_failed and all(
             f["state"] not in trouble for f in friends)
         write_json(os.path.join(ctx.home, UPDATE_JSON), {"checkedAt": int(now), "complete": complete,
                                                          "plunge": plunge, "friends": friends})
@@ -209,7 +222,7 @@ def run_update(ctx, out, auto):
 
 
 PLUNGE_LINES = {
-    "ahead": "Plunge's checkout has commits that aren't upstream; left as it is.",
+    "ahead": "Plunge's checkout has commits of its own beside the latest release; left as it is.",
     "changed": "Plunge's checkout has changes (git status); left as it is.",
     "no-upstream": "Plunge's checkout isn't on a branch that tracks an upstream one; left as it is.",
     "not-git": "Plunge isn't a git checkout here, so it can't update itself.",
@@ -243,7 +256,7 @@ def say_result(ctx, out, result):
             lines.append("%s didn't update: %s" % (f["name"], f["message"]))
     p = result["plunge"]
     if p["state"] == "updated":
-        lines.append("Plunge updated (%s → %s)." % (p["from"], p["to"]))
+        lines.append("Plunge updated (%s → %s)." % (p["from"] or "?", p["to"]))
         if p["message"]:
             lines.append("Its rebuild didn't finish: %s. Run plunge setup." % p["message"])
     elif p["state"] == "offline":

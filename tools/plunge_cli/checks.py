@@ -7,6 +7,7 @@ import sys
 from . import builder
 from .core import (BIN, DEMOS, GAMES_SRC, HELPER_BIN, HELPER_DIR, LAUNCHER_BUILD_PY, REPO, TOOL_NAMES, CliError,
                    run, same_path)
+from .core import version as plunge_version
 from .games import Tern
 
 LUAU_FIX = "Install Luau (it brings luau and luau-analyze): brew install luau"
@@ -60,6 +61,9 @@ def check(name, ok, required, detail, fix):
 
 def doctor_checks(ctx, tern):
     checks = []
+    ver = plunge_version()
+    checks.append(check("plunge", ver, False, "%s (%s)" % (ver, REPO) if ver else "no VERSION file in %s" % REPO,
+                        "Get a complete checkout: git clone https://github.com/bmanturner/tern-plunge.git"))
     v = sys.version_info
     checks.append(check("python", v >= (3, 9), True, "%d.%d.%d" % (v[0], v[1], v[2]),
                         "Plunge needs Python 3.9 or newer (macOS ships it: xcode-select --install)"))

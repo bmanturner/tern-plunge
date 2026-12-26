@@ -566,14 +566,15 @@ local function isUpdate(obj: any): boolean
 	return type(obj) == "table" and obj.ok == true and type(obj.plunge) == "table" and type(obj.friends) == "table"
 end
 
--- What the launcher's update check changed, kept with the block (saved) so the note outlives reloads: Plunge
--- (its badge by the logo) and the friends' games installed again (their rows' badges and captions).
+-- What the launcher's update check changed, kept with the block (saved) so the note outlives reloads: Plunge's
+-- new version (the note by the logo) and the friends' games installed again (their rows' badges and captions).
 local function updated(state: State, obj: any)
 	state.updating = nil
 	if state.dead or not isUpdate(obj) then
 		return -- skipped (recent, off, busy) or failed: a background check says nothing
 	end
-	local u = { plunge = obj.plunge.state == "updated", friends = {} }
+	local p = obj.plunge
+	local u = { plunge = if p.state == "updated" then tostring(p.to or "") else nil, friends = {} }
 	for _, f in obj.friends do
 		if type(f) == "table" and f.state == "updated" then
 			table.insert(u.friends, tostring(f.id))
@@ -778,7 +779,7 @@ local function model(state: State): any
 	return {
 		demos = demos,
 		friends = friends,
-		plungeUpdated = ups.plunge == true,
+		plungeVersion = if type(ups.plunge) == "string" then ups.plunge else nil,
 		games = games,
 		listed = state.list ~= nil,
 		listGen = state.listGen or 0,

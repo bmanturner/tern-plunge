@@ -8,9 +8,10 @@ key Enter
 expect-node "[data-loaded='1']"
 expect-node "[data-fit$='@4']"
 expect-node "[data-listed='1']"
-# The update check a launcher starts when it opens (here a `plunge` whose `update` says Plunge and Comet Dash
-# were just updated): a note by the logo, and the friend's row says it was updated, and from where.
-expect-node "[data-updated='plunge,comet-dash']"
+# The update check a launcher starts when it opens (here a `plunge` whose `update` says Plunge 0.2.0 and Comet
+# Dash were just installed): a note by the logo names the version, and the friend's row says it was updated,
+# and from where.
+expect-node "[data-updated='plunge@0.2.0,comet-dash']"
 expect-node "[data-friends='comet-dash']"
 key ArrowDown
 key ArrowDown
