@@ -92,7 +92,7 @@ class Links(unittest.TestCase):
         pdir = tempfile.mkdtemp(prefix="plunge-links-")
         self.addCleanup(shutil.rmtree, pdir, True)
         tern = Tern.__new__(Tern)
-        tern._ids, tern._dir = {"plunge-a", "plunge-b", "plunge-c"}, pdir
+        tern._plugins, tern._dir = {i: {"id": i} for i in ("plunge-a", "plunge-b", "plunge-c")}, pdir
         with open(os.path.join(pdir, "plunge-a.path"), "w") as f:
             f.write("/games/a/.plunge/build\n")
         with open(os.path.join(pdir, "plunge-b.path"), "w") as f:
@@ -552,7 +552,8 @@ class List(Sandboxed):
         with open(os.path.join(self.env["PLUNGE_HOME"], "games.json"), "w") as f:
             json.dump(registry, f)
         body = self.plunge_json("list")
-        self.assertEqual(set(body), {"ok", "gamesDir", "games"})
+        self.assertEqual(set(body), {"ok", "gamesDir", "games", "friends"})
+        self.assertEqual(body["friends"], [])
         self.assertEqual(body["gamesDir"], games_dir)
         self.assertEqual([g["name"] for g in body["games"]], ["Recent", "Old One", "Alpha", "zeta"])
         self.assertEqual([g["lastPlayed"] for g in body["games"]], [200, 100, None, None])
@@ -635,6 +636,37 @@ class Share(Sandboxed):
         _rc, out, _err = self.plunge("share", "box", "--no-test")
         self.assertIn("Shared Box as plunge-box in ./box/play (", out)
         self.assertIn("plunge share box --zip", out)
+
+    def test_installed_shares_are_friends(self):
+        friend = self.fixture(name="comet", parent=os.path.join(self.root, "ana"), title="Comet Dash", slug="comet")
+        self.plunge_json("share", friend, "--no-test")
+        self.tern_install(os.path.join(friend, "play"))
+        # Not friends: a hand-made plugin installed the same way, and the user's own game (linked, and shared).
+        other = os.path.join(self.root, "other")
+        shutil.copytree(os.path.join(friend, "play"), other)
+        with open(os.path.join(other, "plugin.toml")) as f:
+            toml = f.read().split("\n", 1)[1].replace('id = "plunge-comet"', 'id = "notes"')
+        with open(os.path.join(other, "plugin.toml"), "w") as f:
+            f.write("# hand-made\n" + toml)
+        self.tern_install(other)
+        box = self.fixture()
+        self.plunge("play", box, "--once", "--no-open")
+        self.plunge_json("share", box, "--no-test", "--id", "box-by-me")
+        self.tern_install(os.path.join(box, "play"))
+        self.assertTrue({"plunge-comet", "notes", "plunge-box", "box-by-me"} <= set(self.tern_ids()))
+        body = self.plunge_json("list")
+        self.assertEqual(body["friends"], [{"id": "plunge-comet", "name": "Comet Dash", "version": "0.1.0",
+                                            "kind": "plunge-comet.game", "from": None}])
+        # Installed from GitHub, Tern records where: the friend shows it, short.
+        plugins = subprocess.run([sandbox.find_tool("tern"), "plugin", "dir"], env=self.env,
+                                 stdout=subprocess.PIPE).stdout.decode("utf-8").strip()
+        with open(os.path.join(plugins, "plunge-comet", ".tern-origin.json"), "w") as f:
+            json.dump({"url": "https://github.com/ana/games.git", "path": "comet/play", "commit": "0" * 40}, f)
+        self.assertEqual(self.plunge_json("list")["friends"][0]["from"], "github.com/ana/games")
+        _rc, out, _err = self.plunge("list")
+        self.assertIn("From friends:\n  Comet Dash", out)
+        self.assertIn("from github.com/ana/games", out)
+        self.assertIn("⌘K → New Comet Dash block", out)
 
     def test_share_id_sticks_and_is_checked(self):
         game_dir = self.fixture()

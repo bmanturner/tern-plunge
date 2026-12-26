@@ -18,7 +18,7 @@ local MSG_CHARS = 30 -- one line inside the preview's 170 px under the CRT grid
 type Entry = {
 	id: string,
 	label: string,
-	kind: string, -- demo | own | new | tutorial | agent
+	kind: string, -- demo | friend | own | new | tutorial | agent
 	icon: { any },
 	badge: string?,
 	caption: string?,
@@ -43,6 +43,9 @@ local DEMO_ART: { [string]: { icon: { any }, shot: string? } } = {
 	platformer = { icon = { "platformer", 10 }, shot = "shot-platformer" },
 	gallery = { icon = { "dungeon", 89 }, shot = "shot-gallery" },
 }
+
+-- Games friends shared (installed with `tern plugin install`): one face for all, since they carry no art here.
+local FRIEND_ICON: { any } = { "dungeon", 99 }
 
 local NEW: Entry = { id = "new", label = "+ New game", kind = "new", icon = { "dungeon", 117 }, badge = "4 starters",
 	caption = "Pick a starter, name it, play." }
@@ -91,12 +94,15 @@ local focusSeen = 0
 -- Data from the model.
 local m: Model = {}
 local list: { Entry } = {}
-local groups: { { title: string, from: number, to: number } } = {}
--- YOURS shows at most OWN_ROWS own games (then "+ New game"), so PLAY and LEARN stay on screen however many
--- games there are: a window over them that follows the focus, with counts of the rows above and below.
-local OWN_ROWS = 3
-local ownFrom, ownTo = 0, -1 -- list indexes of the own games
-local ownTop = 0 -- the first own game shown
+-- PLAY shows at most 3 games (friends' first, then the demos) and YOURS at most 3 own games (then "+ New game"),
+-- so every group stays on screen however many games there are: a window over each that follows the focus, with
+-- counts of the rows above and below. `last` is the last windowed row (YOURS: its last own game), `top` the
+-- first one shown.
+type Group = { title: string, from: number, to: number, rows: number?, last: number, top: number }
+local groups: { Group } = {}
+local ROWS = 3
+local tops: { [string]: number } = {} -- each windowed group's first shown row, from its start (kept across lists)
+local own: Group? = nil -- YOURS
 
 local s = 1
 local blinkTimer: number? = nil
@@ -164,14 +170,22 @@ end
 
 local function buildList()
 	list, groups = {}, {}
-	local function group(title: string, entries: { Entry })
+	local function group(title: string, entries: { Entry }, windowed: number?): Group
 		local from = #list + 1
 		for _, e in entries do
 			list[#list + 1] = e
 		end
-		groups[#groups + 1] = { title = title, from = from, to = #list }
+		local g: Group = { title = title, from = from, to = #list, rows = if windowed then ROWS else nil,
+			last = from + (windowed or 0) - 1, top = from }
+		groups[#groups + 1] = g
+		return g
 	end
 	local play: { Entry } = {}
+	for _, f in (m.friends or {}) :: { any } do
+		local e: Entry = { id = "f:" .. tostring(f.id), slug = tostring(f.id), label = tostring(f.name),
+			kind = "friend", icon = FRIEND_ICON, caption = f.caption }
+		play[#play + 1] = e
+	end
 	local demos: { any } = m.demos or {}
 	for _, d in demos do
 		local a: any = DEMO_ART[d.demo] or { icon = { "dungeon", 89 } }
@@ -179,10 +193,9 @@ local function buildList()
 			shot = a.shot, caption = d.caption, badge = d.badge, building = d.building == true }
 		play[#play + 1] = e
 	end
-	group("PLAY", play)
+	group("PLAY", play, #play)
 	local yours: { Entry } = {}
-	local own: { any } = m.games or {}
-	for _, g in own do
+	for _, g in (m.games or {}) :: { any } do
 		local st = STARTERS[g.starter] or STARTERS.blank
 		local kind = if STARTERS[g.starter] then g.starter else "blank"
 		local e: Entry = {
@@ -192,10 +205,9 @@ local function buildList()
 		}
 		yours[#yours + 1] = e
 	end
-	ownFrom = #list + 1
-	ownTo = #list + #yours
+	local owned = #yours
 	yours[#yours + 1] = NEW
-	group("YOURS", yours)
+	own = group("YOURS", yours, owned)
 	group("LEARN", LEARN)
 	-- Keep the focus on the same entry as rows come and go; before the user moves, the default follows the data.
 	local found = nil
@@ -212,22 +224,36 @@ local function buildList()
 		focus = math.clamp(focus, 1, #list)
 	end
 	focusId = list[focus].id
-	-- Keep the window over the own games around the focus.
-	if ownTop < ownFrom then
-		ownTop = ownFrom
-	end
-	if focus >= ownFrom and focus <= ownTo then
-		if focus < ownTop then
-			ownTop = focus
-		elseif focus > ownTop + OWN_ROWS - 1 then
-			ownTop = focus - OWN_ROWS + 1
+	-- Keep each window around the focus.
+	for _, g in groups do
+		if g.rows then
+			local rows = g.rows :: number
+			local top = g.from + (tops[g.title] or 0)
+			if focus >= g.from and focus <= g.last then
+				if focus < top then
+					top = focus
+				elseif focus > top + rows - 1 then
+					top = focus - rows + 1
+				end
+			end
+			g.top = math.max(g.from, math.min(top, g.last - rows + 1))
+			tops[g.title] = g.top - g.from
 		end
 	end
-	ownTop = math.max(ownFrom, math.min(ownTop, ownTo - OWN_ROWS + 1))
+end
+
+local function windowOf(i: number): Group?
+	for _, g in groups do
+		if g.rows and i >= g.from and i <= g.last then
+			return g
+		end
+	end
+	return nil
 end
 
 local function shown(i: number): boolean
-	return i < ownFrom or i > ownTo or (i >= ownTop and i < ownTop + OWN_ROWS)
+	local g = windowOf(i)
+	return g == nil or (i >= g.top and i < g.top + (g.rows :: number))
 end
 
 local function scaled(items: { any }): { any }
@@ -331,14 +357,14 @@ local function drawList(ui)
 		for gi, g in groups do
 			local hk = "h" .. gi
 			local above, below = 0, 0
-			if g.from == ownFrom then
-				above = ownTop - ownFrom
-				below = math.max(0, ownTo - (ownTop + OWN_ROWS - 1))
+			if g.rows then
+				above = g.top - g.from
+				below = math.max(0, g.last - (g.top + (g.rows :: number) - 1))
 			end
 			if above + below == 0 then
 				el(ui, hk, "list", "div", "lc-h" .. (if gi > 1 then " lc-gap" else ""), g.title)
 			else
-				-- More own games than fit: how many sit above and below, each a click away.
+				-- More games than fit: how many sit above and below, each a click away.
 				el(ui, hk, "list", "div", "lc-h lc-hx" .. (if gi > 1 then " lc-gap" else ""))
 				el(ui, hk .. "/t", hk, "span", "", g.title)
 				el(ui, hk .. "/m", hk, "span", "lc-mores")
@@ -350,7 +376,7 @@ local function drawList(ui)
 						el(ui, mk .. "/a", mk, "span", "lc-tri")
 						ui.canvas(mk .. "/a", scaled(triangle(side == "up")))
 						el(ui, mk .. "/n", mk, "span", "", tostring(n) .. " more")
-						pillKeys[mk] = if side == "up" then "MoreUp" else "MoreDown"
+						pillKeys[mk] = (if side == "up" then "MoreUp" else "MoreDown") .. gi
 						ui.bind(mk, "click")
 					end
 				end
@@ -434,6 +460,9 @@ local function drawPreview(ui)
 		local e = entry()
 		if e.kind == "demo" then
 			items = if e.shot then art.shot(e.shot :: string) else art.page()
+		elseif e.kind == "friend" then
+			items = art.full("blank")
+			namePill(e.label)
 		elseif e.kind == "own" then
 			items = art.full(e.starter :: string)
 			if e.errAt then
@@ -604,9 +633,14 @@ local function mirror(ui)
 	ui.attr("root", "data-placement", m.placement or "")
 	ui.attr("root", "data-restored", if m.restored then "1" else "0")
 	ui.attr("root", "data-err", if e and e.errAt then e.errAt else "")
-	ui.attr("root", "data-own-window", if ownTo >= ownFrom
-		then string.format("%d-%d/%d", ownTop - ownFrom + 1, math.min(ownTo, ownTop + OWN_ROWS - 1) - ownFrom + 1,
-			ownTo - ownFrom + 1)
+	local friends: { string } = {}
+	for _, f in (m.friends or {}) :: { any } do
+		friends[#friends + 1] = tostring(f.id)
+	end
+	ui.attr("root", "data-friends", table.concat(friends, ","))
+	ui.attr("root", "data-own-window", if own and own.last >= own.from
+		then string.format("%d-%d/%d", own.top - own.from + 1, math.min(own.last, own.top + ROWS - 1) - own.from + 1,
+			own.last - own.from + 1)
 		else "")
 	ui.attr("root", "data-copy", if m.copied then "copied" elseif m.copyFailed then "failed" else "")
 end
@@ -757,9 +791,11 @@ local function enter(ui)
 end
 
 local function onKey(ui, k: string)
-	if screen == "home" and (k == "MoreUp" or k == "MoreDown") then
-		local target = if k == "MoreUp" then ownTop - 1 else ownTop + OWN_ROWS
-		if target >= ownFrom and target <= ownTo then
+	local more, gi = string.match(k, "^More(%a+)(%d+)$")
+	if screen == "home" and more then
+		local g = groups[tonumber(gi) :: number]
+		local target = if more == "Up" then g.top - 1 else g.top + (g.rows :: number)
+		if target >= g.from and target <= g.last then
 			moveFocus(ui, target - focus)
 		end
 	elseif screen == "folder" and k == "ArrowUp" then

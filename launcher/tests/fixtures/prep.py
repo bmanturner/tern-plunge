@@ -4,6 +4,7 @@
     python3 fx/prep.py fresh       # no games at all (first run)
     python3 fx/prep.py returning   # Moon Miner (built, linked), Slime Garden (failed at main.luau:42), tiny-test
     python3 fx/prep.py many        # the returning games and four more: seven own games
+    python3 fx/prep.py friends     # the returning games, and Comet Dash, a friend's shared game, installed
     python3 fx/prep.py fix-slime   # Slime Garden's main.luau fixed (its watcher rebuilds it)
     python3 fx/prep.py fix-slime-later &   # the same, once a watcher for it has started and built it
 
@@ -28,6 +29,8 @@ RETURNING = [("Moon Miner", "platformer", 2 * 3600), ("Slime Garden", "topdown",
 # Four more for the "many games" state, played 4 to 7 days ago.
 MORE = [("Cave Run", 4 * 86400), ("Pixel Pets", 5 * 86400), ("Star Hop", 6 * 86400), ("Box Push", 7 * 86400)]
 BROKEN_LINE = 42
+# A friend's game: made and shared (`plunge share`) once outside the games folder, installed by `friends`.
+FRIEND = ("Comet Dash", "comet-dash")
 
 
 def load_fx(path="fx.json"):
@@ -115,6 +118,8 @@ def fresh(fx):
     for pid in linked_ids(fx):
         if pid and pid.startswith(fx["idBase"] + "-") and pid not in keep_ids(fx):
             tern(fx, "plugin", "unlink", pid)
+    if FRIEND[1] in linked_ids(fx):
+        tern(fx, "plugin", "remove", FRIEND[1])
     shutil.rmtree(fx["gamesDir"], ignore_errors=True)
     os.makedirs(fx["gamesDir"])
     with open(os.path.join(fx["plungeHome"], "games.json"), "w") as f:
@@ -135,7 +140,8 @@ def break_main(path):
 
 
 def make_returning(fx):
-    """Makes the returning user's games once (run.py), then keeps a copy to restore from."""
+    """Makes the returning user's games once (run.py), then keeps a copy to restore from; and shares the
+    friend's game from a folder of its own."""
     fresh(fx)
     for name, starter, _ago in RETURNING:
         made = plunge(fx, "new", name, "--starter", starter, "--dir", fx["gamesDir"], check=False)
@@ -168,6 +174,20 @@ def make_returning(fx):
     tpl = os.path.join(fx["templates"], "many")
     shutil.rmtree(tpl, ignore_errors=True)
     shutil.copytree(games, tpl, symlinks=True)
+    friend = os.path.join(fx["templates"], "friend")
+    made = plunge(fx, "new", FRIEND[0], "--starter", "platformer", "--dir", friend)
+    plunge(fx, "share", made["game"]["dir"], "--no-test", "--id", FRIEND[1])
+
+
+def friend_package(fx):
+    return os.path.join(fx["templates"], "friend", FRIEND[1], "play")
+
+
+def friends(fx):
+    returning(fx)
+    code, out = tern(fx, "plugin", "install", friend_package(fx), "--force")
+    if code != 0:
+        raise SystemExit("installing %s failed: %s" % (FRIEND[0], out))
 
 
 def returning(fx, template="returning", more=()):
@@ -216,7 +236,7 @@ def fix_slime_later(fx):
 def main(argv):
     fx = load_fx()
     {"fresh": fresh, "returning": returning, "many": lambda f: returning(f, "many", MORE), "fix-slime": fix_slime,
-     "fix-slime-later": fix_slime_later}[argv[1]](fx)
+     "fix-slime-later": fix_slime_later, "friends": friends}[argv[1]](fx)
     print("fixture: %s" % argv[1])
 
 

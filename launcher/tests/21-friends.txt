@@ -1,0 +1,31 @@
+size 2620 860 2
+# Each scenario puts the sandbox in its state first (launcher/tests/fixtures/prep.py), which also waits out
+# the harness's one-time package reload (about 0.3 s after loading) before the block opens.
+ready
+run "python3 fx/prep.py friends; sleep 2; clear" done
+plugins load plug-friend
+palette "New Plunge"
+key Enter
+expect-node "[data-loaded='1']"
+expect-node "[data-fit$='@4']"
+expect-node "[data-listed='1']"
+# A friend's game the user installed leads PLAY; the demos fill the rest of its three rows.
+expect-node "[data-friends='comet-dash']"
+expect-node "[data-games='moon-miner:ok,slime-garden:error,tiny-test:new']"
+expect-node "[data-v='home:moon-miner']"
+key ArrowUp
+expect-node "[data-v='home:gallery']"
+key ArrowUp
+key ArrowUp
+key ArrowUp
+expect-node "[data-v='home:comet-dash']"
+boxes .lc-root
+wait 300
+shot friends
+# Enter: it is installed, so the window half opens it over the launcher at once (no build).
+key Enter
+# Opened over the launcher: its pane is parked under the game (and paused, so `data-request` may lag there).
+expect-node ".pl-root[data-loaded='1']"
+expect-node "section.pk-parked .lc-root"
+wait 1500
+shot friend-open

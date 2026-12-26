@@ -105,7 +105,7 @@ failed, 2 usage. Human output is short, playful but brief, and says the next ste
 | `plunge play [DIR] [--demo NAME] [--once] [--detach] [--no-open]` | writes `.luaurc`, builds into `.plunge/build`, links it if not linked yet, stamps `lastPlayed`, then watches the game folder (polling, about 4 times a second) and rebuilds on change until Ctrl-C (the game stays linked). `--once`: build and link, no watching. `--detach`: start the watcher as its own session (stdin from `/dev/null`, output to `.plunge/play.log`, pid in `.plunge/watch.pid`) and return at once; when one already runs for that game, reuse it. Inside a Tern pane (`TERN_PANE_SOCKET` set) and unless `--no-open`, opens the game beside the pane if the `tern` CLI can open a plugin block, else prints how to open it from the palette. `--demo NAME` builds `games/NAME` into `<home>/builds/<id>` and links it (no watching). Tern's CLI cannot open a plugin block (`tern open` takes files, `new`/`split` launch commands), so `play` prints the palette row ("⌘K → New *title* block"). With `--detach` the first build runs in the watcher (the game shows `building` until it lands) | `game`, `watcher: {pid, started}` (`started` false when an existing watcher was reused; `watcher` null with `--once`); `--demo`: `demo`, `watcher: null` |
 | `plunge stop [DIR] [--demo NAME] [--all]` | stops the watcher, unlinks | `stopped: [ids]` |
 | `plunge test [DIR] [--no-tern]` | `luau-analyze` on the game's Luau, each `tests/*.test.luau` with `luau` (cwd: the game folder), then builds into `.plunge/test-build` (leaving `state.json`, which tracks `.plunge/build`, alone) and runs `tern plugin test` over `tests/*.txt` with shots in `.plunge/shots`. Failing steps: code `tests-failed` with `steps` and `shots` beside `error` | `steps: [{name, ok, detail}]`, `shots: [paths]` |
-| `plunge list [--all]` | your games, most recently played first, then never played by name; `--all` adds the demos | `gamesDir`, `games: [game]`, `demos: [demo]` with `--all` |
+| `plunge list [--all]` | your games, most recently played first, then never played by name; friends' games (installed copies in `tern plugin dir` whose `plugin.toml` carries the build's mark, minus Plunge's ids and your games' ids, shared ones included); `--all` adds the demos | `gamesDir`, `games: [game]`, `friends: [friend]`, `demos: [demo]` with `--all` |
 | `plunge setup` | finds tools (records them in `config.json`), builds the helper when cargo is there, builds and links the launcher and the three demos (from `<home>/builds/`), prints the line that puts `plunge` on `PATH` (never edits shell files) | `linked: [ids]`, `pathLine`, `checks` |
 | `plunge doctor` | each check with what to do: Python ≥ 3.9, `tern` and its version, `luau` and `luau-analyze`, `cargo` (optional: sound and gamepads), helper built, launcher linked, `plunge` on `PATH`, games folder writable | `checks: [{name, ok, required, detail, fix}]` |
 | `plunge prompt` | prints the agent prompt (`docs/agent-prompt.md` with this machine's paths filled in) | `prompt` |
@@ -122,7 +122,8 @@ A `game` object (shared by `new`, `play`, `list`):
 `status` adds `new` (never built) to the state file's values. A demo object: `{ "name", "demo", "id", "kind",
 "linked" }`. `linked` comes from `tern plugin list --json` (one call per command). Detached watchers also
 exit when the game folder disappears, when the game is no longer linked, or when the launcher (`$PLUNGE_ID`)
-is no longer linked (checked every 5 s), so nothing outlives an unlink.
+is no longer linked (checked every 5 s), so nothing outlives an unlink. A friend object: `{ "id", "name",
+"version", "kind", "from" }` (`from`: the git source in the copy's `.tern-origin.json`, short, else null).
 
 ## Starters (`starters/<name>/`)
 
@@ -207,11 +208,18 @@ runs the scenarios in the sandbox).
 - **Headless proof**: the bundle mirrors every request it causes into `data-request` ("open
   plunge-x.game over", "code /abs/main.luau:42", "copy 812 chars"), the window's report into
   `data-request-ok` (`ok`, `recorded`, `failed: …`) and status into `data-v`, `data-status`,
-  `data-games`, `data-err`, `data-problem`, `data-name-error`, `data-games-dir`, `data-restored`,
+  `data-games`, `data-friends`, `data-err`, `data-problem`, `data-name-error`, `data-games-dir`, `data-restored`,
   `data-declined` (requests windows declined). `data-listed` is set by any list, the one cached in
   `tern.kv` included; `data-listed-fresh="1"` (and `data-list-gen`, a count) only once this host half's own
-  `plunge list` succeeded, so a check can wait for fresh data.
-- **Flows**: Enter on a demo → open over the launcher. Enter on an own game → `play --detach`, then open
+  `plunge list` succeeded, so a check can wait for fresh data. A game opened over the launcher parks the
+  launcher's pane, which pauses its view: an open is proved by the game's own node and
+  `section.pk-parked .lc-root`, not by `data-request`, which may not reach the DOM before the pause.
+- **List**: PLAY holds friends' games (from `plunge list`'s `friends`, captioned with where they came from,
+  else their version), then the demos; YOURS the own games, then "+ New game"; LEARN the tutorial and the
+  agent prompt. PLAY and the own games each show at most 3 rows, a window that follows the focus, with the
+  count of rows above and below in the group's header (each a click away), so every group stays on screen.
+- **Flows**: Enter on a demo or a friend's game → open over the launcher (a friend's game is installed: no
+  build). Enter on an own game → `play --detach`, then open
   over. E → the same plus code beside. N → starter → name → Enter: `new`, `play --detach`, open over, code
   beside. Enter on a game whose last build failed → code beside at the failing line (never a rebuild). A
   build that succeeds later clears the error; when no watcher runs for that game, Enter starts one (so the

@@ -212,7 +212,7 @@ class Tern:
     def __init__(self, ctx):
         self.ctx = ctx
         self.exe = ctx.tool("tern")
-        self._ids = None
+        self._plugins = None
         self._dir = None
 
     def require(self):
@@ -220,18 +220,22 @@ class Tern:
             raise CliError("no-tern", "Tern's command line tool wasn't found. Run `plunge doctor` to see how to fix it.")
         return self.exe
 
-    def ids(self, fresh=False):
-        if self._ids is None or fresh:
-            self._ids = set()
+    def plugins(self, fresh=False):
+        """Tern's plugins by id, as `tern plugin list --json` gives them."""
+        if self._plugins is None or fresh:
+            self._plugins = {}
             if self.exe:
                 code, out, _ = run([self.exe, "plugin", "list", "--json"], timeout=30)
                 if code == 0:
                     try:
                         data = json.loads(out)
-                        self._ids = {p.get("id") for p in data.get("plugins", []) if isinstance(p, dict)}
-                    except ValueError:
+                        self._plugins = {p.get("id"): p for p in data.get("plugins", []) if isinstance(p, dict)}
+                    except (ValueError, AttributeError):
                         pass
-        return self._ids
+        return self._plugins
+
+    def ids(self, fresh=False):
+        return self.plugins(fresh).keys()
 
     def plugin_dir(self):
         if self._dir is None and self.exe:
@@ -271,7 +275,7 @@ class Tern:
         code, out, err = run([self.require(), "plugin", "link", folder], timeout=60)
         if code != 0:
             raise CliError("link-failed", "Tern couldn't link %s: %s" % (plugin_id, (err or out).strip()))
-        self._ids = None
+        self._plugins = None
         return True
 
     def unlink(self, plugin_id, force=False):
@@ -282,7 +286,7 @@ class Tern:
         code, out, err = run([self.require(), "plugin", "unlink", plugin_id], timeout=60)
         if code != 0:
             raise CliError("unlink-failed", "Tern couldn't unlink %s: %s" % (plugin_id, (err or out).strip()))
-        self._ids = None
+        self._plugins = None
         return True
 
 

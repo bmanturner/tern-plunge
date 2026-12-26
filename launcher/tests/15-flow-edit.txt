@@ -14,8 +14,9 @@ wait 7000
 # E on an own game: play --detach, open it over the launcher, its code beside.
 expect-node "[data-v='home:moon-miner']"
 key e
-expect-node "[data-request='open plunge-moon-miner.game over']"
+# Opened over the launcher: its pane is parked under the game (and paused, so `data-request` may lag there).
 expect-node "[data-tick]"
+expect-node "section.pk-parked .lc-root"
 wait 1500
 shot edit-open
 # Closing the game (⌘W) brings the launcher back in its slot; it reports where the code went ("beside": the file

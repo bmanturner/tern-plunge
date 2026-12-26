@@ -53,6 +53,11 @@ A **game** object (from `new`, `play`, `list`):
 A **demo** object: `{"name": "Plunge Dungeon", "demo": "dungeon", "id": "plunge-dungeon", "kind":
 "plunge-dungeon.dungeon", "linked": true}`.
 
+A **friend** object (from `list`): a Plunge game someone shared, installed (not linked) in Tern, and not one
+of yours or Plunge's own: `{"id": "comet-dash", "name": "Comet Dash", "version": "0.1.0", "kind":
+"comet-dash.game", "from": "github.com/ana/games"}`. `from` is the repository Tern installed it from, or null
+when it was installed from a folder.
+
 ## new
 
 ```
@@ -188,11 +193,13 @@ plunge list [--all]
 
 Your games: the games folder's (`plunge config games-dir`) plus every game `new` or `play` touched,
 wherever it lives. Most recently played first, then the never-played ones by name. Games whose folder is
-gone drop off. `--all` adds the demos. The last line says what to do next with the most recent game:
-play it, edit it, or fix the file and line its build stopped at.
+gone drop off. `--all` adds the demos. Under "From friends:", the games other people shared
+([`share`](#share)) that you installed with `tern plugin install`, each with where it came from and how to
+open it. The last line says what to do next with the most recent game: play it, edit it, or fix the file
+and line its build stopped at.
 
-`--json`: `{"ok": true, "gamesDir": "/Users/you/Plunge", "games": [...], "demos": [...]}` (`demos` only
-with `--all`).
+`--json`: `{"ok": true, "gamesDir": "/Users/you/Plunge", "games": [...], "friends": [...], "demos": [...]}`
+(`demos` only with `--all`).
 
 ## setup
 

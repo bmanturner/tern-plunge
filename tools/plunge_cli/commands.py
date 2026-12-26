@@ -477,9 +477,11 @@ def sorted_games(objs):
 def cmd_list(ctx, args, out):
     tern = Tern(ctx)
     registry = ctx.registry()
-    games = sorted_games([game_object(ctx, g, tern, registry) for g in known_games(ctx)])
+    known = known_games(ctx)
+    games = sorted_games([game_object(ctx, g, tern, registry) for g in known])
     # known_games may have pruned the registry; lastPlayed comes from the copy read before
-    payload = {"gamesDir": ctx.games_dir, "games": games}
+    friends = share.friends(ctx, tern, known)
+    payload = {"gamesDir": ctx.games_dir, "games": games, "friends": friends}
     demos = [demo_object(ctx, d, tern) for d in DEMOS] if args.all else None
     if demos is not None:
         payload["demos"] = demos
@@ -499,6 +501,11 @@ def cmd_list(ctx, args, out):
         for d in demos:
             out.say("  %-20s %s plunge play --demo %s" % (d["name"], "linked  " if d["linked"] else "        ",
                                                            d["demo"]))
+    if friends:
+        out.say("From friends:")
+        for f in friends:
+            out.say("  %-20s %-28s %s" % (f["name"], "from " + f["from"] if f["from"] else
+                                          "v" + f["version"] if f["version"] else "", palette_hint(f["name"])))
     if games:
         out.say(list_hint(ctx, games[0]))
 

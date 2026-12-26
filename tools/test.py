@@ -511,6 +511,9 @@ def step_launcher(r):
     scenarios = sum(int(n) for n in re.findall(r"^run: tern plugin test \S+ \((\d+) scenarios\)", out, re.M))
     shots = len(re.findall(r"^shot: ", out, re.M))
     detail = "built %s; %d scenario(s), %d shot(s) in out/launcher/shots" % (_rel(pkg), scenarios, shots)
+    missing = re.findall(r"^run: MISSING shot (.+)$", out, re.M)
+    if missing:
+        detail += "; missing: " + ", ".join(missing)
     if code == 0:  # run.py's own progress and shot lines; the full Tern log only on failure
         out = "\n".join(l for l in out.splitlines() if l.startswith(("run:", "shot:"))) if not r.quiet else ""
     r.record(Result("launcher", "PASS" if code == 0 else "FAIL", time.time() - t0, detail, out))

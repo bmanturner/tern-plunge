@@ -11,7 +11,8 @@ Steps:
    home, `recordCopy`), links it in the sandbox (so detached watchers see their launcher linked), builds and
    links the dungeon demo, and makes the returning user's games once (`fixtures/prep.py`).
 2. Writes `<root>/stage/fx.json` and plugin folders for `plugins load` (`plug-demo`: the launcher and the
-   dungeon demo; `plug-own`: plus Moon Miner; `plug-new`: plus the game the New flow makes).
+   dungeon demo; `plug-own`: plus Moon Miner; `plug-new`: plus the game the New flow makes; `plug-friend`:
+   plus the friend's shared game).
 3. Runs `tern plugin test` with the stage as working folder over `launcher/tests/*.txt` (each scenario puts
    the sandbox in its state with `fx/prep.py`), and each variant folder against its own build:
    `broken/*.txt` (the `plunge` path is missing), `failcopy/*.txt` (the window reports the copy failed),
@@ -60,6 +61,21 @@ def link_dir(dirpath, links):
     os.makedirs(dirpath, exist_ok=True)
     for name, target in links.items():
         os.symlink(target, os.path.join(dirpath, name))
+
+
+def missing_shots(out_dir, scenarios):
+    """(scenario, shot) for each `shot NAME` line whose light or dark PNG the run didn't write: the scenario
+    stopped before it (a failed expect or a timeout; Tern's log above says which line)."""
+    missing = []
+    for scen in scenarios:
+        name = os.path.basename(scen)[:-4]
+        with open(scen, encoding="utf-8") as f:
+            shots = [l.split()[1] for l in f if l.startswith("shot ")]
+        for shot in shots:
+            for s in (shot, shot + "-dark"):
+                if not os.path.isfile(os.path.join(out_dir, name, s + ".png")):
+                    missing.append((scen, s))
+    return missing
 
 
 def crop(out_dir, shots_dir, scenarios):
@@ -143,6 +159,8 @@ def main(argv=None):
                                                    "moon-miner": os.path.join(games, "moon-miner", ".plunge", "build")})
         link_dir(os.path.join(stage, "plug-new"), {"launcher": pkg, "dungeon": demo_build,
                                                    NEW_GAME: os.path.join(games, NEW_GAME, ".plunge", "build")})
+        link_dir(os.path.join(stage, "plug-friend"), {"launcher": pkg, "dungeon": demo_build,
+                                                      prep.FRIEND[1]: prep.friend_package(fx)})
 
         out_dir = os.path.join(root, "out")
         groups = []
@@ -165,6 +183,9 @@ def main(argv=None):
             failed = failed or code != 0
             for dst in crop(out_dir, args.shots, scens):
                 print("shot:", dst)
+            for scen, shot in missing_shots(out_dir, scens):
+                print("run: MISSING shot %s in %s" % (shot, os.path.basename(scen)))
+                failed = True
         rc = 1 if failed else 0
     finally:
         prep.stop_watchers(fx, root)

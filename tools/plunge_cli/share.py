@@ -1,5 +1,6 @@
 """`plunge share`: the game's built package in play/, the id it is shared under, and how a friend gets it."""
 
+import json
 import os
 import platform
 import re
@@ -37,6 +38,52 @@ def share_id(ctx, game, wanted):
     if wanted in reserved_ids(ctx):
         raise CliError("bad-id", "%r is Plunge's own id. Pick another." % wanted)
     return wanted
+
+
+def _origin(folder):
+    """Where an installed copy came from, short (`github.com/ana/games`), from the `.tern-origin.json` that
+    `tern plugin install` records for a git source; None for a copy installed from a folder."""
+    try:
+        with open(os.path.join(folder, ".tern-origin.json"), encoding="utf-8") as f:
+            url = json.load(f).get("url")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(url, str) or not url:
+        return None
+    m = GITHUB.match(url)
+    if m:
+        return "github.com/%s/%s" % m.groups()
+    if "://" in url:
+        url = re.sub(r"^[a-z+]+://(?:[^@/]+@)?", "", url)
+    else:  # scp-like: user@host:path
+        url = re.sub(r"^[^@/]+@", "", url).replace(":", "/", 1)
+    return re.sub(r"\.git/?$|/$", "", url)
+
+
+def friends(ctx, tern, games):
+    """Games other people shared that are installed here: installed copies (folders, not links) of a Plunge
+    package that are neither Plunge's own nor one of `games` (the user's own). Sorted by name."""
+    d = tern.plugin_dir()
+    try:
+        names = os.listdir(d) if d else []
+    except OSError:
+        names = []
+    own = reserved_ids(ctx) | {g.plugin_id for g in games} | {share_id(ctx, g, None) for g in games}
+    found = [n for n in names if n not in own and not os.path.islink(os.path.join(d, n))
+             and os.path.isfile(os.path.join(d, n, "plugin.toml"))]
+    if not found:
+        return []
+    from plunge_build import GENERATED_MARK  # only here: the build module is heavy for every other command
+    plugins = tern.plugins()
+    out = []
+    for pid in found:
+        p = plugins.get(pid)
+        if p is None or not (_manifest(os.path.join(d, pid)) or "").startswith(GENERATED_MARK):
+            continue
+        blocks = p.get("blocks") or [{}]
+        out.append({"id": pid, "name": p.get("name") or pid, "version": p.get("version"),
+                    "kind": "%s.%s" % (pid, blocks[0].get("id", "game")), "from": _origin(os.path.join(d, pid))})
+    return sorted(out, key=lambda f: (f["name"].lower(), f["id"]))
 
 
 def check_dir(game):

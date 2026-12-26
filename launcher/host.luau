@@ -172,6 +172,25 @@ local function findDemo(state: State, demo: string): any
 	return nil
 end
 
+local function findFriend(state: State, id: string): any
+	local list: any = state.list
+	for _, f in (if type(list) == "table" then list.friends or {} else {}) :: { any } do
+		if f.id == id then
+			return f
+		end
+	end
+	return nil
+end
+
+-- Where a friend's game came from, as the caption says it: its repository, else its version.
+local function friendCaption(f: any): string
+	local from = if type(f.from) == "string" then string.gsub(f.from, "^github%.com/", "") else nil
+	if from then
+		return "From " .. from .. "."
+	end
+	return "A friend's game" .. (if type(f.version) == "string" then ", v" .. f.version else "") .. "."
+end
+
 local function demoKind(demo: string): string
 	local d = nil
 	for _, s in settings.demos do
@@ -565,6 +584,15 @@ local function startNew(state: State, starter: string, name: string)
 end
 
 local function play(state: State, key: string, code: boolean)
+	local friend = string.match(key, "^f:(.+)$")
+	if friend then
+		-- Installed, so already loaded: open it, as a linked demo.
+		local f = findFriend(state, friend)
+		if f then
+			openGame(state, f.kind)
+		end
+		return
+	end
 	local demo = string.match(key, "^d:(.+)$")
 	if demo then
 		local d = findDemo(state, demo)
@@ -674,8 +702,13 @@ local function model(state: State): any
 		demos[#demos + 1] = { demo = s.demo, name = s.name, caption = s.caption, badge = s.badge,
 			linked = d and d.linked or false }
 	end
+	local friends = {}
+	for _, f in (if type(state.list) == "table" then state.list.friends or {} else {}) :: { any } do
+		friends[#friends + 1] = { id = f.id, name = f.name, caption = friendCaption(f) }
+	end
 	return {
 		demos = demos,
+		friends = friends,
 		games = games,
 		listed = state.list ~= nil,
 		listGen = state.listGen or 0,

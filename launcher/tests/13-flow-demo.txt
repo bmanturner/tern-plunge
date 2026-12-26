@@ -14,7 +14,9 @@ wait 7000
 # Enter on a demo: the window half opens it over the launcher (the dungeon demo is loaded in this run).
 expect-node "[data-v='home:dungeon']"
 key Enter
-expect-node "[data-request='open plunge-dungeon.dungeon over']"
+# The proof is the game in the launcher's slot: the launcher's pane is parked under it, and a parked pane's
+# view is paused, so the request it mirrors (`data-request`) may never reach its DOM.
 expect-node "[data-scene='title']"
+expect-node "section.pk-parked .lc-root"
 wait 1500
 shot demo-open
