@@ -19,6 +19,10 @@ idle ≥ 5 min; 2 of 8 sessions used. **A resumed session:** check
 `out/live/sessions.log` and `out/live/<run>/report.json`; if no waiter runs and no session succeeded, start
 the waiter again (same command, `nohup … &`) until 2026-12-25 19:42, then report criterion 4 as
 a planned wait. Agent-prompt round 2 (snake game) passed; fresh clone from HEAD passed again (a8bd46f).
+**2026-12-25 21:05:** `live-wait4` ran out at 19:42 without an unlocked, idle window, so session 3 never
+started (no new line in `out/live/sessions.log`). Criterion 4 stays a planned wait: the fixed measure
+(3e3466a) needs one idle window, 6 of 8 sessions left. Meanwhile the user asked for `plunge share`
+(5f7a035, docs/cli.md#share).
 
 Criteria ledger:
 1. CLI: done (27 unit tests; `--help` lists all).
