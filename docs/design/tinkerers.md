@@ -214,10 +214,12 @@ runs the scenarios in the sandbox).
   `plunge list` succeeded, so a check can wait for fresh data. A game opened over the launcher parks the
   launcher's pane, which pauses its view: an open is proved by the game's own node and
   `section.pk-parked .lc-root`, not by `data-request`, which may not reach the DOM before the pause.
-- **List**: PLAY holds friends' games (from `plunge list`'s `friends`, captioned with where they came from,
-  else their version), then the demos; YOURS the own games, then "+ New game"; LEARN the tutorial and the
-  agent prompt. PLAY and the own games each show at most 3 rows, a window that follows the focus, with the
-  count of rows above and below in the group's header (each a click away), so every group stays on screen.
+- **List**, top to bottom (and in Up/Down order): YOURS, the own games (most recently played first), then
+  "+ New game"; PLAY, friends' games (from `plunge list`'s `friends`, captioned with where they came from,
+  else their version), then the demos; LEARN, the tutorial and the agent prompt. Before the user has a game
+  of their own, PLAY comes first (the first run opens on a demo). The focus starts on the first row. PLAY and
+  the own games each show at most 3 rows, a window that follows the focus, with the count of rows above and
+  below in the group's header (each a click away), so every group stays on screen.
 - **Flows**: Enter on a demo or a friend's game → open over the launcher (a friend's game is installed: no
   build). Enter on an own game → `play --detach`, then open
   over. E → the same plus code beside. N → starter → name → Enter: `new`, `play --detach`, open over, code

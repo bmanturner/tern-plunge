@@ -94,6 +94,8 @@ local focusSeen = 0
 -- Data from the model.
 local m: Model = {}
 local list: { Entry } = {}
+-- Once the user has games, YOURS leads, then PLAY (friends' games, then the demos), then LEARN; before that
+-- (first run) PLAY leads, so the demos are the first thing to try.
 -- PLAY shows at most 3 games (friends' first, then the demos) and YOURS at most 3 own games (then "+ New game"),
 -- so every group stays on screen however many games there are: a window over each that follows the focus, with
 -- counts of the rows above and below. `last` is the last windowed row (YOURS: its last own game), `top` the
@@ -193,7 +195,6 @@ local function buildList()
 			shot = a.shot, caption = d.caption, badge = d.badge, building = d.building == true }
 		play[#play + 1] = e
 	end
-	group("PLAY", play, #play)
 	local yours: { Entry } = {}
 	for _, g in (m.games or {}) :: { any } do
 		local st = STARTERS[g.starter] or STARTERS.blank
@@ -207,7 +208,13 @@ local function buildList()
 	end
 	local owned = #yours
 	yours[#yours + 1] = NEW
-	own = group("YOURS", yours, owned)
+	if owned > 0 then
+		own = group("YOURS", yours, owned)
+		group("PLAY", play, #play)
+	else
+		group("PLAY", play, #play)
+		own = group("YOURS", yours, owned)
+	end
 	group("LEARN", LEARN)
 	-- Keep the focus on the same entry as rows come and go; before the user moves, the default follows the data.
 	local found = nil
@@ -217,7 +224,7 @@ local function buildList()
 		end
 	end
 	if not moved then
-		focus = if #yours > 1 then #play + 1 else 1
+		focus = 1 -- the most recently played game, else the first thing to play
 	elseif found then
 		focus = found
 	else

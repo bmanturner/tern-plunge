@@ -9,15 +9,15 @@ key Enter
 expect-node "[data-loaded='1']"
 expect-node "[data-fit$='@4']"
 expect-node "[data-listed='1']"
-# A friend's game the user installed leads PLAY; the demos fill the rest of its three rows.
+# The user's games lead; a friend's game they installed leads PLAY under them, the demos fill its three rows.
 expect-node "[data-friends='comet-dash']"
 expect-node "[data-games='moon-miner:ok,slime-garden:error,tiny-test:new']"
 expect-node "[data-v='home:moon-miner']"
-key ArrowUp
-expect-node "[data-v='home:gallery']"
-key ArrowUp
-key ArrowUp
-key ArrowUp
+key ArrowDown
+key ArrowDown
+key ArrowDown
+expect-node "[data-v='home:new']"
+key ArrowDown
 expect-node "[data-v='home:comet-dash']"
 boxes .lc-root
 wait 300
