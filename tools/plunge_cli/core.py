@@ -101,6 +101,15 @@ class Ctx:
             return os.path.abspath(os.path.expanduser(self.config["gamesDir"]))
         return os.path.join(os.path.expanduser("~"), "Plunge")
 
+    @property
+    def auto_update(self):
+        """Does `plunge update --auto` (the launcher's daily check) run? $PLUNGE_AUTO_UPDATE (on|off) wins over
+        config.json's autoUpdate; on by default."""
+        env = (self.environ.get("PLUNGE_AUTO_UPDATE") or "").lower()
+        if env in ("on", "off"):
+            return env == "on"
+        return self.config.get("autoUpdate") is not False
+
     def save_config(self):
         write_json(self.config_path, self.config)
 

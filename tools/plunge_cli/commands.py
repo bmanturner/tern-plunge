@@ -8,7 +8,7 @@ import shutil
 import sys
 import time
 
-from . import builder, share
+from . import builder, share, update
 from .checks import doctor_checks, run_setup
 from .core import (DEMOS, GAMES_SRC, PROMPT_MD, REPO, BIN, STARTERS, STARTERS_DIR, CliError, Ctx, Out,
                    display_path, run, same_path, shell_quote)
@@ -24,9 +24,10 @@ COMMANDS = (
     ("share", "package a game so anyone with Tern can play it"),
     ("list", "your games and their state"),
     ("setup", "link the launcher and demos; check Tern, luau, cargo"),
+    ("update", "update Plunge and your friends' games"),
     ("doctor", "say what's missing and how to fix it"),
     ("prompt", "print a prompt for your AI agent"),
-    ("config", "read or set settings (games-dir)"),
+    ("config", "read or set settings (games-dir, auto-update)"),
 )
 
 TEXT_LIMIT = 2 * 1024 * 1024
@@ -573,6 +574,12 @@ def cmd_setup(ctx, args, out):
         out.say("Next: plunge new \"Moon Miner\"")
 
 
+def cmd_update(ctx, args, out):
+    result = update.run_update(ctx, out, args.auto)
+    out.result(result)
+    update.say_result(ctx, out, result)
+
+
 # --- prompt / config -------------------------------------------------------------------------------
 
 def prompt_text():
@@ -591,11 +598,12 @@ def cmd_prompt(ctx, args, out):
     out.say(text.rstrip("\n"))
 
 
-CONFIG_KEYS = ("games-dir",)
+CONFIG_KEYS = ("games-dir", "auto-update")
+CONFIG_ENV = {"games-dir": "PLUNGE_GAMES_DIR", "auto-update": "PLUNGE_AUTO_UPDATE"}
 
 
 def config_values(ctx):
-    return {"games-dir": ctx.games_dir}
+    return {"games-dir": ctx.games_dir, "auto-update": "on" if ctx.auto_update else "off"}
 
 
 def cmd_config(ctx, args, out):
@@ -608,16 +616,25 @@ def cmd_config(ctx, args, out):
     if args.key not in CONFIG_KEYS:
         raise CliError("unknown-key", "There's no %r setting. Settings: %s." % (args.key, ", ".join(CONFIG_KEYS)))
     if args.value is not None:
-        value = os.path.abspath(os.path.expanduser(args.value))
-        if os.path.exists(value) and not os.path.isdir(value):
-            raise CliError("bad-value", "%s is a file, not a folder." % value)
-        ctx.config["gamesDir"] = value
+        if args.key == "games-dir":
+            value = os.path.abspath(os.path.expanduser(args.value))
+            if os.path.exists(value) and not os.path.isdir(value):
+                raise CliError("bad-value", "%s is a file, not a folder." % value)
+            ctx.config["gamesDir"] = value
+            said = "Games folder: %s" % value
+        else:
+            value = args.value.lower()
+            if value not in ("on", "off"):
+                raise CliError("bad-value", "auto-update is on or off, not %r." % args.value)
+            ctx.config["autoUpdate"] = value == "on"
+            said = ("Auto-update on: the launcher checks for updates once a day." if value == "on" else
+                    "Auto-update off. plunge update still updates when you ask.")
         ctx.save_config()
         values = config_values(ctx)
         out.result({"config": values})
-        out.say("Games folder: %s" % value)
-        if values["games-dir"] != value:
-            out.say("(PLUNGE_GAMES_DIR is set, so %s wins while it is.)" % values["games-dir"])
+        out.say(said)
+        if values[args.key] != value:
+            out.say("(%s is set, so %s wins while it is.)" % (CONFIG_ENV[args.key], values[args.key]))
         return
     values = config_values(ctx)
     out.result({"config": values})
@@ -678,11 +695,14 @@ def make_parser():
     s.add_argument("--all", action="store_true", help="add the demos")
 
     add("setup")
+    s = add("update")
+    s.add_argument("--auto", action="store_true",
+                   help="what the launcher runs: skip when checked in the last 20 h or auto-update is off")
     add("doctor")
     add("prompt")
 
     s = add("config")
-    s.add_argument("key", nargs="?", metavar="KEY", help="games-dir")
+    s.add_argument("key", nargs="?", metavar="KEY", help="games-dir or auto-update")
     s.add_argument("value", nargs="?", metavar="VALUE", help="the new value")
 
     w = sub.add_parser("_watch", parents=[common])
@@ -693,7 +713,7 @@ def make_parser():
 
 
 HANDLERS = {"new": cmd_new, "play": cmd_play, "stop": cmd_stop, "test": cmd_test, "share": cmd_share,
-            "list": cmd_list, "setup": cmd_setup, "doctor": cmd_doctor, "prompt": cmd_prompt,
+            "list": cmd_list, "setup": cmd_setup, "update": cmd_update, "doctor": cmd_doctor, "prompt": cmd_prompt,
             "config": cmd_config, "_watch": cmd_watch}
 
 

@@ -19,6 +19,7 @@ plunge test moon-miner         # Luau tests + headless Tern scenarios
 | [`share [DIR]`](#share) | package a game so anyone with Tern can play it |
 | [`list`](#list) | your games and their state |
 | [`setup`](#setup) | link the launcher and the demos; check Tern, luau, cargo |
+| [`update`](#update) | update Plunge and your friends' games |
 | [`doctor`](#doctor) | say what's missing and how to fix it |
 | [`prompt`](#prompt) | print a prompt for your AI agent |
 | [`config [KEY [VALUE]]`](#config) | read or set settings |
@@ -220,6 +221,52 @@ Run it again any time; it relinks nothing that is already linked.
 "checks": [...]}` (`checks` as in `doctor`). Exit 1 (code `setup-failed`) when a build or link failed or a
 required check fails.
 
+## update
+
+```
+plunge update            # check now and update everything that can be
+plunge update --auto     # what the launcher runs each time it opens
+```
+
+1. **Your friends' games** ([`list`](#list)'s "From friends"): each one Tern installed from git (its
+   `.tern-origin.json`) whose repository's default branch moved since is installed again
+   (`tern plugin install github.com/OWNER/REPO/PATH --force`, or the repository's URL when the package is
+   its root). Copies installed from a folder, and packages in a sub-folder of a repository not on GitHub
+   (Tern installs those only whole), are left alone, as is anything linked. Any push to that repository
+   moves its tip, so a push that changes only the game's source (not `play/`) costs one reinstall of the
+   same package.
+2. **Plunge itself**, when `bin/plunge` lives in a git checkout on a branch with an upstream and no changes
+   to tracked files: `git fetch`, then `git merge --ff-only` when it is behind, then [`setup`](#setup) (the
+   updated checkout's own) rebuilds the helper when its source changed and cargo is there, and the
+   launcher and the demos, keeping them linked. A checkout with commits of its own is never merged or
+   rebased.
+
+Git never asks for anything (no prompts, ssh in batch mode) and each call gives up after 30 s; an
+unreachable remote is reported and tried again next time. One line per thing that changed, else
+`Everything is up to date.`
+
+`--auto` does nothing (`skipped`) when auto-update is off (`"off"`, see [`config`](#config)) or the last
+check was less than 20 hours ago (`"recent"`; 1 hour when that check could not reach something or a step
+failed). Only one update runs at a time: another one skips with `"busy"`, `--auto` or not.
+
+`--json`:
+
+```json
+{"ok": true, "skipped": null,
+ "plunge": {"state": "updated", "from": "1a2b3c4", "to": "5d6e7f8", "message": null},
+ "friends": [{"id": "comet-dash", "name": "Comet Dash", "origin": "github.com/ana/games", "state": "updated",
+              "from": "0000000", "to": "9a8b7c6", "message": null}]}
+```
+
+- `skipped`: null, `off`, `recent` or `busy` (then `plunge` is null and `friends` empty).
+- `plunge.state`: `updated`, `current`, `ahead` (commits of its own), `changed` (tracked changes),
+  `not-git`, `no-upstream` (detached, or the branch tracks nothing), `offline` (the fetch failed) or
+  `failed` (the merge failed). `from` and `to` are short commit ids. With `updated`, `message` says why the
+  rebuild didn't finish, if it didn't (run `plunge setup`).
+- A friend's `state`: `updated`, `current`, `offline` (`ls-remote` failed), `failed` (the reinstall
+  failed) or `no-origin` (left alone, as above). `from` is the commit installed before, `to` the
+  repository's tip.
+
 ## doctor
 
 ```
@@ -250,19 +297,24 @@ machine's paths filled in. Its source is `docs/agent-prompt.md`.
 plunge config                       # every setting
 plunge config games-dir             # one
 plunge config games-dir ~/Games     # set it
+plunge config auto-update off       # the launcher stops checking for updates
 ```
 
 | Key | Default | What |
 | --- | --- | --- |
 | `games-dir` | `~/Plunge` | where the launcher makes new games (`plunge new` uses the current folder); `$PLUNGE_GAMES_DIR` wins while it is set |
+| `auto-update` | `on` | `on` or `off`: the launcher's daily [`update`](#update) check; `$PLUNGE_AUTO_UPDATE` (`on` or `off`) wins while it is set |
 
-`--json`: `{"ok": true, "config": {"games-dir": "/Users/you/Plunge"}}`. Unknown key: code `unknown-key`.
+`--json`: `{"ok": true, "config": {"games-dir": "/Users/you/Plunge", "auto-update": "on"}}`. Unknown key:
+code `unknown-key`; a value it can't use: `bad-value`.
 
 ## Files and environment
 
 | What | Where |
 | --- | --- |
 | Settings, registry, launcher and demo builds | `$PLUNGE_HOME`, default `~/.config/plunge` (`config.json`, `games.json`, `builds/`) |
+| Updates | `$PLUNGE_HOME/update.json` (the last check: `checkedAt`, `complete`, its `plunge` and `friends`), `$PLUNGE_HOME/update.lock` (held while one runs) |
+| Auto-update | `$PLUNGE_AUTO_UPDATE`: `off` or `on`, over `config.json` `autoUpdate` |
 | Games folder | `$PLUNGE_GAMES_DIR`, else `config.json` `gamesDir`, else `~/Plunge` |
 | Plugin ids | `$PLUNGE_ID` (default `plunge`): the launcher is `plunge`, a game `plunge-<slug>`, a demo `plunge-<demo>` |
 | Stop barrier | `$PLUNGE_HOME/stop-all`: while this file exists, `new` and `play` refuse (code `stopped`), nothing is linked, and background watchers exit; `stop` and `list` still work. Delete it to start again. |

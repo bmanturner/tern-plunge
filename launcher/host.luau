@@ -6,11 +6,14 @@
 -- Linking a game reloads every plugin, this one included, so the block's `save` holds everything needed to
 -- carry on: the screen state, the action in progress and the requests not yet done. Nothing reads the output
 -- of a process that may outlive a reload: `play --detach` returns at once, builds report through `plunge list`.
+-- The one exception is the update check a launcher starts when it opens (`plunge update --auto`): updating
+-- Plunge rebuilds and relinks this launcher, so its end reaches the reloaded VM as `process_exit`.
 local settings: any = require("./settings")
 
 local POLL_IDLE_MS = 4000 -- a waiting window poll is answered "idle" after this (the window waits 5 s at most)
 local LIST_EVERY_MS = settings.listEveryMs or 2000
 local CLI_TIMEOUT_MS = 120000
+local UPDATE_TIMEOUT_MS = 3600000 -- an update of Plunge may rebuild the sound helper with cargo
 local BUILD_GIVE_UP_S = 120
 
 type Req = { id: string?, op: string, kind: string?, pane: number?, path: string?, line: number?, text: string?,
@@ -62,7 +65,7 @@ local function gamesDirEnv(): string?
 end
 
 -- Runs `plunge ARGS --json`; `cb(obj)` on `{"ok": true}`, else `cb(nil, {code, message})`.
-local function cli(args: { string }, cb: (any, any) -> ())
+local function cli(args: { string }, cb: (any, any) -> (), timeoutMs: number?)
 	local argv = { settings.python, settings.plunge }
 	for _, a in args do
 		argv[#argv + 1] = a
@@ -73,7 +76,8 @@ local function cli(args: { string }, cb: (any, any) -> ())
 	if dir then
 		env.PLUNGE_GAMES_DIR = dir
 	end
-	local ok, err = pcall(tern.process.run, argv, { env = env, timeout_ms = CLI_TIMEOUT_MS }, function(r: any)
+	local opts = { env = env, timeout_ms = timeoutMs or CLI_TIMEOUT_MS }
+	local ok, err = pcall(tern.process.run, argv, opts, function(r: any)
 		local decoded, obj = pcall(tern.json.decode, r.stdout or "")
 		if not decoded or type(obj) ~= "table" then
 			local why = string.match(r.stderr or "", "([^\n]+)\n?$") or ("exit " .. tostring(r.status))
@@ -182,11 +186,15 @@ local function findFriend(state: State, id: string): any
 	return nil
 end
 
--- Where a friend's game came from, as the caption says it: its repository, else its version.
-local function friendCaption(f: any): string
+-- Where a friend's game came from, as the caption says it: its repository, else its version. `updated`: this
+-- launcher's update check just installed it again.
+local function friendCaption(f: any, updated: boolean): string
 	local from = if type(f.from) == "string" then string.gsub(f.from, "^github%.com/", "") else nil
 	if from then
-		return "From " .. from .. "."
+		return (if updated then "Updated from " else "From ") .. from .. "."
+	end
+	if updated then
+		return "A friend's game, updated."
 	end
 	return "A friend's game" .. (if type(f.version) == "string" then ", v" .. f.version else "") .. "."
 end
@@ -549,6 +557,61 @@ refresh = function(state: State)
 	end)
 end
 
+-- --- updates ----------------------------------------------------------------------------------------
+
+-- The last `plunge update` result a reload cut off (its `process_exit` may come before the block's init).
+local lastUpdate: any = nil
+
+local function isUpdate(obj: any): boolean
+	return type(obj) == "table" and obj.ok == true and type(obj.plunge) == "table" and type(obj.friends) == "table"
+end
+
+-- What the launcher's update check changed, kept with the block (saved) so the note outlives reloads: Plunge
+-- (its badge by the logo) and the friends' games installed again (their rows' badges and captions).
+local function updated(state: State, obj: any)
+	state.updating = nil
+	if state.dead or not isUpdate(obj) then
+		return -- skipped (recent, off, busy) or failed: a background check says nothing
+	end
+	local u = { plunge = obj.plunge.state == "updated", friends = {} }
+	for _, f in obj.friends do
+		if type(f) == "table" and f.state == "updated" then
+			table.insert(u.friends, tostring(f.id))
+		end
+	end
+	if u.plunge or #u.friends > 0 then
+		state.updates = u
+		refresh(state)
+	end
+	pcall(function()
+		state.cx:save()
+	end)
+	render(state)
+end
+
+tern.on("process_exit", function(ev: any, _cx: any)
+	local ok, obj = pcall(tern.json.decode, ev.stdout or "")
+	if not ok or not isUpdate(obj) then
+		return
+	end
+	dlog("update ended after a reload", ev.pid)
+	lastUpdate = obj
+	for _, state in blocks do
+		if state.updating then
+			updated(state, obj)
+		end
+	end
+end)
+
+-- A launcher that just opened checks for updates in the background (`--auto`: at most once a day, never two
+-- at once, not at all when auto-update is off).
+local function checkUpdates(state: State)
+	state.updating = true
+	cli({ "update", "--auto" }, function(obj, _err)
+		updated(state, obj)
+	end, UPDATE_TIMEOUT_MS)
+end
+
 local function startNew(state: State, starter: string, name: string)
 	local dir = gamesDirEnv() or (state.list and state.list.gamesDir)
 	if dir == nil then
@@ -702,13 +765,20 @@ local function model(state: State): any
 		demos[#demos + 1] = { demo = s.demo, name = s.name, caption = s.caption, badge = s.badge,
 			linked = d and d.linked or false }
 	end
+	local ups: any = state.updates or {}
+	local fresh: { [string]: boolean } = {}
+	for _, id in (ups.friends or {}) :: { any } do
+		fresh[tostring(id)] = true
+	end
 	local friends = {}
 	for _, f in (if type(state.list) == "table" then state.list.friends or {} else {}) :: { any } do
-		friends[#friends + 1] = { id = f.id, name = f.name, caption = friendCaption(f) }
+		local new = fresh[tostring(f.id)] == true
+		friends[#friends + 1] = { id = f.id, name = f.name, caption = friendCaption(f, new), updated = new }
 	end
 	return {
 		demos = demos,
 		friends = friends,
+		plungeUpdated = ups.plunge == true,
 		games = games,
 		listed = state.list ~= nil,
 		listGen = state.listGen or 0,
@@ -736,7 +806,7 @@ end
 -- --- the block --------------------------------------------------------------------------------------
 
 local SAVED = { "ui", "pending", "reqs", "copied", "copyFailed", "request", "requestN", "requestOk", "goN", "go", "nameError",
-	"folderError", "errors", "placement" }
+	"folderError", "errors", "placement", "updating", "updates" }
 
 tern.block.define("launcher", {
 	init = function(cx: any, _args: { string }, saved: any): State
@@ -765,6 +835,11 @@ tern.block.define("launcher", {
 		end
 		pump()
 		refresh(state)
+		if state.updating and lastUpdate then
+			updated(state, lastUpdate)
+		elseif type(saved) ~= "table" then
+			checkUpdates(state)
+		end
 		return state
 	end,
 	model = function(state: State, _cx: any): any

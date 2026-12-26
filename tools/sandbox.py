@@ -7,9 +7,10 @@
 
 The environment is built from nothing (`env -i` style): no inherited `TERN_*` variable can route a `tern`
 command to the live Tern. `HOME`, `TERN_CONFIG_DIR`, `TERN_DAEMON_SOCKET`, `PLUNGE_HOME` and
-`PLUNGE_GAMES_DIR` point into the sandbox root; `PATH` is a folder of links to the tools Plunge uses
-(`tern`, `luau`, `luau-analyze`, `git`, and `cargo`/`rustc` unless `--no-cargo`) plus the system folders, so
-hiding cargo really hides it. The real `RUSTUP_HOME` and `CARGO_HOME` pass through so cargo works.
+`PLUNGE_GAMES_DIR` point into the sandbox root, and `PLUNGE_AUTO_UPDATE=off` keeps the launcher's daily
+`plunge update --auto` offline (a test that wants it sets it on). `PATH` is a folder of links to the tools
+Plunge uses (`tern`, `luau`, `luau-analyze`, `git`, and `cargo`/`rustc` unless `--no-cargo`) plus the system
+folders, so hiding cargo really hides it. The real `RUSTUP_HOME` and `CARGO_HOME` pass through so cargo works.
 
 Without `--root` a new temporary root is made and removed afterwards (`--keep` keeps it and prints it).
 `--check` compares the user's `tern plugin list` before and after and fails if it changed.
@@ -85,6 +86,7 @@ def env(root, cargo=True, extra=None):
         "TERN_DAEMON_SOCKET": os.path.join(root, "d.sock"),
         "PLUNGE_HOME": os.path.join(root, "plunge"),
         "PLUNGE_GAMES_DIR": os.path.join(root, "games"),
+        "PLUNGE_AUTO_UPDATE": "off",
     }
     for key in ("RUSTUP_HOME", "CARGO_HOME"):
         default = os.path.expanduser("~/.rustup" if key == "RUSTUP_HOME" else "~/.cargo")

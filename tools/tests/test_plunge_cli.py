@@ -177,7 +177,7 @@ class Sandboxed(unittest.TestCase):
 class Help(Sandboxed):
     def test_help_lists_every_command(self):
         _rc, out, _err = self.plunge("--help")
-        for cmd in ("new", "play", "stop", "test", "share", "list", "setup", "doctor", "prompt", "config"):
+        for cmd in ("new", "play", "stop", "test", "share", "list", "setup", "update", "doctor", "prompt", "config"):
             self.assertRegex(out, r"\n\s+%s\s" % cmd)
         self.assertNotIn("_watch", out)
 
@@ -247,6 +247,21 @@ class Config(Sandboxed):
         # the environment variable wins over the setting
         self.assertEqual(self.plunge_json("config", "games-dir")["config"]["games-dir"], self.env["PLUNGE_GAMES_DIR"])
         self.assertEqual(self.plunge_json("config", "colour", code=1)["error"]["code"], "unknown-key")
+
+    def test_auto_update(self):
+        env = dict(self.env)
+        del env["PLUNGE_AUTO_UPDATE"]
+        self.assertEqual(self.plunge_json("config", "auto-update", env=env)["config"]["auto-update"], "on")
+        self.assertEqual(self.plunge_json("config", "auto-update", "off", env=env)["config"]["auto-update"], "off")
+        with open(os.path.join(env["PLUNGE_HOME"], "config.json")) as f:
+            self.assertIs(json.load(f)["autoUpdate"], False)
+        self.assertEqual(self.plunge_json("config", "auto-update", "maybe", env=env, code=1)["error"]["code"],
+                         "bad-value")
+        self.plunge_json("config", "auto-update", "on", env=env)
+        # the environment variable wins over the setting (the sandbox sets it off)
+        self.assertEqual(self.plunge_json("config", "auto-update")["config"]["auto-update"], "off")
+        _rc, out, _err = self.plunge("config", "auto-update", "on")
+        self.assertIn("(PLUNGE_AUTO_UPDATE is set, so off wins while it is.)", out)
 
 
 class Prompt(Sandboxed):
@@ -747,6 +762,195 @@ class Share(Sandboxed):
         body = self.plunge_json("share", game_dir, code=1)
         self.assertEqual(body["error"]["code"], "share-dir-taken")
         self.assertTrue(os.path.isfile(notes))
+
+
+def git_in(cwd, env, *args):
+    p = subprocess.run([sandbox.find_tool("git"), "-c", "user.name=t", "-c", "user.email=t@t.invalid"] + list(args),
+                       cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+    if p.returncode != 0:
+        raise AssertionError("git %s: %s" % (" ".join(args), p.stdout.decode("utf-8", "replace")))
+    return p.stdout.decode("utf-8").strip()
+
+
+@unittest.skipUnless(HAVE_TERN and HAVE_LUAU and sandbox.find_tool("git"), "needs tern, luau and git")
+class Update(Sandboxed):
+    """`plunge update` runs from a clone of this checkout (its working tree's changes committed, so it runs this
+    code) whose upstream is a bare repository in the sandbox: no network, and this checkout is never fetched."""
+
+    cargo = False
+
+    @classmethod
+    def setUpClass(cls):
+        cls.seed_root = tempfile.mkdtemp(prefix="plunge-update-seed-")
+        env = sandbox.env(cls.seed_root, cargo=False)
+        cls.seed = os.path.join(cls.seed_root, "seed")
+        git_in(cls.seed_root, env, "clone", "-q", "--local", REPO, cls.seed)
+        changed = git_in(REPO, env, "ls-files", "-z", "--modified", "--others", "--exclude-standard")
+        for rel in sorted(set(p for p in changed.split("\0") if p and not p.startswith("."))):
+            src, dst = os.path.join(REPO, rel), os.path.join(cls.seed, rel)
+            if os.path.lexists(src):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst, follow_symlinks=False)
+            elif os.path.lexists(dst):
+                os.remove(dst)
+        git_in(cls.seed, env, "add", "-A")
+        git_in(cls.seed, env, "commit", "-q", "--allow-empty", "-m", "working tree")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.seed_root, ignore_errors=True)
+
+    def setUp(self):
+        super().setUp()
+        self.env["PLUNGE_AUTO_UPDATE"] = "on"
+        self.up = os.path.join(self.root, "up.git")
+        self.checkout = os.path.join(self.root, "checkout")
+        self.git(self.root, "clone", "-q", "--bare", self.seed, self.up)
+        self.git(self.root, "clone", "-q", self.up, self.checkout)
+
+    def git(self, cwd, *args):
+        return git_in(cwd, self.env, *args)
+
+    def update(self, *args, env=None):
+        p = subprocess.run([sys.executable, os.path.join(self.checkout, "bin", "plunge"), "update"] + list(args),
+                           cwd=self.work, env=env or self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=900)
+        out, err = p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
+        self.assertEqual(p.returncode, 0, "plunge update %s\nstdout:\n%s\nstderr:\n%s" % (" ".join(args), out, err))
+        return json.loads(out) if "--json" in args else out
+
+    def push_upstream(self, name):
+        """A commit upstream, made from a clone of its own."""
+        other = os.path.join(self.root, "other-" + name)
+        self.git(self.root, "clone", "-q", self.up, other)
+        with open(os.path.join(other, name), "w") as f:
+            f.write("news\n")
+        self.git(other, "add", name)
+        self.git(other, "commit", "-q", "-m", name)
+        self.git(other, "push", "-q")
+        return self.git(other, "rev-parse", "HEAD")
+
+    def head(self):
+        return self.git(self.checkout, "rev-parse", "HEAD")
+
+    def test_plunge_updates_itself_and_rebuilds(self):
+        before = self.head()
+        tip = self.push_upstream("NEWS-1.txt")
+        body = self.update("--json")
+        self.assertEqual(body["skipped"], None)
+        self.assertEqual(body["plunge"], {"state": "updated", "from": before[:7], "to": tip[:7], "message": None})
+        self.assertEqual(self.head(), tip)
+        # rebuilt by the updated checkout's own `plunge setup`: the launcher is built and linked
+        self.assertTrue(os.path.isfile(os.path.join(self.env["PLUNGE_HOME"], "builds", "plunge", "plugin.toml")))
+        self.assertIn("plunge", self.tern_ids())
+        self.assertTrue(self.update().endswith("\nEverything is up to date.\n"))
+
+        # tracked changes: nothing is pulled
+        self.push_upstream("NEWS-2.txt")
+        with open(os.path.join(self.checkout, "README.md"), "a") as f:
+            f.write("\nmine\n")
+        body = self.update("--json")
+        self.assertEqual((body["plunge"]["state"], self.head()), ("changed", tip))
+        self.assertIn("Plunge's checkout has changes", self.update())
+        # a commit of its own: never merged or rebased
+        self.git(self.checkout, "commit", "-q", "-am", "mine")
+        mine = self.head()
+        self.assertEqual(self.update("--json")["plunge"]["state"], "ahead")
+        self.assertEqual(self.head(), mine)
+
+    def logging_stub_tern(self):
+        """An environment whose `tern` logs each call and answers `plugin install github.com/…` itself (no
+        network); everything else runs the real one."""
+        wrap = os.path.join(self.root, "wrap")
+        os.makedirs(wrap, exist_ok=True)
+        log = os.path.join(self.root, "tern-calls.log")
+        with open(os.path.join(wrap, "tern"), "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> %s\ncase "$1 $2 $3" in "plugin install github.com/"*) exit 0;; esac\n'
+                    'exec %s "$@"\n' % (log, sandbox.find_tool("tern")))
+        os.chmod(os.path.join(wrap, "tern"), 0o755)
+        env = dict(self.env)
+        env["PATH"] = wrap + os.pathsep + env["PATH"]
+        return env, log
+
+    def test_friends_installed_from_github_are_installed_again_when_their_repository_moved(self):
+        friend = self.fixture(name="comet", parent=os.path.join(self.root, "ana"), title="Comet Dash", slug="comet")
+        self.plunge_json("share", friend, "--no-test")
+        subprocess.run([sandbox.find_tool("tern"), "plugin", "install", os.path.join(friend, "play")], env=self.env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120)
+        # The friend's repository, where github.com/ana/games leads (the sandbox HOME's git config).
+        games = os.path.join(self.root, "games-src")
+        os.makedirs(games)
+        self.git(games, "init", "-q")
+        self.git(games, "commit", "-q", "--allow-empty", "-m", "comet")
+        tip = self.git(games, "rev-parse", "HEAD")
+        with open(os.path.join(self.env["HOME"], ".gitconfig"), "w") as f:
+            f.write('[url "%s"]\n\tinsteadOf = https://github.com/ana/games\n' % games)
+        plugins = subprocess.run([sandbox.find_tool("tern"), "plugin", "dir"], env=self.env,
+                                 stdout=subprocess.PIPE).stdout.decode("utf-8").strip()
+        origin = os.path.join(plugins, "plunge-comet", ".tern-origin.json")
+
+        def installed_from(commit):
+            with open(origin, "w") as f:
+                json.dump({"url": "https://github.com/ana/games", "path": "comet/play", "commit": commit}, f)
+
+        installed_from("0" * 40)
+        env, log = self.logging_stub_tern()
+        body = self.update("--json", env=env)
+        self.assertEqual(body["friends"], [{"id": "plunge-comet", "name": "Comet Dash", "origin": "github.com/ana/games",
+                                            "state": "updated", "from": "0000000", "to": tip[:7], "message": None}])
+        self.assertEqual(body["plunge"]["state"], "current")
+        with open(log) as f:
+            installs = [l for l in f.read().splitlines() if l.startswith("plugin install")]
+        self.assertEqual(installs, ["plugin install github.com/ana/games/comet/play --force"])
+        self.assertIn("Comet Dash updated from github.com/ana/games (0000000 → %s).\n" % tip[:7], self.update(env=env))
+
+        installed_from(tip)
+        os.remove(log)
+        body = self.update("--json", env=env)
+        self.assertEqual(body["friends"][0]["state"], "current")
+        with open(log) as f:
+            self.assertEqual([l for l in f.read().splitlines() if l.startswith("plugin install")], [])
+        # unreachable: reported, tried again within the hour
+        with open(os.path.join(self.env["HOME"], ".gitconfig"), "w") as f:
+            f.write('[url "%s"]\n\tinsteadOf = https://github.com/ana/games\n' % os.path.join(self.root, "gone"))
+        body = self.update("--json", env=env)
+        self.assertEqual((body["friends"][0]["state"], body["friends"][0]["to"]), ("offline", None))
+        with open(os.path.join(self.env["PLUNGE_HOME"], "update.json")) as f:
+            self.assertIs(json.load(f)["complete"], False)
+
+    def test_auto_checks_at_most_once_a_day_one_at_a_time(self):
+        record = os.path.join(self.env["PLUNGE_HOME"], "update.json")
+        body = self.update("--auto", "--json")
+        self.assertEqual((body["skipped"], body["plunge"]["state"]), (None, "current"))
+        with open(record) as f:
+            self.assertIs(json.load(f)["complete"], True)
+        self.assertEqual(self.update("--auto", "--json"), {"ok": True, "skipped": "recent", "plunge": None,
+                                                            "friends": []})
+        self.assertIsNone(self.update("--json")["skipped"])  # asked for: checks now
+        for complete, hours, skipped in ((True, 19, "recent"), (True, 21, None), (False, 0.5, "recent"),
+                                         (False, 2, None)):
+            with open(record, "w") as f:
+                json.dump({"checkedAt": int(time.time() - hours * 3600), "complete": complete}, f)
+            self.assertEqual(self.update("--auto", "--json")["skipped"], skipped, (complete, hours))
+
+        os.remove(record)
+        off = dict(self.env, PLUNGE_AUTO_UPDATE="off")
+        self.assertEqual(self.update("--auto", "--json", env=off)["skipped"], "off")
+        self.assertIn("Auto-update is off while PLUNGE_AUTO_UPDATE=off.", self.update("--auto", env=off))
+        unset = dict(self.env)
+        del unset["PLUNGE_AUTO_UPDATE"]
+        self.plunge_json("config", "auto-update", "off", env=unset)
+        self.assertEqual(self.update("--auto", "--json", env=unset)["skipped"], "off")
+        self.assertIsNone(self.update("--json", env=unset)["skipped"])  # asked for: checks even when off
+        self.plunge_json("config", "auto-update", "on", env=unset)
+        os.remove(record)
+
+        import fcntl
+        with open(os.path.join(self.env["PLUNGE_HOME"], "update.lock"), "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertEqual(self.update("--auto", "--json", env=unset)["skipped"], "busy")
+            self.assertEqual(self.update("--json")["skipped"], "busy")
+        self.assertIsNone(self.update("--auto", "--json", env=unset)["skipped"])
 
 
 @unittest.skipUnless(HAVE_TERN, "needs tern")

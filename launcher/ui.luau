@@ -185,7 +185,7 @@ local function buildList()
 	local play: { Entry } = {}
 	for _, f in (m.friends or {}) :: { any } do
 		local e: Entry = { id = "f:" .. tostring(f.id), slug = tostring(f.id), label = tostring(f.name),
-			kind = "friend", icon = FRIEND_ICON, caption = f.caption }
+			kind = "friend", icon = FRIEND_ICON, caption = f.caption, badge = if f.updated then "updated" else nil }
 		play[#play + 1] = e
 	end
 	local demos: { any } = m.demos or {}
@@ -599,6 +599,14 @@ local function drawActions(ui)
 	end
 end
 
+-- Plunge updated itself (the launcher's update check, which reloads the launcher): a note by the logo.
+local function drawNews(ui)
+	ui.remove("news")
+	if m.plungeUpdated then
+		el(ui, "news", "game", "div", "lc-news", "updated")
+	end
+end
+
 local function stateLabel(): string
 	if screen == "home" then
 		local e = entry()
@@ -645,6 +653,13 @@ local function mirror(ui)
 		friends[#friends + 1] = tostring(f.id)
 	end
 	ui.attr("root", "data-friends", table.concat(friends, ","))
+	local updated: { string } = if m.plungeUpdated then { "plunge" } else {}
+	for _, f in (m.friends or {}) :: { any } do
+		if f.updated then
+			updated[#updated + 1] = tostring(f.id)
+		end
+	end
+	ui.attr("root", "data-updated", table.concat(updated, ","))
 	ui.attr("root", "data-own-window", if own and own.last >= own.from
 		then string.format("%d-%d/%d", own.top - own.from + 1, math.min(own.last, own.top + ROWS - 1) - own.from + 1,
 			own.last - own.from + 1)
@@ -658,6 +673,7 @@ local function render(ui)
 	drawPreview(ui)
 	drawCaption(ui)
 	drawActions(ui)
+	drawNews(ui)
 	mirror(ui)
 end
 

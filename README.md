@@ -26,6 +26,9 @@ In Tern: ⌘K → New Plunge block opens the launcher. Or: plunge new "Moon Mine
 In Tern, open the command palette (⌘K), pick **New Plunge block**, and press Enter on a demo. Games pause
 when their pane loses focus; click back in to carry on.
 
+Plunge keeps itself and your friends' games up to date: the launcher checks once a day, in the background
+(`plunge update` checks now; `plunge config auto-update off` stops it).
+
 ## Make your own
 
 From the launcher: press **N**, pick a starter (blank, top-down, platformer or tiny), type a name, press

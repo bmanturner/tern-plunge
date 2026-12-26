@@ -44,6 +44,22 @@
 	letter-spacing: calc(1px * var(--s));
 }
 
+/* Plunge updated itself (the launcher's daily update check): a small note at the list's right edge, level
+   with the logo. Gold on the logo's ink, sized as a row badge. */
+.lc-news {
+	position: absolute;
+	right: calc(188px * var(--s));
+	top: calc(8px * var(--s));
+	height: calc(8px * var(--s));
+	padding: 0 calc(2px * var(--s));
+	border-radius: calc(1px * var(--s));
+	background: rgb(10 8 16 / 72%);
+	font-size: calc(6px * var(--s));
+	line-height: calc(8px * var(--s));
+	color: #f4d35e;
+	text-shadow: none;
+}
+
 /* The list: group labels and entry rows. */
 .lc-list {
 	position: absolute;

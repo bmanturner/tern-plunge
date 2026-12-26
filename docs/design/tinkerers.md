@@ -12,16 +12,17 @@ this file in the same change.
 | CLI | `bin/plunge` (Python 3.9 stdlib, executable, no extension); code in `tools/plunge_cli/` |
 | Engine location | the CLI finds the repo from its own path (`bin/..`), never from the current folder |
 | Plunge home | `$PLUNGE_HOME`, default `$XDG_CONFIG_HOME/plunge`, else `~/.config/plunge` |
-| In Plunge home | `config.json` (settings), `games.json` (registry), `builds/<plugin id>/` (launcher and demo builds) |
+| In Plunge home | `config.json` (settings), `games.json` (registry), `builds/<plugin id>/` (launcher and demo builds), `update.json` (the last update check), `update.lock` (held while an update runs) |
 | Games folder | `$PLUNGE_GAMES_DIR`, else `config.json` `gamesDir`, else `~/Plunge`. Only the launcher makes games there; `plunge new` uses the current folder unless `--dir` |
 | Plugin id base | `$PLUNGE_ID`, default `plunge`. Launcher id = base (`plunge`); a user game = `<base>-<slug>`; a demo = `<base>-<demo>` |
 | Demos | `dungeon`, `platformer`, `gallery` (from `games/`); `hello` and `bench` are not shown |
-| Sandbox | `tools/sandbox.py` (every test that links, unlinks, reloads or creates games runs there) |
+| Sandbox | `tools/sandbox.py` (every test that links, unlinks, reloads or creates games runs there); it sets `PLUNGE_AUTO_UPDATE=off`, so nothing updates unless a test turns it on |
+| Auto-update | `$PLUNGE_AUTO_UPDATE` (`on`/`off`), else `config.json` `autoUpdate`, else on |
 
 `config.json`:
 
 ```json
-{ "gamesDir": "/Users/x/Plunge", "tools": { "tern": "/Applications/Tern.app/Contents/MacOS/tern",
+{ "gamesDir": "/Users/x/Plunge", "autoUpdate": true, "tools": { "tern": "/Applications/Tern.app/Contents/MacOS/tern",
   "luau": "/opt/homebrew/bin/luau", "luau-analyze": "/opt/homebrew/bin/luau-analyze", "cargo": null } }
 ```
 
@@ -107,9 +108,10 @@ failed, 2 usage. Human output is short, playful but brief, and says the next ste
 | `plunge test [DIR] [--no-tern]` | `luau-analyze` on the game's Luau, each `tests/*.test.luau` with `luau` (cwd: the game folder), then builds into `.plunge/test-build` (leaving `state.json`, which tracks `.plunge/build`, alone) and runs `tern plugin test` over `tests/*.txt` with shots in `.plunge/shots`. Failing steps: code `tests-failed` with `steps` and `shots` beside `error` | `steps: [{name, ok, detail}]`, `shots: [paths]` |
 | `plunge list [--all]` | your games, most recently played first, then never played by name; friends' games (installed copies in `tern plugin dir` whose `plugin.toml` carries the build's mark, minus Plunge's ids and your games' ids, shared ones included); `--all` adds the demos | `gamesDir`, `games: [game]`, `friends: [friend]`, `demos: [demo]` with `--all` |
 | `plunge setup` | finds tools (records them in `config.json`), builds the helper when cargo is there, builds and links the launcher and the three demos (from `<home>/builds/`), prints the line that puts `plunge` on `PATH` (never edits shell files) | `linked: [ids]`, `pathLine`, `checks` |
+| `plunge update [--auto]` | friends' games installed from git (`.tern-origin.json`) whose repository's default branch moved (`git ls-remote URL HEAD` ≠ the recorded commit): `tern plugin install github.com/OWNER/REPO/PATH --force` (the URL itself when the package is the repository's root; a sub-folder of a non-GitHub repository, or a copy installed from a folder: left alone, `no-origin`); then Plunge's own checkout (`REPO`), only on a branch with an upstream and no tracked changes: `git fetch`, `merge --ff-only @{u}` when behind and not ahead, then the updated checkout's `plunge setup` (helper when stale with cargo, launcher and demos rebuilt and kept linked). Git never prompts (`GIT_TERMINAL_PROMPT=0`, ssh `BatchMode`), 30 s per call; a failing remote is that part's `offline`. Records `update.json` (`checkedAt`, `complete`: no part `offline` or `failed`). `--auto` (the launcher's): skipped `off` (auto-update off), `recent` (checked < 20 h ago, < 1 h when not `complete`); any run skips `busy` while another holds `update.lock` (`flock`) | `skipped`, `plunge: {state, from, to, message}` (`updated`, `current`, `ahead`, `changed`, `not-git`, `no-upstream`, `offline`, `failed`), `friends: [{id, name, origin, state, from, to, message}]` (`updated`, `current`, `offline`, `failed`, `no-origin`) |
 | `plunge doctor` | each check with what to do: Python ≥ 3.9, `tern` and its version, `luau` and `luau-analyze`, `cargo` (optional: sound and gamepads), helper built, launcher linked, `plunge` on `PATH`, games folder writable | `checks: [{name, ok, required, detail, fix}]` |
 | `plunge prompt` | prints the agent prompt (`docs/agent-prompt.md` with this machine's paths filled in) | `prompt` |
-| `plunge config [KEY [VALUE]]` | reads or sets settings; today `games-dir` | `config` |
+| `plunge config [KEY [VALUE]]` | reads or sets settings: `games-dir`, `auto-update` (`on`/`off`) | `config` |
 
 A `game` object (shared by `new`, `play`, `list`):
 
@@ -166,6 +168,14 @@ runs the scenarios in the sandbox).
   `plunge play DIR --detach --no-open --json`; `plunge play --demo NAME --once --no-open` for a demo that is
   not linked; `plunge config games-dir DIR --json` from the folder step. Never reads stdout of a process that
   outlives a reload: `play --detach` returns at once and results come back through `plunge list`.
+- **Updates**: a launcher block that opens (no saved state) runs `plunge update --auto --json` in the
+  background (timeout 1 h). Updating Plunge rebuilds and relinks the launcher, and reinstalling a friend's
+  game may reload plugins, so the block's saved state carries `updating`; the result reaches either the
+  callback or, after a reload, the new VM's `process_exit` (its stdout, recognised by its `plunge` and
+  `friends` keys; kept plugin-wide, since it may come before the block's init). What changed is saved with
+  the block (`updates`: Plunge, friend ids) for as long as it lives: a gold `updated` note by the logo when
+  Plunge updated; a friend's row gets an `updated` badge and the caption "Updated from ana/games.", and the
+  list is fetched again. A skipped or failed check shows nothing.
 - **Reloads**: linking reloads every plugin, the launcher included. The block's `save` returns the whole
   launcher state (screen, focus, name being typed, the action in progress, window requests not yet
   reported done); `init(cx, args, saved)` resumes it and sends those requests again.
@@ -208,7 +218,8 @@ runs the scenarios in the sandbox).
 - **Headless proof**: the bundle mirrors every request it causes into `data-request` ("open
   plunge-x.game over", "code /abs/main.luau:42", "copy 812 chars"), the window's report into
   `data-request-ok` (`ok`, `recorded`, `failed: …`) and status into `data-v`, `data-status`,
-  `data-games`, `data-friends`, `data-err`, `data-problem`, `data-name-error`, `data-games-dir`, `data-restored`,
+  `data-games`, `data-friends`, `data-updated` (`plunge` and the updated friends' ids), `data-err`,
+  `data-problem`, `data-name-error`, `data-games-dir`, `data-restored`,
   `data-declined` (requests windows declined). `data-listed` is set by any list, the one cached in
   `tern.kv` included; `data-listed-fresh="1"` (and `data-list-gen`, a count) only once this host half's own
   `plunge list` succeeded, so a check can wait for fresh data. A game opened over the launcher parks the
@@ -216,7 +227,8 @@ runs the scenarios in the sandbox).
   `section.pk-parked .lc-root`, not by `data-request`, which may not reach the DOM before the pause.
 - **List**, top to bottom (and in Up/Down order): YOURS, the own games (most recently played first), then
   "+ New game"; PLAY, friends' games (from `plunge list`'s `friends`, captioned with where they came from,
-  else their version), then the demos; LEARN, the tutorial and the agent prompt. Before the user has a game
+  else their version; "Updated from …" with an `updated` badge after this launcher's update check installed
+  one again), then the demos; LEARN, the tutorial and the agent prompt. Before the user has a game
   of their own, PLAY comes first (the first run opens on a demo). The focus starts on the first row. PLAY and
   the own games each show at most 3 rows, a window that follows the focus, with the count of rows above and
   below in the group's header (each a click away), so every group stays on screen.

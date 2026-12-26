@@ -40,16 +40,26 @@ def share_id(ctx, game, wanted):
     return wanted
 
 
-def _origin(folder):
-    """Where an installed copy came from, short (`github.com/ana/games`), from the `.tern-origin.json` that
-    `tern plugin install` records for a git source; None for a copy installed from a folder."""
+def read_origin(folder):
+    """The `.tern-origin.json` that `tern plugin install` records in a copy installed from git
+    (`{"url", "path", "commit"}`), or None (installed from a folder, or unreadable)."""
     try:
         with open(os.path.join(folder, ".tern-origin.json"), encoding="utf-8") as f:
-            url = json.load(f).get("url")
-    except (OSError, ValueError, AttributeError):
+            origin = json.load(f)
+    except (OSError, ValueError):
         return None
-    if not isinstance(url, str) or not url:
+    if not isinstance(origin, dict) or not isinstance(origin.get("url"), str) or not origin["url"]:
         return None
+    return origin
+
+
+def _origin(folder):
+    """Where an installed copy came from, short (`github.com/ana/games`); None for a copy installed from a
+    folder."""
+    origin = read_origin(folder)
+    if origin is None:
+        return None
+    url = origin["url"]
     m = GITHUB.match(url)
     if m:
         return "github.com/%s/%s" % m.groups()

@@ -5,6 +5,7 @@
     python3 fx/prep.py returning   # Moon Miner (built, linked), Slime Garden (failed at main.luau:42), tiny-test
     python3 fx/prep.py many        # the returning games and four more: seven own games
     python3 fx/prep.py friends     # the returning games, and Comet Dash, a friend's shared game, installed
+    python3 fx/prep.py updated     # the same, Comet Dash installed from GitHub (as Tern records it)
     python3 fx/prep.py fix-slime   # Slime Garden's main.luau fixed (its watcher rebuilds it)
     python3 fx/prep.py fix-slime-later &   # the same, once a watcher for it has started and built it
 
@@ -190,6 +191,15 @@ def friends(fx):
         raise SystemExit("installing %s failed: %s" % (FRIEND[0], out))
 
 
+def updated(fx):
+    """`friends`, with Comet Dash recorded as installed from GitHub (Tern's `.tern-origin.json`): what
+    `plunge update` installs again when the repository moves."""
+    friends(fx)
+    _code, plugins = tern(fx, "plugin", "dir")
+    with open(os.path.join(plugins.strip(), FRIEND[1], ".tern-origin.json"), "w") as f:
+        json.dump({"url": "https://github.com/ana/games", "path": "comet-dash/play", "commit": "0" * 40}, f)
+
+
 def returning(fx, template="returning", more=()):
     fresh(fx)
     shutil.rmtree(fx["gamesDir"])
@@ -236,7 +246,7 @@ def fix_slime_later(fx):
 def main(argv):
     fx = load_fx()
     {"fresh": fresh, "returning": returning, "many": lambda f: returning(f, "many", MORE), "fix-slime": fix_slime,
-     "fix-slime-later": fix_slime_later, "friends": friends}[argv[1]](fx)
+     "fix-slime-later": fix_slime_later, "friends": friends, "updated": updated}[argv[1]](fx)
     print("fixture: %s" % argv[1])
 
 
