@@ -11,6 +11,15 @@ from .core import DEMOS, GAMES_SRC, REPO, CliError, read_json, run, same_path, w
 GITIGNORE_LINES = (".plunge/", "gen/", ".luaurc")
 # Folders the watcher and the analyzer never look into.
 SKIP_DIRS = {".plunge", "gen", ".git", "node_modules"}
+SHARE_DIR = "play"  # `plunge share` builds the package here, at the top of the game folder
+
+
+def source_dirs(folder, dirs, top):
+    """The sub-folders of one os.walk step that hold the game's own source: none of SKIP_DIRS, no hidden
+    one, and at the top of the game folder not the shared package (play/ once it holds a plugin.toml)."""
+    shared = top and SHARE_DIR in dirs and os.path.isfile(os.path.join(folder, SHARE_DIR, "plugin.toml"))
+    return sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")
+                  and not (shared and d == SHARE_DIR))
 
 
 # --- names -----------------------------------------------------------------------------------------
@@ -84,11 +93,11 @@ class Game:
                                      "error": error if status == "error" else None})
 
     def luau_files(self, tests=True):
-        """The game's own .luau files, relative to its folder (never .plunge/, gen/ or hidden folders)."""
+        """The game's own .luau files, relative to its folder (never .plunge/, gen/, play/ or hidden folders)."""
         found = []
         for root, dirs, files in os.walk(self.dir):
             rel_root = os.path.relpath(root, self.dir)
-            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+            dirs[:] = source_dirs(root, dirs, rel_root == ".")
             if not tests and rel_root.split(os.sep)[0] == "tests":
                 dirs[:] = []
                 continue

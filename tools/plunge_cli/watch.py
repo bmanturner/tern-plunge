@@ -14,17 +14,17 @@ from contextlib import contextmanager
 
 from .builder import build_game, format_error
 from .core import BIN
-from .games import SKIP_DIRS, Tern, spawn_detached, watcher_pid
+from .games import Tern, source_dirs, spawn_detached, watcher_pid
 
 POLL = 0.25
 LINK_CHECK = 5.0
 
 
 def snapshot(folder):
-    """{relative path: (mtime_ns, size)} for every file outside .plunge/, gen/ and hidden folders."""
+    """{relative path: (mtime_ns, size)} for every file outside .plunge/, gen/, play/ and hidden folders."""
     snap = {}
     for root, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        dirs[:] = source_dirs(root, dirs, root == folder)
         for f in files:
             p = os.path.join(root, f)
             try:

@@ -16,6 +16,7 @@ plunge test moon-miner         # Luau tests + headless Tern scenarios
 | [`play [DIR]`](#play) | build, link into Tern, rebuild on save (hot reload) |
 | [`stop [DIR]`](#stop) | stop watching and unlink it |
 | [`test [DIR]`](#test) | Luau tests + headless Tern scenarios |
+| [`share [DIR]`](#share) | package a game so anyone with Tern can play it |
 | [`list`](#list) | your games and their state |
 | [`setup`](#setup) | link the launcher and the demos; check Tern, luau, cargo |
 | [`doctor`](#doctor) | say what's missing and how to fix it |
@@ -139,6 +140,46 @@ Every step runs even when an earlier one failed (but the scenarios need the buil
 light-theme ones first). When a step fails: exit 1, code `tests-failed`, with `steps` and `shots` beside
 `error`.
 
+## share
+
+```
+plunge share [DIR] [--zip] [--id ID] [--no-test]
+```
+
+Runs the `test` steps, then builds the game's package into `DIR/play/`: a complete Tern plugin, so whoever
+you send it to needs Tern and nothing else. `share` prints what to send:
+
+- **The game folder is on GitHub** (its git `origin` is a `github.com` URL): commit and push `play/`
+  (`share` prints the git line, and never runs a git command that changes anything), then they run
+  `tern plugin install github.com/you/repo/moon-miner/play` and open it with ⌘K → **New *Moon Miner*
+  block**. After a change, share and push again; they rerun the install with `--force`. Tern installs from
+  the default branch, which is why `play/` lives in the repo; don't add it to `.gitignore`.
+- **`--zip`**: also writes `moon-miner.zip` beside the game folder. They run `unzip moon-miner.zip && tern
+  plugin install ./moon-miner`.
+
+The sound helper goes in when the game uses it (`"helper": true` in `game.json`) and `plunge setup` built
+it. It is built for your machine (`share` says which, like `macOS arm64`); elsewhere the game runs silently.
+
+The package's plugin id is `plunge-<slug>`, the same as your own game's, so they can't install it beside a
+game of theirs with that slug. `--id moon-miner-ana` shares under another id (a lowercase letter, then
+lowercase letters, digits or dashes; at most 32). The id sticks: the next `share` keeps the one in
+`play/plugin.toml`. `--no-test` skips the tests. `luau-analyze` and the `play` watcher skip `play/` once it
+holds a package.
+
+| Error code | When |
+| --- | --- |
+| `tests-failed` | a test step failed (nothing was written; `steps` and `shots` beside `error`) |
+| `build-failed` | the game didn't build |
+| `bad-id` | `--id` isn't a usable id, or is Plunge's own |
+| `share-dir-taken` | `play/` holds files `share` didn't write |
+
+`--json`: `{"ok": true, "game": {...}, "steps": [...], "share": {"dir": "/abs/moon-miner/play", "id":
+"plunge-moon-miner", "version": "0.1.0", "changed": true, "files": 31, "bytes": 412345, "sound": "macOS
+arm64", "git": "dirty", "install": "tern plugin install github.com/you/repo/moon-miner/play", "zip": null}}`.
+`sound` is null when no helper went in. `git` is `none` (not in a repository), `no-github`, `ignored`,
+`dirty` (`play/` has uncommitted changes), `unpushed` or `pushed`; `install` is null until there's a
+GitHub `origin`. `steps` is `[]` with `--no-test`.
+
 ## list
 
 ```
@@ -218,7 +259,7 @@ plunge config games-dir ~/Games     # set it
 | Games folder | `$PLUNGE_GAMES_DIR`, else `config.json` `gamesDir`, else `~/Plunge` |
 | Plugin ids | `$PLUNGE_ID` (default `plunge`): the launcher is `plunge`, a game `plunge-<slug>`, a demo `plunge-<demo>` |
 | Stop barrier | `$PLUNGE_HOME/stop-all`: while this file exists, `new` and `play` refuse (code `stopped`), nothing is linked, and background watchers exit; `stop` and `list` still work. Delete it to start again. |
-| In each game | `.luaurc` (makes `require("@plunge")` and `require("@plunge-test")` work in `luau` and editors), `.plunge/` (`build/`, `test-build/`, `shots/`, `state.json`, `watch.pid`, `play.log`), `gen/` |
+| In each game | `.luaurc` (makes `require("@plunge")` and `require("@plunge-test")` work in `luau` and editors), `.plunge/` (`build/`, `test-build/`, `shots/`, `state.json`, `watch.pid`, `play.log`), `gen/`, `play/` (from `plunge share`; commit it) |
 
 Tools are looked up on `PATH`, then where `plunge setup` recorded them, then in
 `/Applications/Tern.app/Contents/MacOS`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.cargo/bin`.

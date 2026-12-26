@@ -8,12 +8,12 @@ import shutil
 import sys
 import time
 
-from . import builder
+from . import builder, share
 from .checks import doctor_checks, run_setup
 from .core import (DEMOS, GAMES_SRC, PROMPT_MD, REPO, BIN, STARTERS, STARTERS_DIR, CliError, Ctx, Out,
                    display_path, run, same_path, shell_quote)
-from .games import (Game, Tern, check_name, demo_object, ensure_gitignore, ensure_luaurc, game_object,
-                    known_games, resolve_game, slugify, stop_watcher, watcher_pid)
+from .games import (SHARE_DIR, Game, Tern, check_name, demo_object, ensure_gitignore, ensure_luaurc,
+                    game_object, known_games, resolve_game, slugify, stop_watcher, watcher_pid)
 from .watch import start_detached, watch
 
 COMMANDS = (
@@ -21,6 +21,7 @@ COMMANDS = (
     ("play", "build, link into Tern, rebuild on save (hot reload)"),
     ("stop", "stop watching and unlink it"),
     ("test", "Luau tests + headless Tern scenarios"),
+    ("share", "package a game so anyone with Tern can play it"),
     ("list", "your games and their state"),
     ("setup", "link the launcher and demos; check Tern, luau, cargo"),
     ("doctor", "say what's missing and how to fix it"),
@@ -305,8 +306,8 @@ def _tail(text, lines=30):
     return "\n".join(parts[-lines:])
 
 
-def cmd_test(ctx, args, out):
-    game = resolve_game(ctx, args.dir)
+def run_steps(ctx, game, out, no_tern):
+    """`plunge test`'s steps (analyze, unit, build into .plunge/test-build, tern). Returns (steps, shots)."""
     ensure_luaurc(game.dir)
     steps = []
 
@@ -353,7 +354,7 @@ def cmd_test(ctx, args, out):
     shots_dir = game.path(".plunge", "shots")
     scenarios = sorted(glob.glob(game.path("tests", "*.txt")))
     shots = []
-    if args.no_tern:
+    if no_tern:
         step("tern", True, "skipped (--no-tern)")
     elif not scenarios:
         step("tern", True, "no tests/*.txt scenarios")
@@ -375,7 +376,12 @@ def cmd_test(ctx, args, out):
             step("tern", True, "%d scenario(s), %d shot(s) (+ dark-theme copies)" % (len(scenarios), len(light)))
         else:
             step("tern", False, "exit %d\n%s" % (code, _tail(o + e)))
+    return steps, shots
 
+
+def cmd_test(ctx, args, out):
+    game = resolve_game(ctx, args.dir)
+    steps, shots = run_steps(ctx, game, out, args.no_tern)
     failed = [s for s in steps if not s["ok"]]
     if failed:
         raise CliError("tests-failed", "%d of %d step(s) failed: %s" % (
@@ -387,6 +393,77 @@ def cmd_test(ctx, args, out):
     elif light:
         out.say("Shots:\n" + "\n".join("  " + p for p in light))
     out.say("All green. Next: plunge play %s" % cmd_ref(game))
+
+
+# --- share -----------------------------------------------------------------------------------------
+
+def cmd_share(ctx, args, out):
+    game = resolve_game(ctx, args.dir)
+    play = game.path(SHARE_DIR)
+    share.check_dir(game)
+    pid = share.share_id(ctx, game, args.id)
+    if args.no_test:
+        ensure_luaurc(game.dir)
+        steps = []
+    else:
+        steps, shots = run_steps(ctx, game, out, False)
+        failed = [s for s in steps if not s["ok"]]
+        if failed:
+            raise CliError("tests-failed", "%d of %d step(s) failed: %s. Fix them, or share anyway with --no-test." % (
+                len(failed), len(steps), ", ".join(s["name"] for s in failed)), extra={"steps": steps, "shots": shots})
+
+    ok, changed, error, warnings = builder.build_package(game.dir, play, pid, game.dir)
+    if not ok:
+        raise CliError("build-failed", "%s didn't build: %s" % (game.name, builder.format_error(error)),
+                       extra={"buildError": error})
+    for w in warnings:
+        out.progress("warning: " + w)
+
+    files, size = share.stats(play)
+    snd = share.sound(game, play)
+    zip_path = share.write_zip(game, play) if args.zip else None
+    state, src = share.git_state(ctx, game)
+    install = "tern plugin install " + shell_quote(src) if src else None
+    out.result({"game": game_object(ctx, game, Tern(ctx)), "steps": steps,
+                "share": {"dir": play, "id": pid, "version": game.manifest.get("version"), "changed": changed,
+                          "files": files, "bytes": size, "sound": None if snd in ("none", "missing") else snd,
+                          "git": state, "install": install, "zip": zip_path}})
+
+    ref = cmd_ref(game)
+    out.say("Shared %s as %s in %s (%d files, %d KB)%s." % (game.name, pid, display_path(play), files,
+                                                          max(1, round(size / 1024)), "" if changed else " (no change)"))
+    if snd == "missing":
+        out.say("No sound in this package: the sound helper isn't built (plunge setup builds it).")
+    elif snd != "none":
+        out.say("Sound is built for %s; on other machines the game plays silently." % snd)
+    if zip_path:
+        out.say("Wrote %s. Send it; they run:" % display_path(zip_path))
+        out.say("  unzip %s.zip && tern plugin install ./%s" % (game.slug, game.slug))
+        out.say("  then " + palette_hint(game.title))
+        return
+    shown = display_path(game.dir)
+    if shown.startswith("./"):
+        shown = shown[2:]
+    gitc = "git" if shown == "." else "git -C " + shell_quote(shown)
+    if state in ("none", "no-github"):
+        out.say("To share a link, put this folder on GitHub and run plunge share %s again." % ref)
+        out.say("To share a file instead: plunge share %s --zip" % ref)
+        return
+    if state == "ignored":
+        out.say("%s/ is ignored by git here: take it out of .gitignore, then share again." % SHARE_DIR)
+        return
+    if state == "dirty":
+        out.say("Commit and push it:")
+        out.say("  %s add %s && %s commit -m %s && %s push -u origin HEAD" % (
+            gitc, SHARE_DIR, gitc, shell_quote("Share " + game.name), gitc))
+    elif state == "unpushed":
+        out.say("Push it:")
+        out.say("  %s push -u origin HEAD" % gitc)
+    out.say("It's pushed. Anyone with Tern can play it:" if state == "pushed"
+            else "Anyone with Tern can then play it:")
+    out.say("  " + install)
+    out.say("  then " + palette_hint(game.title))
+    out.say("After a change: plunge share %s, push, and they run it again with --force." % ref)
 
 
 # --- list ------------------------------------------------------------------------------------------
@@ -583,6 +660,13 @@ def make_parser():
     s.add_argument("dir", nargs="?", metavar="DIR", help="the game folder (default: .) or a game's name")
     s.add_argument("--no-tern", action="store_true", help="skip the headless Tern scenarios")
 
+    s = add("share")
+    s.add_argument("dir", nargs="?", metavar="DIR", help="the game folder (default: .) or a game's name")
+    s.add_argument("--zip", action="store_true", help="also write NAME.zip beside the game folder")
+    s.add_argument("--id", metavar="ID",
+                   help="plugin id to share it under (default: the one shared before, else plunge-NAME)")
+    s.add_argument("--no-test", action="store_true", help="share without running the tests first")
+
     s = add("list")
     s.add_argument("--all", action="store_true", help="add the demos")
 
@@ -601,9 +685,9 @@ def make_parser():
     return p
 
 
-HANDLERS = {"new": cmd_new, "play": cmd_play, "stop": cmd_stop, "test": cmd_test, "list": cmd_list,
-            "setup": cmd_setup, "doctor": cmd_doctor, "prompt": cmd_prompt, "config": cmd_config,
-            "_watch": cmd_watch}
+HANDLERS = {"new": cmd_new, "play": cmd_play, "stop": cmd_stop, "test": cmd_test, "share": cmd_share,
+            "list": cmd_list, "setup": cmd_setup, "doctor": cmd_doctor, "prompt": cmd_prompt,
+            "config": cmd_config, "_watch": cmd_watch}
 
 
 def main(argv=None):

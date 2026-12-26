@@ -22,7 +22,7 @@ sys.path.insert(0, TOOLS)
 import sandbox  # noqa: E402
 from plunge_cli import builder  # noqa: E402
 from plunge_cli.core import CliError  # noqa: E402
-from plunge_cli.games import check_name, slugify  # noqa: E402
+from plunge_cli.games import check_name, slugify, source_dirs  # noqa: E402
 
 BIN = os.path.join(REPO, "bin", "plunge")
 FIXTURE = os.path.join(HERE, "fixtures", "plunge_cli", "box")
@@ -74,6 +74,16 @@ class Names(unittest.TestCase):
         self.assertEqual(builder.parse_analyze(out, "/g/moon"),
                          {"file": "main.luau", "line": 42, "message": "Key 'speeed' not found in table 'Speeds'"})
         self.assertIsNone(builder.parse_analyze("./a.luau(1,1): LocalUnused: x\n", "/g/moon"))
+
+    def test_source_dirs_skip_the_shared_package_only(self):
+        folder = tempfile.mkdtemp(prefix="plunge-dirs-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.makedirs(os.path.join(folder, "play"))
+        dirs = ["play", "scenes", ".x", "gen"]
+        self.assertEqual(source_dirs(folder, dirs, True), ["play", "scenes"])  # the user's own play/
+        open(os.path.join(folder, "play", "plugin.toml"), "w").close()
+        self.assertEqual(source_dirs(folder, dirs, True), ["scenes"])
+        self.assertEqual(source_dirs(folder, dirs, False), ["play", "scenes"])  # a nested play/ is source
 
 
 class Links(unittest.TestCase):
@@ -167,7 +177,7 @@ class Sandboxed(unittest.TestCase):
 class Help(Sandboxed):
     def test_help_lists_every_command(self):
         _rc, out, _err = self.plunge("--help")
-        for cmd in ("new", "play", "stop", "test", "list", "setup", "doctor", "prompt", "config"):
+        for cmd in ("new", "play", "stop", "test", "share", "list", "setup", "doctor", "prompt", "config"):
             self.assertRegex(out, r"\n\s+%s\s" % cmd)
         self.assertNotIn("_watch", out)
 
@@ -589,6 +599,122 @@ class Test(Sandboxed):
         self.assertTrue(steps["build"]["ok"])
         self.assertEqual(steps["tern"]["detail"], "skipped (--no-tern)")
         self.assertEqual(body["shots"], [])
+
+
+@unittest.skipUnless(HAVE_TERN and HAVE_LUAU, "needs tern, luau and luau-analyze")
+class Share(Sandboxed):
+    def tern_install(self, folder):
+        p = subprocess.run([sandbox.find_tool("tern"), "plugin", "install", folder], env=self.env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+        self.assertEqual(p.returncode, 0, p.stdout.decode("utf-8"))
+
+    def git(self, *args):
+        p = subprocess.run([sandbox.find_tool("git"), "-c", "user.name=t", "-c", "user.email=t@t.invalid"]
+                           + list(args), cwd=self.work, env=self.env, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stdout.decode("utf-8"))
+
+    def test_share_builds_a_package_tern_installs(self):
+        game_dir = self.fixture()
+        play = os.path.join(game_dir, "play")
+        body = self.plunge_json("share", game_dir)
+        self.assertEqual([s["name"] for s in body["steps"]], ["analyze", "unit tests/box.test.luau", "build", "tern"])
+        self.assertTrue(all(s["ok"] for s in body["steps"]))
+        share = body["share"]
+        self.assertEqual((share["id"], share["dir"], share["git"]), ("plunge-box", play, "none"))
+        self.assertEqual((share["install"], share["zip"], share["sound"]), (None, None, None))
+        self.assertEqual(share["files"], sum(len(f) for _r, _d, f in os.walk(play)))
+        self.assertTrue(os.path.isfile(os.path.join(play, "plugin.toml")))
+        self.assertTrue(os.path.isfile(os.path.join(play, "tests", "open.txt")))
+        self.tern_install(play)
+        self.assertIn("plunge-box", self.tern_ids())
+
+        again = self.plunge_json("share", game_dir)
+        self.assertFalse(again["share"]["changed"])
+        self.assertEqual(again["steps"][0]["detail"], body["steps"][0]["detail"], "play/ is not analyzed")
+        _rc, out, _err = self.plunge("share", "box", "--no-test")
+        self.assertIn("Shared Box as plunge-box in ./box/play (", out)
+        self.assertIn("plunge share box --zip", out)
+
+    def test_share_id_sticks_and_is_checked(self):
+        game_dir = self.fixture()
+        body = self.plunge_json("share", game_dir, "--no-test", "--id", "box-by-ana")
+        self.assertEqual(body["share"]["id"], "box-by-ana")
+        with open(os.path.join(game_dir, "play", "plugin.toml")) as f:
+            self.assertIn('id = "box-by-ana"\n', f.read())
+        self.assertEqual(self.plunge_json("share", game_dir, "--no-test")["share"]["id"], "box-by-ana")
+        for bad in ("Bad_Id", "plunge-dungeon", "x" * 33):
+            body = self.plunge_json("share", game_dir, "--no-test", "--id", bad, code=1)
+            self.assertEqual(body["error"]["code"], "bad-id", bad)
+
+    def test_share_zip(self):
+        import zipfile
+        game_dir = self.fixture()
+        body = self.plunge_json("share", game_dir, "--no-test", "--zip")
+        path = os.path.join(self.work, "box.zip")
+        self.assertEqual(body["share"]["zip"], path)
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+            self.assertTrue(all(n.startswith("box/") for n in names), names)
+            self.assertIn("box/plugin.toml", names)
+            dest = os.path.join(self.root, "unzipped")
+            zf.extractall(dest)
+        self.tern_install(os.path.join(dest, "box"))
+        self.assertIn("plunge-box", self.tern_ids())
+        _rc, out, _err = self.plunge("share", "box", "--no-test", "--zip")
+        self.assertIn("unzip box.zip && tern plugin install ./box\n", out)
+
+    def test_share_git_states(self):
+        game_dir = self.fixture()
+
+        def state():
+            return self.plunge_json("share", game_dir, "--no-test")["share"]
+
+        self.git("init", "-q")
+        self.git("remote", "add", "origin", "git@github.com:ana/games.git")
+        with open(os.path.join(game_dir, ".gitignore"), "w") as f:
+            f.write(".plunge/\nplay/\n")
+        self.assertEqual(state()["git"], "ignored")
+        with open(os.path.join(game_dir, ".gitignore"), "w") as f:
+            f.write(".plunge/\n")
+        s = state()
+        self.assertEqual(s["git"], "dirty")
+        self.assertEqual(s["install"], "tern plugin install github.com/ana/games/box/play")
+        _rc, out, _err = self.plunge("share", "box", "--no-test")
+        self.assertIn("git -C box add play && git -C box commit -m 'Share Box'", out)
+        self.assertIn("  tern plugin install github.com/ana/games/box/play\n", out)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "box")
+        self.assertEqual(state()["git"], "unpushed")
+        up = os.path.join(self.root, "up.git")
+        self.git("init", "-q", "--bare", up)
+        self.git("remote", "add", "up", up)
+        self.git("push", "-q", "-u", "up", "HEAD")
+        self.assertEqual(state()["git"], "pushed")
+        self.git("remote", "set-url", "origin", "https://gitlab.com/ana/games.git")
+        s = state()
+        self.assertEqual((s["git"], s["install"]), ("no-github", None))
+
+    def test_share_refuses_failing_tests_and_a_taken_folder(self):
+        game_dir = self.fixture()
+        test_file = os.path.join(game_dir, "tests", "box.test.luau")
+        with open(test_file) as f:
+            src = f.read()
+        with open(test_file, "w") as f:
+            f.write(src.replace("t.eq(run:scene().box.x, 160)", "t.eq(run:scene().box.x, 161)"))
+        body = self.plunge_json("share", game_dir, code=1)
+        self.assertEqual(body["error"]["code"], "tests-failed")
+        self.assertIn("--no-test", body["error"]["message"])
+        self.assertFalse(os.path.exists(os.path.join(game_dir, "play")))
+        with open(test_file, "w") as f:
+            f.write(src)
+        os.makedirs(os.path.join(game_dir, "play"))
+        notes = os.path.join(game_dir, "play", "notes.txt")
+        with open(notes, "w") as f:
+            f.write("mine\n")
+        body = self.plunge_json("share", game_dir, code=1)
+        self.assertEqual(body["error"]["code"], "share-dir-taken")
+        self.assertTrue(os.path.isfile(notes))
 
 
 @unittest.skipUnless(HAVE_TERN, "needs tern")

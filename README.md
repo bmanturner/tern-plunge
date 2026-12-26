@@ -51,6 +51,12 @@ and keeps its state: change the run speed and the hero runs faster from where th
 copies it). Paste it, describe your game, and let it go. `plunge test moon-miner` runs the game's tests
 and headless Tern scenarios, with screenshots, so you (or the agent) can check a change without playing.
 
+## Share it
+
+`plunge share moon-miner` builds a package anyone with Tern can play, no Plunge needed. With the game on
+GitHub, it prints the one line to send (`tern plugin install github.com/you/repo/moon-miner/play`); `--zip`
+makes a file to send instead. [More in docs/cli.md](docs/cli.md#share).
+
 ## What you need
 
 - [Tern](https://tern.sh)
